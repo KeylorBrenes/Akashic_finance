@@ -1,0 +1,21 @@
+# AES — The stack's setup in CI (standard/05 §14, 2.5). The project's, like ci/stack.sh.
+#
+# The ONLY place where CI installs runtimes and tools: aes.yml and aes-audit.yml both use it, so they can
+# never disagree (in aes-todo, the weekly audit had no cargo-audit while aes.yml had it). Every tool in
+# ci/stack.sh's TOOLS must be installed here; ci/stack-check.sh --tools fails right after if one is not.
+# The orchestrator adapts it with the aes-stack skill (recipes per ecosystem in its references).
+name: AES stack setup
+description: Runtimes and tools of the project's stack
+runs:
+  using: composite
+  steps:
+    # ---------- The project's (the example: Node for the web and the acceptance tests) ----------
+    - uses: actions/setup-node@v7
+      with:
+        node-version: lts/*
+    # Rust, for example:
+    # - uses: dtolnay/rust-toolchain@stable
+    #   with: { components: "clippy, rustfmt" }
+    # - uses: taiki-e/install-action@v2
+    #   with: { tool: cargo-audit }
+    # ---------- end of the project's ----------

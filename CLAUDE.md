@@ -1,0 +1,55 @@
+# [Project] — project instructions
+
+Project managed with **AES 2.15.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
+
+## At the start of each session
+- **If `docs/backlog.md` does not exist, the project has no planning yet:** before anything else, use the `aes-inception` skill and ask the human for the idea (in blocks of concrete questions). Do not write code or create stories without it.
+- If it exists, continue with what the human asks; to advance a backlog item, the `aes-cycle` skill.
+- Project language: `AES_LANG` in `.claude/aes.env`. Everything you and the roles write (stories, plans, reports, backlog, messages to the human) is in that language.
+
+## Branches
+- `main`: what is released. `dev`: what is integrated and the base of all work. Only releases (`dev → main`) and defect hotfixes (`BUG-NNN`) reach `main`, and after each one a back-merge `main → dev` is done (merge commit).
+- The main checkout stays on `dev`; each role works in its own worktree (`.claude/scripts/aes-wt.sh`). The orchestrator never `cd`s into a worktree: `aes-wt.sh run <branch> -- <cmd>` or `git -C` (a hook blocks it).
+
+## Roles
+- The **main session** is the AES orchestrator, on the most capable model available (it is the senior designer): to advance a backlog item, use the `aes-cycle` skill. One item per session.
+- The `qa`, `programmer`, `mechanic` and `verifier` roles follow their own contract in `.claude/agents/`. They run as Claude Code subagents, in OpenCode or in Codex CLI, according to `AES_BIND_*` in `.claude/aes.env` (the OpenCode ones are delegated with `.claude/scripts/aes-oc.sh`, the Codex ones with `.claude/scripts/aes-codex.sh`).
+- AES core skills in `.claude/skills/`: `aes-inception` (orchestrator, when starting the project or on an idea that does not fit in the backlog), `aes-cycle` (orchestrator), `aes-design-note`, `aes-stack` and `aes-harness` (orchestrator), `aes-debugging` and `aes-security-review` (programmer). Third-party ones are in `docs/aes/skills.lock`; if impeccable is there, the interface follows `DESIGN.md`, and changing the visual direction is the human's decision. No third-party workflow skill (plans, execution, closing branches) is installed alongside them.
+- Hooks in `.claude/hooks/` restrict what each role writes. If one blocks you, do not get around it or ask another agent: report BLOCKED for the human.
+
+## Structure
+- `src/`: [application]. `tests/[unit]/`: technical tests (programmer).
+- `tests/acceptance/`: acceptance tests (**QA only**).
+- `specs/<ID>/<ID>.md`: the story, in the customer's language; it is kept. `specs/<ID>/plan.md`, `TASK-*`, `acceptance-test-plan.md`: the technical plan, deleted at close. `*.verify`: verification commands, kept (**orchestrator, QA and human**).
+- `docs/backlog.md`: the single source of the backlog; the board `.aes/board.html` is generated from it, by itself, after each `git pull` (local hook; by hand: `node .claude/scripts/aes-board.mjs`).
+- `docs/`: brief, architecture, ADRs, design catalogue, profile, backlog (with defect severity), feature map (`docs/feature-map.md`), findings, `docs/aes/` (DoR/DoD).
+
+## Commands
+- Validations: `bash ci/validate.sh` (the stack adapter `ci/stack.sh`; its contract: `bash ci/stack-check.sh --tools`. A new ecosystem or language changes the adapter first, in a spec/ PR: the `aes-stack` skill)
+- Dependency audit: `bash ci/audit.sh` (one audit per declared ecosystem; it blocks a PR only if the PR changes dependencies; a T0 `chore/` PR fixes it, AES 04 §10)
+- Acceptance of an item: `bash .claude/scripts/aes-lock.sh servers -- npm --prefix tests/acceptance test -- --grep "@US-001(?![\w-])"` (the lock gives each run its own ports, `AES_PORT_<default>`: several can run at once)
+- A PR's CI: `bash .claude/scripts/aes-ci.sh <n>` (it waits and says green or red; it leaves out `aes/verifier`, the verifier's own result. Not `gh pr checks --watch`, which waits for it forever). `--merged` keeps waiting until it merges (in the background after asking for an approval). Exit 4: the PR conflicts, and GitHub runs no CI on it: `bash .claude/scripts/aes-sync.sh <branch>` (it keeps both sides' rows in the lists every item appends to; the rest goes to its owner)
+- The harness checklist (CI speed, local checks, flaky tests, collisions): `bash .claude/scripts/aes-harness.sh` (it also runs on each upgrade, release and over-budget close; the `aes-harness` skill for the rest)
+- An item's tasks together before the last PR: `bash .claude/scripts/aes-integrate.sh <ID>` · each commit builds on its own: `bash ci/aes-each-commit.sh [--now]`
+- Task graph: `node .claude/scripts/aes-graph.mjs <ID>` · review checklist: `bash .claude/scripts/aes-ocr.sh rules|plan …`
+- Guard: `BASE_REF=origin/dev TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh` (an integration group: several `.scope` separated by spaces)
+- Security scan (the project's fixed Semgrep): `bash .claude/scripts/aes-semgrep.sh scan`
+- Stabilization gate: `BASE=origin/dev bash ci/defect-gate.sh start <ID>`
+- Manual tests and the demo: `bash .claude/scripts/aes-servers.sh start [--web]` · `bash .claude/scripts/aes-probe.sh [--as <user>] <METHOD> <path> [--json …]` · `bash .claude/scripts/aes-probe.sh ui goto … fill … click … expect … shot …` · `bash .claude/scripts/aes-servers.sh stop` (the verifier's and the orchestrator's; one short command per check)
+- How much the cycle records (`AES_RECORD`: full or lean): `bash .claude/scripts/aes-record.sh` (the human changes it with `… lean|full`: a T0 in one go, no agent)
+- Observed failures and their controls: `bash .claude/scripts/aes-note.sh stats` · track record for earned autonomy: `node .claude/scripts/aes-trust.mjs`
+- Update AES: `bash .claude/scripts/aes-update.sh` (`--check` first to see what it would do; it opens a T0 PR, it does not touch this checkout)
+
+## Protected paths
+`tests/acceptance/`, `specs/`, `ci/`, `.github/`, `.claude/`, `.opencode/`, `.codex/`, `.opencodereview/`, `docs/ci/`, `opencode.json`, `CLAUDE.md`.
+
+## Conventions the linter does not catch
+- [One line per real project convention: date and amount formats in the API, errors, forbidden patterns.]
+- A stored value is compared with the same normalization it was stored with (case, accents, ASCII or Unicode rules).
+- New migrations take a timestamp version (never the next number by hand).
+- Commits: `struct:` (no behaviour change) or `feat:` / `fix:` / `test:` / `docs:` / `chore:`. Never mixed.
+- Atomic, vertical stories, with the title "As a… I want… so that…"; no provisional code and no "refactor later".
+- Acceptance tests: the item's and the criterion's tag (`{ tag: ['@US-001', '@US-001-AC-03'] }`) and the criterion ID at the start of the title.
+
+## Observed failures
+[One entry per real mistake worth recording (AES 09). Starts empty.]

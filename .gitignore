@@ -1,0 +1,9 @@
+# Contexto del proyecto (brief, design system de referencia): solo local, nunca a git.
+/context/
+.aes/
+.claude/settings.local.json
+.claude/worktrees/
+.impeccable/config.local.json
+.impeccable/questions/
+.impeccable/mocks/
+.impeccable/live/

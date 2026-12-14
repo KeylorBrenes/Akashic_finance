@@ -1,0 +1,61 @@
+# AES — Weekly dependency audit of dev (standard/07 §5, 2.4).
+#
+# New advisories appear in the registry without anyone changing the code. Found here, they become a
+# T0 maintenance item (04 §10: one PR, CI as the check) instead of turning red an unrelated PR.
+# On failure it opens an issue "AES · dependency audit" (or updates the open one) with the output.
+name: AES dependency audit
+
+on:
+  schedule:
+    - cron: '17 13 * * 1'   # Mondays, 13:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: dev
+
+      # The same stack setup as aes.yml (one action for both, 05 §14), and the contract: an audit that
+      # cannot audit something fails, it never reports "no vulnerabilities" in silence.
+      - name: Stack setup (.github/actions/aes-stack)
+        uses: ./.github/actions/aes-stack
+
+      - name: Stack contract
+        run: bash ci/stack-check.sh --tools
+
+      - name: Audit
+        id: audit
+        run: |
+          set +e
+          bash ci/audit.sh > audit.log 2>&1
+          code=$?
+          cat audit.log
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update the issue
+        if: ${{ steps.audit.outputs.code != '0' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          title="AES · dependency audit"
+          {
+            echo "The weekly audit of \`dev\` found vulnerabilities ($(date -u +%F))."
+            echo
+            echo "Fix it as a **T0 maintenance** item (AES 04 §10): one \`chore/\` PR with the update and the audit's output; CI is the check."
+            echo
+            echo '```'
+            tail -c 60000 audit.log
+            echo '```'
+          } > body.md
+          num=$(gh api "repos/$REPO/issues?state=open&per_page=100" --jq ".[] | select(.title == \"$title\") | .number" | head -n1)
+          if [[ -n "$num" ]]; then gh api -X PATCH "repos/$REPO/issues/$num" -F "body=@body.md" --silent
+          else gh api "repos/$REPO/issues" -f title="$title" -F "body=@body.md" --silent; fi
+          echo "::warning::Vulnerable dependencies in dev: see the issue \"$title\"."

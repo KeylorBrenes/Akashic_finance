@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# AES — A lock shared by every worktree of the project (standard/04 §5).
+#
+# Roles running in parallel each have their own worktree, but the machine has one set of ports: two
+# acceptance runs or two manual tests at the same time would collide on them (the second one fails
+# with "port taken", a false FAIL). The commands that start the project's servers run inside the
+# "servers" lock: the model works in parallel and only those commands wait for their turn.
+#
+# Usage:
+#   aes-lock.sh <name> -- <command> [args…]   waits for the lock, runs the command and releases it
+#   aes-lock.sh status [<name>]               who holds it
+#
+# The lock is a folder in the main checkout's .aes/locks/ (atomic mkdir, portable to Git Bash and
+# macOS). A lock whose process no longer exists, or older than AES_LOCK_STALE seconds, is released.
+#   AES_LOCK_WAIT    maximum wait in seconds (1800 by default); then it fails with code 75
+#   AES_LOCK_STALE   age at which a lock is considered abandoned (3600 by default)
+#
+# "servers" has slots and ports of its own (2.7.1). The ports were the reason for taking turns, and a
+# private machine has thousands: each slot gets free ports, exported as AES_PORT_<default port> (for
+# AES_PORTS="5080 5173": AES_PORT_5080, AES_PORT_5173); slot 1 keeps the default ones. What starts a
+# server reads them, with the default as the fallback. What remains is the machine itself (builds,
+# browsers): AES_SERVER_SLOTS runs at once, 2 by default.
+#   It turns itself on: only when the project's acceptance tests read AES_PORT_ (tests/acceptance/);
+#   a project whose tests use fixed ports keeps one slot, as before.
+#   AES_SERVER_SLOTS   runs with servers at once (2 when the tests read AES_PORT_, otherwise 1)
+set -uo pipefail
+
+root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+dir="$root/.aes/locks"
+
+name="${1:-}"; shift || true
+if [[ "$name" == status ]]; then
+  for d in "$dir"/${1:-*}; do [[ -f "$d/owner" ]] && printf '%s: %s\n' "$(basename "$d")" "$(cat "$d/owner")"; done
+  exit 0
+fi
+[[ -n "$name" && "${1:-}" == -- ]] || { echo "Usage: aes-lock.sh <name> -- <command> [args...]" >&2; exit 2; }
+shift
+[[ $# -gt 0 ]] || { echo "The command to run after -- is missing" >&2; exit 2; }
+
+# Inside a lock already held by this process tree (with-servers.sh called from a locked run): no wait.
+var="AES_LOCK_HELD_${name//[^A-Za-z0-9]/_}"
+if [[ "${!var:-}" == 1 ]]; then "$@"; exit $?; fi
+
+mkdir -p "$dir"
+wait_max=${AES_LOCK_WAIT:-1800}; stale=${AES_LOCK_STALE:-3600}
+branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')
+
+# The slots of "servers" (2.7.1): the project's AES_PORTS and AES_SERVER_SLOTS, from this worktree.
+slots=1; default_ports=""
+if [[ "$name" == servers ]]; then
+  wt=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+  conf() { [[ -n "${!1:-}" ]] && { printf '%s' "${!1}"; return; }; sed -nE "s/^$1=\"?([^\"]*)\"?.*/\1/p" "$wt/.claude/aes.env" 2>/dev/null | tr -d '\r' | head -n1; }
+  default_ports=$(conf AES_PORTS)
+  if [[ -n "$default_ports" ]] && grep -rqsE 'AES_PORT_[0-9]' "$wt/tests/acceptance" --include='*.ts' --include='*.js' --include='*.mjs' --include='*.cjs' 2>/dev/null; then
+    slots=$(conf AES_SERVER_SLOTS); slots=${slots:-2}
+  fi
+  [[ "$slots" =~ ^[1-9][0-9]*$ ]] || slots=1
+fi
+slot_dir() { if (( $1 == 1 )); then printf '%s' "$dir/$name"; else printf '%s' "$dir/$name-$1"; fi; }
+abandoned() {  # abandoned <lock folder>: its process is gone, or it is older than AES_LOCK_STALE
+  local pid since now
+  pid=$(sed -nE 's/^pid=([0-9]+).*/\1/p' "$1/owner" 2>/dev/null)
+  since=$(sed -nE 's/.* since=([0-9]+).*/\1/p' "$1/owner" 2>/dev/null)
+  now=$(date +%s)
+  { [[ -n "$pid" ]] && ! kill -0 "$pid" 2>/dev/null; } || { [[ -n "$since" ]] && (( now - since > stale )); }
+}
+
+start=$(date +%s); told=0; lock=""; slot=0
+while [[ -z "$lock" ]]; do
+  for ((i = 1; i <= slots; i++)); do
+    d=$(slot_dir "$i")
+    if mkdir "$d" 2>/dev/null; then lock=$d; slot=$i; break; fi
+    if abandoned "$d"; then
+      echo "AES lock: releasing an abandoned '$(basename "$d")' lock ($(cat "$d/owner" 2>/dev/null))." >&2
+      rm -rf "$d"; ((i--)); continue
+    fi
+  done
+  [[ -n "$lock" ]] && break
+  if (( told == 0 )); then
+    echo "AES lock: waiting for '$name' ($slots slot(s)), held by $(cat "$(slot_dir 1)/owner" 2>/dev/null || echo '?')…" >&2; told=1
+  fi
+  (( $(date +%s) - start < wait_max )) || { echo "AES lock: '$name' still held after ${wait_max}s." >&2; exit 75; }
+  sleep 3
+done
+printf 'pid=%s branch=%s since=%s\n' "$$" "$branch" "$(date +%s)" > "$lock/owner"
+trap 'rm -rf "$lock"' EXIT
+trap 'exit 130' INT TERM
+
+# The ports of this slot: slot 1 keeps the defaults; the others ask the system for free ones, not taken
+# by another slot (each slot lists its ports in its folder).
+if [[ "$name" == servers && -n "$default_ports" ]]; then
+  free_port() {
+    node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})' 2>/dev/null \
+      || python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()' 2>/dev/null
+  }
+  for p in $default_ports; do
+    port=$p
+    if (( slot > 1 )); then
+      for _ in 1 2 3 4 5; do
+        port=$(free_port); [[ -n "$port" ]] || { echo "AES lock: no free port could be found (node or python3 is needed)." >&2; exit 2; }
+        cat "$dir/$name"*/ports 2>/dev/null | grep -qx "$port" || break
+      done
+    fi
+    echo "$port" >> "$lock/ports"
+    export "AES_PORT_$p=$port"
+  done
+  export AES_SERVER_SLOT=$slot
+  (( slot > 1 )) && echo "AES lock: '$name' slot $slot, ports: $(for p in $default_ports; do v="AES_PORT_$p"; printf '%s→%s ' "$p" "${!v}"; done)" >&2
+fi
+
+export "$var=1"
+"$@"

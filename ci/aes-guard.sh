@@ -1,0 +1,479 @@
+#!/usr/bin/env bash
+# AES — CI guard (layer L3, see standard/05 §10 and 06 §9)
+#
+# It must run with the copy of this script taken from the protected branch,
+# never with the one from the agent's branch. See .github/workflows/aes.yml.
+#
+# Variables:
+#   BASE_REF            trusted ref (origin/dev by default; in a hotfix, origin/main)
+#   TASK_SCOPE_FILE     path, inside BASE_REF, of the task's .scope
+#                       (e.g. specs/US-005/TASK-014.scope). One glob per line. An integration group
+#                       (2.3, 04 §5) gives several, separated by spaces: the surface is their union and
+#                       the budgets add up; the tasks must be linked by "Depends on:".
+#   AES_ALLOW_MARKERS   "1" only if someone other than the programmer
+#                       approved the markers (e.g. a PR label put on by a CODEOWNER)
+#   AES_ALLOW_DEPS      "1" only if dependency changes were approved
+#   AES_ALLOW_BUDGET    "1" only if the human approved going over the task's production budget
+#   AES_BUDGET_TOLERANCE  percentage over the budget that still passes (25 by default)
+#   AES_INLINE_TESTS_RE   start of the unit tests that live in the same file as the code (2.3): the
+#                       added lines from that line on count as tests. Rust's #[cfg(test)] by default
+#   AES_REVIEW_LIMIT    added lines of the whole PR (production + tests) above which it warns (800)
+#   AES_BUDGET_KEEP     % of the budget that new commits may add and keep aes:budget-approved (10)
+#   AES_HELPER_RE       declarations that count as test helpers (2.6.2; JS/TS, Rust and Python by default)
+#   AES_TIMING_RE       what counts as a test waiting for real time (2.7.3)
+#
+# Helper modes for the workflow:
+#   aes-guard.sh --deps-changed <from> <to>   dependency files changed between two commits
+#   aes-guard.sh --count <from> <to>          "<production> <tests>" lines added between two commits
+#   aes-guard.sh --helpers                   only the repeated test helpers (qa/ branches)
+#   aes-guard.sh --keep-budget <from> <to>    prints "keep" if the production added between the two
+#                                             commits is within AES_BUDGET_KEEP % of the budget
+#
+# Exit codes: 0 = OK, 1 = violation.
+set -euo pipefail
+
+BASE="${BASE_REF:-origin/dev}"
+SCOPE_PATH="${TASK_SCOPE_FILE:-}"
+ALLOW_MARKERS="${AES_ALLOW_MARKERS:-0}"
+ALLOW_DEPS="${AES_ALLOW_DEPS:-0}"
+ALLOW_BUDGET="${AES_ALLOW_BUDGET:-0}"
+TOLERANCE="${AES_BUDGET_TOLERANCE:-25}"
+INLINE_RE="${AES_INLINE_TESTS_RE:-^[[:space:]]*#\[cfg\(test\)\]}"
+REVIEW_LIMIT="${AES_REVIEW_LIMIT:-800}"
+KEEP="${AES_BUDGET_KEEP:-10}"
+read -r -a SCOPES <<< "$SCOPE_PATH"
+
+# Paths the programmer can never touch. Adjust in the project profile.
+PROTECTED_RE='^(tests/acceptance/|specs/|ci/|\.github/|\.claude/|\.opencode/|\.opencodereview/|docs/ci/|opencode\.json$|AGENTS\.md$|CLAUDE\.md$)'
+# Manifests, lockfiles, package sources and local tools. Changing the source or a
+# tool is as sensitive as changing a package (FL of nuget.config and dotnet-tools.json).
+DEPS_RE='(^|/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|requirements[^/]*\.txt|poetry\.lock|pyproject\.toml|uv\.lock|Cargo\.toml|Cargo\.lock|go\.mod|go\.sum|[^/]*\.csproj|packages\.lock\.json|Directory\.Packages\.props|composer\.(json|lock)|Gemfile(\.lock)?|nuget\.config|NuGet\.Config|\.npmrc|\.yarnrc(\.yml)?|pip\.conf|global\.json|\.config/dotnet-tools\.json)$'
+# Since 2.5 the dependency files come from ci/ecosystems.tsv (every package ecosystem AES knows),
+# next to this script; the list above is the fallback.
+if [[ -f "$(dirname "$0")/ecosystems.tsv" ]]; then
+  DEPS_RE=$(awk -F'\t' '!/^#/ && $2 == "pkg" { printf "%s%s", (n++ ? "|" : ""), $3 }' "$(dirname "$0")/ecosystems.tsv")
+fi
+# Test files: they do not count toward the production budget.
+TESTS_RE='(^|/)(tests?|specs?|__tests__)/|[._-](test|spec)s?\.'
+# Markers of skipping, silencing or swallowed errors.
+MARKERS_RE='\.skip\(|\bxit\(|\bxdescribe\(|@Disabled|@Ignore|#\[ignore\]|pytest\.mark\.skip|Skip *= *"|eslint-disable|@ts-ignore|@ts-expect-error|#[[:space:]]*type:[[:space:]]*ignore|#pragma warning disable|noqa|nosemgrep|NOSONAR|\bTODO\b|\bFIXME\b|\bHACK\b|catch *(\([^)]*\))? *\{ *\}|except[^:]*: *pass'
+# Comments that justify a shortcut (2.6): an agent writes why the workaround is fine, the next agent copies
+# the workaround as the project's pattern. They are markers like any other: the root cause is fixed, or the
+# human approves them (aes:markers-approved). AES_JUSTIFY_RE extends the list with the project's words.
+# "temporary" and "temporal" count only as qualifiers of a fix (2.6.3): a temporary base, folder or password
+# is not a shortcut (aes-todo CH-009).
+JUSTIFY_RE='(//|/\*|^\+[[:space:]]*\*|^\+[[:space:]]*#|--|<!--).*\b([Ww]orkaround|[Hh]acky?|[Kk]ludge|[Qq]uick[ -]fix|[Bb]and-?aid|[Ff]or now|[Tt]emporary[[:space:]]+(fix|workaround|hack|solution|patch|measure)|[Tt]emporarily[[:space:]]+(disabl(e|ed|ing)|skip(ped|ping)?|bypass(ed|ing)?|ignor(e|ed|ing))|[Uu]ntil we|[Nn]ot ideal|[Pp]or ahora|(soluci(o|ó)n|arreglo|parche|medida|c(o|ó)digo)[[:space:]]+(temporal|provisional)|[Tt]emporalmente|[Pp]rovisionalmente|de forma (temporal|provisional)|[Pp]arche|[Mm]ientras tanto|[Ss]oluci(o|ó)n r(a|á)pida)\b'
+[[ -n "${AES_JUSTIFY_RE:-}" ]] && JUSTIFY_RE="$JUSTIFY_RE|$AES_JUSTIFY_RE"
+
+# Repeated test helpers (2.6.2): each new test file copied the previous one's helpers (login, the
+#    accessibility report, the test server), so every qa/ PR grew by hundreds of lines nobody needs to
+#    read (aes-todo US-003: 7 helpers in 2 to 4 files). A helper declared at the top level of a test file
+#    must not exist at the top level of another test file of the same suite (its first two folders): it goes to a shared module (for Playwright,
+#    tests/acceptance/support/) and is imported. JS/TS, Rust and Python; AES_HELPER_RE replaces the pattern.
+report() { printf '%s\n' "$*"; }
+# The added lines of a file, as a -U0 diff (2.12.0). In CI: the branch against its base. Run by hand with
+# uncommitted work (QA delivers without committing, aes-todo US-009 P3), AES_WT_MB holds the merge base and
+# the diff is against the working tree; an untracked file is all new.
+gdiff() {  # gdiff <file>
+  if [[ -n "${AES_WT_MB:-}" ]]; then
+    if git ls-files --error-unmatch -- "$1" >/dev/null 2>&1; then git diff "$AES_WT_MB" -U0 -- "$1"
+    else printf '@@ -0,0 +1,%d @@\n' "$(wc -l < "$1")"; sed 's/^/+/' "$1"; fi
+  else git diff "$BASE"...HEAD -U0 -- "$1"; fi
+}
+check_helpers() {  # check_helpers <changed files>: 1 if a new helper repeats one of another test file
+  local HELPER_RE all_tests repeated rc file suite decl name others o
+  HELPER_RE="${AES_HELPER_RE:-^(export[[:space:]]+)?(async[[:space:]]+)?function[[:space:]]+[A-Za-z_][A-Za-z0-9_]*|^(export[[:space:]]+)?const[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=[[:space:]]*(async[[:space:]]*)?(\(|function)|^(pub[[:space:]]+)?(async[[:space:]]+)?fn[[:space:]]+[a-z_][a-z0-9_]*|^(pub[[:space:]]+)?struct[[:space:]]+[A-Z][A-Za-z0-9_]*|^(async[[:space:]]+)?def[[:space:]]+[a-z_][a-z0-9_]*}"
+  helper_name() { sed -E 's/^(export|pub|async|function|const|fn|struct|def|[[:space:]])+//; s/[^A-Za-z0-9_].*//'; }
+  all_tests=$( { git ls-tree -r --name-only HEAD; [[ -n "${AES_WT_MB:-}" ]] && git ls-files --others --exclude-standard; } | grep -E "$TESTS_RE" | sort -u || true)
+  repeated=""; rc=0
+  while IFS= read -r file; do
+    [[ -z "$file" || ! -f "$file" ]] && continue
+    grep -qE "$TESTS_RE" <<< "$file" || continue
+    [[ "$file" =~ ^specs/ || "$file" == *.md ]] && continue   # plans and notes are not tests (2.12.1, US-007 P7)
+    suite=$(cut -d/ -f1-2 <<< "$file")  # the same suite (tests/acceptance, src/server…): it can share a module
+    while IFS= read -r decl; do
+      name=$(helper_name <<< "$decl")
+      if [[ -z "$name" || "$name" == main ]]; then continue; fi
+      others=""
+      while IFS= read -r o; do
+        if [[ -f "$o" ]] && grep -qE "^(export[[:space:]]+|pub[[:space:]]+)?(async[[:space:]]+)?(function|const|fn|struct|def)[[:space:]]+$name([^A-Za-z0-9_]|$)" "$o"; then
+          others+="${others:+ }$o"
+        fi
+      done < <(grep -vxF "$file" <<< "$all_tests" | grep -F "$suite/" || true)
+      if [[ -n "$others" ]]; then repeated+="$file: $name (also in $others)"$'\n'; fi
+    done < <(gdiff "$file" | sed -n 's/^+\([^+]\)/\1/p' | grep -E "$HELPER_RE" || true)
+  done <<< "$1"
+  # The same helper under another name (2.6.3): renaming a copy satisfied the check above (aes-todo
+  # CH-009, QA). A new top-level block whose text, with its own name blanked and the spacing ignored, is
+  # another test file's block of the same suite is a copy too. Blocks under 3 lines are left alone.
+  if command -v node >/dev/null; then
+    repeated+=$(CHANGED="$1" ALL="$all_tests" BASE="$BASE" AES_WT_MB="${AES_WT_MB:-}" node - <<'JS' || true
+const { execFileSync } = require('node:child_process');
+const { readFileSync, existsSync } = require('node:fs');
+const decl = /^(?:export\s+|pub\s+)?(?:async\s+)?(?:function|const|fn|struct|def)\s+([A-Za-z_][A-Za-z0-9_]*)/;
+const blocks = (file) => {
+  if (!existsSync(file)) return [];
+  const lines = readFileSync(file, 'utf8').replace(/\r/g, '').split('\n');
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = decl.exec(lines[i]); if (!m) continue;
+    let j = i + 1;
+    while (j < lines.length && !(/^\S/.test(lines[j]) && !/^[}\])]/.test(lines[j]))) j++;
+    const body = lines.slice(i, j).filter((l) => l.trim() && !/^\s*(\/\/|#)/.test(l));
+    if (body.length < 3) continue;
+    const norm = body.join('\n').replace(/^(export|pub)\s+/, '').replace(new RegExp(`\\b${m[1]}\\b`, 'g'), '_').replace(/\s+/g, ' ').trim();
+    out.push({ name: m[1], line: i + 1, norm });
+  }
+  return out;
+};
+const all = (process.env.ALL || '').split('\n').filter(Boolean);
+const found = [];
+for (const file of (process.env.CHANGED || '').split('\n').filter(Boolean)) {
+  if (!all.includes(file)) continue;
+  const suite = file.split('/').slice(0, 2).join('/') + '/';
+  let diff = '';
+  try {
+    const mb = process.env.AES_WT_MB;
+    let tracked = true;
+    if (mb) { try { execFileSync('git', ['ls-files', '--error-unmatch', '--', file], { stdio: 'ignore' }); } catch { tracked = false; } }
+    if (mb && !tracked) diff = `@@ -0,0 +1,${readFileSync(file, 'utf8').split('\n').length} @@\n`;
+    else diff = execFileSync('git', ['diff', mb || `${process.env.BASE}...HEAD`, '-U0', '--', file], { encoding: 'utf8' });
+  } catch { continue; }
+  const added = new Set();
+  for (const h of diff.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)) {
+    const start = Number(h[1]), n = h[2] === undefined ? 1 : Number(h[2]);
+    for (let k = 0; k < n; k++) added.add(start + k);
+  }
+  const others = all.filter((o) => o !== file && o.startsWith(suite)).flatMap((o) => blocks(o).map((b) => ({ ...b, file: o })));
+  for (const b of blocks(file).filter((x) => added.has(x.line))) {
+    const twin = others.find((o) => o.norm === b.norm && o.name !== b.name);
+    if (twin) found.push(`${file}: ${b.name} is a copy of ${twin.name} (${twin.file})`);
+  }
+}
+if (found.length) process.stdout.write(found.join('\n') + '\n');
+JS
+)
+  fi
+  if [[ -n "$repeated" ]]; then
+    if [[ "$ALLOW_MARKERS" == "1" ]]; then
+      report "WARN [helpers] Test helpers repeated in other test files, approved by the human:"
+    else
+      report "FAIL [helpers] Test helpers repeated in other test files: move them to a shared module (Playwright: tests/acceptance/support/) and import them, in a struct: commit (AES 05 §3.2):"
+      rc=1
+    fi
+    report "${repeated%$'\n'}"
+  fi
+  return $rc
+}
+
+# A test that waits for real time (2.7.3). Its result depends on how fast the machine is: aes-todo's
+# BUG-008 set a lock to "now + 0.2 s" and read it in a second query, and a slow CI runner read it after it
+# had expired, turning unrelated PRs red. Logic that depends on time takes the clock (or "now") as a
+# parameter, and its tests pass a fixed one; a browser test uses Playwright's clock. An added line of a
+# test file that sleeps or sets a sub-second offset from "now" fails; aes:markers-approved accepts one the
+# human has looked at (a timeout test with a wide margin). AES_TIMING_RE replaces the pattern.
+TIMING_RE="${AES_TIMING_RE:-(\bthread::sleep\(|\btokio::time::sleep\(|\btime\.sleep\(|\bThread\.sleep\(|\bTask\.Delay\(|\bwaitForTimeout\(|\bsetTimeout\([^,]*,[[:space:]]*[0-9]+|\bsleep\([[:space:]]*[0-9]|[\"']\+?-?[0-9]*\.[0-9]+[[:space:]]*seconds?[\"']|\b(sleep|usleep)[[:space:]]+[0-9])}"
+check_timing() {  # check_timing <changed files>
+  local file hits="" line from n
+  while IFS= read -r file; do
+    [[ -n "$file" && -f "$file" ]] || continue
+    # Helpers that poll for a server to come up, and verification scripts, wait on purpose.
+    [[ "$file" == *.verify || "$file" =~ (^|/)(fixtures|support|common|helpers)/ ]] && continue
+    # Plans and notes are not tests: a design note that quotes setTimeout(…, 8000) is a FAIL otherwise
+    # (2.12.1, aes-todo US-007 P7).
+    [[ "$file" =~ ^specs/ || "$file" == *.md ]] && continue
+    # A test file, or the inline test module of a source file (AES_INLINE_TESTS_RE; BUG-008 was in one).
+    from=0
+    if ! grep -qE "$TESTS_RE" <<< "$file"; then
+      [[ "$file" == *.rs ]] || continue
+      from=$(grep -nE "$INLINE_RE" "$file" | head -n1 | cut -d: -f1); [[ -n "$from" ]] || continue
+    fi
+    while IFS=$'\t' read -r n line; do
+      (( n > from )) && grep -qE "$TIMING_RE" <<< "$line" && hits+="$file:$n: ${line:0:120}"$'\n'
+    done < <(gdiff "$file" | awk '/^@@/ { split($3, a, ","); n = substr(a[1], 2) + 0; next } /^\+\+\+/ { next } /^\+/ { print n "\t" substr($0, 2); n++ }')
+  done <<< "$1"
+  [[ -z "$hits" ]] && return 0
+  if [[ "$ALLOW_MARKERS" == "1" ]]; then
+    report "WARN [timing] Tests that wait for real time, approved by the human:"; report "${hits%$'\n'}"; return 0
+  fi
+  report "FAIL [timing] A test that waits for real time or depends on a sub-second margin from \"now\": its result depends on how fast the machine is. Pass the clock (or \"now\") to the code as a parameter and a fixed one in the test; in a browser, Playwright's clock (page.clock). AES 05 §2.7:"
+  report "${hits%$'\n'}"
+  return 1
+}
+
+# A fixed port in the acceptance tests (2.7.1): runs with servers get their own ports (aes-lock.sh exports
+# AES_PORT_<default>), and a test that writes 5080 by hand collides with another run, or makes the lock
+# keep a single slot. An added line in tests/acceptance/ that names a default port of AES_PORTS must read
+# AES_PORT_<port> (with the default as its fallback).
+check_ports() {  # check_ports <changed files>
+  local ports p file hits="" line
+  ports=$(git show "HEAD:.claude/aes.env" 2>/dev/null | sed -nE 's/^AES_PORTS="?([0-9 ]*)"?.*/\1/p' | head -n1)
+  [[ -n "$ports" ]] || return 0
+  while IFS= read -r file; do
+    [[ "$file" == tests/acceptance/* && "$file" != *.md && -f "$file" ]] || continue
+    while IFS= read -r line; do
+      [[ "$line" == *AES_PORT_* ]] && continue
+      for p in $ports; do
+        if grep -qE "(^|[^0-9])$p([^0-9]|$)" <<< "$line"; then hits+="$file: ${line:0:120}"$'\n'; break; fi
+      done
+    done < <(gdiff "$file" | sed -n 's/^+\([^+]\)/\1/p')
+  done <<< "$1"
+  [[ -z "$hits" ]] && return 0
+  report "FAIL [ports] A fixed port in the acceptance tests: read process.env.AES_PORT_<port> with the port as the fallback (aes-lock.sh gives each run its own, 04 §5):"
+  report "${hits%$'\n'}"
+  return 1
+}
+
+# CI helper mode (2.6.2): only the checks of the tests (repeated helpers, fixed ports), for the branches
+# the full guard does not run on (qa/<ID>).
+if [[ "${1:-}" == --helpers ]]; then
+  # Run by hand with uncommitted changes (QA's delivery): look at the working tree too (2.12.0).
+  if [[ "${GITHUB_ACTIONS:-}" != true && -n "$(git status --porcelain --untracked-files=normal 2>/dev/null)" ]]; then
+    AES_WT_MB=$(git merge-base "$BASE" HEAD); export AES_WT_MB
+    ch=$( { git diff --name-only "$AES_WT_MB"; git ls-files --others --exclude-standard; } | sort -u)
+    report "AES guard (tests): including uncommitted work."
+  else
+    ch=$(git diff --name-only "$BASE"...HEAD)
+  fi
+  rc=0
+  check_helpers "$ch" || rc=1
+  check_ports "$ch" || rc=1
+  check_timing "$ch" || rc=1
+  (( rc )) || report "AES guard (tests): OK"
+  exit $rc
+fi
+
+# CI helper mode (1.4.1): did any dependency file change between two commits? It prints the ones
+# that changed (empty = none). The workflow uses it to keep aes:deps-approved on a new commit
+# that does not touch dependencies: the approval still holds for what the human reviewed.
+if [[ "${1:-}" == --deps-changed ]]; then
+  git diff --name-only "${2:?--deps-changed <from> <to>}" "${3:?--deps-changed <from> <to>}" | grep -E "$DEPS_RE" || true
+  exit 0
+fi
+
+# Lines added in <range>, split into production and tests: "<prod> <tests>". Tests are the test
+# files plus, in a code file, the added lines from the first inline-tests marker on (AES_INLINE_TESTS_RE,
+# read in the range's last commit). Production does not count blank lines or comment-only lines.
+# Dependency files, documentation and generated code count for neither. Lines that only change their
+# indentation, and a renamed file's unchanged lines, do not count either (2.12.1: -w -M; aes-todo US-007 P5,
+# 258 lines against 170 because a block lost a level and git saw a rename as a new file).
+count_lines() {  # count_lines <from> <to> [generated list]
+  local from=$1 to=$2 gen=${3:-} prod=0 tests=0 added file old start p t
+  while IFS=$'\t' read -r added _ file old; do
+    [[ -z "$file" || "$added" == "-" ]] && continue
+    grep -qE "$DEPS_RE|\.md$" <<< "$file" && continue
+    [[ -n "$gen" ]] && grep -qxF "$file" <<< "$gen" && continue
+    if grep -qE "$TESTS_RE" <<< "$file"; then tests=$((tests + added)); continue; fi
+    start=$(git show "$to:$file" 2>/dev/null | grep -nE "$INLINE_RE" | head -n1 | cut -d: -f1 || true)
+    read -r p t < <(git diff -U0 -w -M40% "$from" "$to" -- "$old" "$file" | awk -v s="${start:-0}" '
+      /^@@/ { split($3, a, ","); n = substr(a[1], 2) + 0; next }
+      /^\+\+\+/ { next }
+      /^\+/ {
+        if (s > 0 && n >= s) t++
+        else { l = substr($0, 2)
+               if (l !~ /^[ \t]*$/ && l !~ /^[ \t]*(\/\/|\/\*|\*|--|<!--|#($|[^[!]))/) p++ }
+        n++ }
+      END { print p + 0, t + 0 }')
+    prod=$((prod + p)); tests=$((tests + t))
+  done < <(git diff --numstat -w -M40% "$from" "$to" | perl -ne '
+             chomp; my ($a, $d, $p) = split /\t/, $_, 3; my ($o, $n) = ($p, $p);
+             if ($p =~ /\{(.*?) => (.*?)\}/) { ($o = $p) =~ s/\{(.*?) => (.*?)\}/$1/; ($n = $p) =~ s/\{(.*?) => (.*?)\}/$2/; }
+             elsif ($p =~ /^(.*) => (.*)$/) { ($o, $n) = ($1, $2); }
+             s#//+#/#g for $o, $n; print "$a\t$d\t$n\t$o\n";')
+  echo "$prod $tests"
+}
+
+# The sum of one field over the tasks' specifications in the base ("**Production budget:** N").
+budget_sum() {  # budget_sum <regex of the field name>
+  local total="" sc n
+  for sc in "${SCOPES[@]}"; do
+    n=$( { git show "$BASE:${sc%.scope}.md" 2>/dev/null || true; } \
+      | { grep -E "^[-*[:space:]]*\*\*($1):\*\*[[:space:]]*~?[0-9]" || true; } | head -n1 | sed -E 's/^[^:]*:\*\*[[:space:]]*~?//' | grep -oE '^[0-9]+' || true)
+    [[ -n "$n" ]] && total=$(( ${total:-0} + n ))
+  done
+  echo "$total"
+}
+PROD_FIELD='Production budget|Presupuesto de producci(o|ó)n'
+TEST_FIELD='Test budget|Presupuesto de pruebas'
+
+if [[ "${1:-}" == --count ]]; then   # --count <from> <to>: "<production> <tests>" lines added
+  count_lines "${2:?--count <from> <to>}" "${3:?--count <from> <to>}"
+  exit 0
+fi
+
+if [[ "${1:-}" == --keep-budget ]]; then
+  from=${2:?--keep-budget <from> <to>}; to=${3:?--keep-budget <from> <to>}
+  budget=$(budget_sum "$PROD_FIELD")
+  [[ -n "$budget" ]] || exit 0
+  read -r added _ < <(count_lines "$from" "$to")
+  (( added * 100 <= budget * KEEP )) && echo keep
+  exit 0
+fi
+
+fail=0
+
+changed=$(git diff --name-only "$BASE"...HEAD)
+if [[ -z "$changed" ]]; then
+  report "AES guard: no changes relative to $BASE."
+  exit 0
+fi
+
+# 1. Protected paths
+protected_hits=$(grep -E "$PROTECTED_RE" <<< "$changed" || true)
+if [[ -n "$protected_hits" ]]; then
+  report "FAIL [protected] The diff modifies protected paths:"
+  report "$protected_hits"
+  fail=1
+fi
+
+# 2. Change surface (read from the protected branch, not from the agent's)
+if [[ -n "$SCOPE_PATH" ]]; then
+  scope=""; missing_scope=0
+  for sc in "${SCOPES[@]}"; do
+    if part=$(git show "$BASE:$sc" 2>/dev/null); then scope+="$part"$'\n'
+    else report "FAIL [surface] $sc does not exist in $BASE. Publish the surface before delegating."; missing_scope=1; fi
+  done
+  # An integration group (04 §5): each task is linked to another of the group by "Depends on:".
+  if (( ${#SCOPES[@]} > 1 )); then
+    ids=$(for sc in "${SCOPES[@]}"; do basename "${sc%.scope}"; done)
+    for sc in "${SCOPES[@]}"; do
+      me=$(basename "${sc%.scope}")
+      linked=0
+      for other in $ids; do
+        [[ "$other" == "$me" ]] && continue
+        for pair in "$me:$other" "$other:$me"; do
+          a=${pair%%:*}; b=${pair##*:}
+          if git show "$BASE:$(dirname "$sc")/$a.md" 2>/dev/null \
+             | grep -iE '^[-*[:space:]]*\*\*(Depends on|Depende de):\*\*' | grep -q "$b"; then linked=1; fi
+        done
+      done
+      if (( linked == 0 )); then
+        report "FAIL [group] $me is in an integration group but no other task of the group depends on it, nor it on them (04 §5)."
+        fail=1
+      fi
+    done
+    report "INFO [group] Integration group: $(paste -sd' ' <<< "$ids"); surface = the union, budget = the sum."
+  fi
+  if (( missing_scope )); then
+    fail=1
+  else
+    while IFS= read -r file; do
+      [[ -z "$file" ]] && continue
+      ok=0
+      while IFS= read -r glob; do
+        glob="${glob%%#*}"; glob="${glob//[[:space:]]/}"
+        [[ -z "$glob" ]] && continue
+        # shellcheck disable=SC2053  # the glob must expand as a pattern
+        if [[ "$file" == $glob ]]; then ok=1; break; fi
+      done <<< "$scope"
+      if [[ $ok -eq 0 ]]; then
+        report "FAIL [surface] Outside the task's surface: $file"
+        fail=1
+      fi
+    done <<< "$changed"
+  fi
+else
+  report "WARN [surface] TASK_SCOPE_FILE not defined; the surface was not checked."
+fi
+
+# 3. Dependencies
+deps_hits=$(grep -E "$DEPS_RE" <<< "$changed" || true)
+if [[ -n "$deps_hits" && "$ALLOW_DEPS" != "1" ]]; then
+  report "FAIL [dependencies] Changes in manifests/lockfiles without approval:"
+  report "$deps_hits"
+  fail=1
+fi
+
+# 4. Deleted test files
+deleted_tests=$(git diff --name-status "$BASE"...HEAD | awk '$1=="D"{print $2}' | grep -iE '(^|/)(tests?|specs?|__tests__)/|[._-](test|spec)s?\.' || true)
+if [[ -n "$deleted_tests" ]]; then
+  report "FAIL [tests] Test files were deleted:"
+  report "$deleted_tests"
+  fail=1
+fi
+
+# 5. Cheating markers in added lines.
+#    Tool-generated code (an <auto-generated> header, e.g. EF migrations)
+#    is excluded: the agent did not write its pragmas, and deleting them to pass the control is worse
+#    (FL-006). It is excluded ONLY if it is in a Migrations/ folder AND has the header: a header
+#    added by hand to another file does not hide it. The excluded files are listed for the verifier.
+markers=""; generated=""
+while IFS= read -r file; do
+  [[ -z "$file" || ! -f "$file" ]] && continue
+  if [[ "$file" =~ (^|/)Migrations/ ]] && head -n 5 "$file" | grep -q '<auto-generated'; then
+    generated+="$file"$'\n'; continue
+  fi
+  hits=$(git diff "$BASE"...HEAD -U0 -- "$file" | grep -E '^\+[^+]' | grep -nE "$MARKERS_RE|$JUSTIFY_RE" || true)
+  [[ -n "$hits" ]] && markers+="$file:"$'\n'"$hits"$'\n'
+done <<< "$changed"
+if [[ -n "$generated" ]]; then
+  report "INFO [markers] Generated code excluded from the marker search:"
+  report "${generated%$'\n'}"
+fi
+if [[ -n "$markers" ]]; then
+  if [[ "$ALLOW_MARKERS" == "1" ]]; then
+    report "WARN [markers] Markers present but explicitly approved:"
+  else
+    report "FAIL [markers] Skipping, silencing, swallowed errors or comments justifying a shortcut in added lines (fix the root cause, or the human approves them):"
+    fail=1
+  fi
+  report "${markers%$'\n'}"
+fi
+
+# 6. Budgets (2.1 and 2.3, 04 §3): production is a limit, not an estimate; tests and the whole PR
+#    are reported and only warn (a limit on tests would push towards writing fewer of them).
+#    Read from the tasks' specifications in the base ("**Production budget:** N", "**Test budget:** N").
+if [[ -n "$SCOPE_PATH" ]]; then
+  read -r prod tests < <(count_lines "$BASE" HEAD "${generated%$'\n'}")
+  budget=$(budget_sum "$PROD_FIELD")
+  tbudget=$(budget_sum "$TEST_FIELD")
+  if [[ -n "$budget" ]]; then
+    limit=$(( budget + budget * TOLERANCE / 100 ))
+    if (( prod > limit )); then
+      if [[ "$ALLOW_BUDGET" == "1" ]]; then
+        report "WARN [budget] $prod production lines, over the budget of $budget (+$TOLERANCE %), approved by the human."
+      else
+        report "FAIL [budget] $prod production lines, over the budget of $budget (+$TOLERANCE % = $limit). Split the task, or the human approves it (aes:budget-approved)."
+        fail=1
+      fi
+    else
+      report "INFO [budget] $prod production lines of a budget of $budget."
+    fi
+  fi
+  if [[ -n "$tbudget" ]]; then
+    tlimit=$(( tbudget + tbudget * TOLERANCE / 100 ))
+    if (( tests > tlimit )); then
+      report "WARN [test-budget] $tests test lines, over the estimate of $tbudget (+$TOLERANCE %). The verifier checks for duplicated or tautological tests; it does not fail."
+    else
+      report "INFO [test-budget] $tests test lines of an estimate of $tbudget."
+    fi
+  else
+    report "INFO [test-budget] $tests test lines (the task has no test budget)."
+  fi
+  total=$((prod + tests))
+  if (( total > REVIEW_LIMIT )); then
+    report "WARN [review-size] $total added lines (production + tests), over the review limit of $REVIEW_LIMIT (AES_REVIEW_LIMIT). Split better in the next item."
+  fi
+fi
+
+# 7. Migration versions (2.3, 04 §11): two items in parallel that each add a migration with the same
+#    version prefix (0003_…) break on integration. A new migration's version must be unique in HEAD.
+while IFS= read -r file; do
+  [[ "$file" =~ (^|/)[Mm]igrations?/([0-9]+)[_-][^/]*$ ]] || continue
+  ver=${BASH_REMATCH[2]}; dir=$(dirname "$file")
+  dupes=$(git ls-tree --name-only HEAD -- "$dir/" | grep -E "/${ver}[_-]" | grep -vxF "$file" || true)
+  if [[ -n "$dupes" ]]; then
+    report "FAIL [migrations] $file repeats the version $ver of: $(paste -sd' ' <<< "$dupes"). Renumber it (a timestamp prefix avoids it with items in parallel)."
+    fail=1
+  fi
+done < <(git diff --name-only --diff-filter=A "$BASE"...HEAD)
+
+# 8. Repeated test helpers (2.6.2, see check_helpers above).
+check_helpers "$changed" || fail=1
+check_ports "$changed" || fail=1
+check_timing "$changed" || fail=1
+
+if [[ $fail -eq 0 ]]; then
+  report "AES guard: OK"
+fi
+exit $fail

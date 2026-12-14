@@ -1,0 +1,52 @@
+# AES — Ecosystems and languages AES can recognise in a repository (standard/05 §14, 2.5). AES-owned.
+#
+# ci/stack-check.sh discovers what the repository contains with this table and compares it with what the
+# project's adapter (ci/stack.sh) declares. Something present and not declared (nor exempted, with a reason,
+# in ci/stack.exempt) fails CI: the stack never fails open. The table only RECOGNISES ecosystems and
+# languages; how each one is installed, validated and audited is the project's adapter, never AES's.
+#
+# Columns (tab-separated):
+#   id      the name the adapter declares in ECOSYSTEMS or LANGUAGES
+#   kind    pkg = a package manager (its manifests and lockfiles are dependency files: the guard asks for
+#           approval when they change, and the audit must cover them); lang = a source language (the
+#           adapter's validate must cover it)
+#   files   ERE matched against each tracked path
+# Libraries and frameworks (Material UI, Ant Design, Rails, Expo…) are not here on purpose: they live
+# inside an ecosystem, and its validate and audit already cover them.
+id	kind	files
+npm	pkg	(^|/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|\.npmrc)$
+pnpm	pkg	(^|/)pnpm-(lock|workspace)\.yaml$
+yarn	pkg	(^|/)(yarn\.lock|\.yarnrc(\.yml)?)$
+bun	pkg	(^|/)bun\.lockb?$
+cargo	pkg	(^|/)Cargo\.(toml|lock)$
+nuget	pkg	(^|/)([^/]+\.(csproj|fsproj|vbproj)|packages\.lock\.json|Directory\.Packages\.props|nuget\.config|NuGet\.Config|global\.json|\.config/dotnet-tools\.json)$
+pip	pkg	(^|/)(requirements[^/]*\.txt|pyproject\.toml|poetry\.lock|uv\.lock|Pipfile(\.lock)?|setup\.py|setup\.cfg|pip\.conf)$
+bundler	pkg	(^|/)(Gemfile(\.lock)?|[^/]+\.gemspec)$
+go	pkg	(^|/)go\.(mod|sum|work)$
+composer	pkg	(^|/)composer\.(json|lock)$
+gradle	pkg	(^|/)(build\.gradle(\.kts)?|settings\.gradle(\.kts)?|gradle\.lockfile|gradle/libs\.versions\.toml)$
+maven	pkg	(^|/)pom\.xml$
+cocoapods	pkg	(^|/)Podfile(\.lock)?$
+swiftpm	pkg	(^|/)Package\.(swift|resolved)$
+pub	pkg	(^|/)pubspec\.(yaml|lock)$
+hex	pkg	(^|/)mix\.(exs|lock)$
+conan	pkg	(^|/)conan(file\.(txt|py)|\.lock)$
+vcpkg	pkg	(^|/)vcpkg(-configuration)?\.json$
+typescript	lang	\.(ts|tsx|mts|cts)$
+javascript	lang	\.(js|jsx|mjs|cjs)$
+rust	lang	\.rs$
+csharp	lang	\.(cs|fs|vb)$
+python	lang	\.py$
+ruby	lang	\.(rb|rake|erb)$
+go-lang	lang	\.go$
+php	lang	\.php$
+java	lang	\.java$
+kotlin	lang	\.kts?$
+swift	lang	\.swift$
+objc	lang	\.(m|mm)$
+dart	lang	\.dart$
+elixir	lang	\.(ex|exs)$
+c-cpp	lang	\.(c|h|cc|cpp|cxx|hpp|hh)$
+assembly	lang	\.(asm|s|S|nasm)$
+shell	lang	\.(sh|bash|ps1)$
+sql	lang	\.sql$

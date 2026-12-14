@@ -1,0 +1,47 @@
+# AES — Once a day, the human's queue (standard/07 §10, 2.7).
+#
+# The issue "AES · queue" always shows the open PRs and what each one waits for (.claude/scripts/aes-queue.mjs).
+# When a PR has waited a day for your approval, it also adds a comment, so GitHub notifies you (mail, app).
+name: AES queue
+
+on:
+  schedule:
+    - cron: '23 14 * * 1-5'   # weekdays, 14:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: dev
+      - name: The queue in the issue "AES · queue"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          es=false; grep -qE '^AES_LANG="?es' .claude/aes.env 2>/dev/null && es=true
+          title="AES · queue"; [[ $es == true ]] && title="AES · cola"
+          list=$(node .claude/scripts/aes-queue.mjs --markdown 2>stale.txt)
+          stale=$(cat stale.txt 2>/dev/null || echo 0)
+          if [[ $es == true ]]; then head="Los PR abiertos y lo que espera cada uno (se actualiza cada día hábil; AES 07 §10)."
+          else head="The open PRs and what each one waits for (updated every weekday; AES 07 §10)."; fi
+          body="$head"$'\n'"$list"
+          n=$(gh issue list --state open --search "\"$title\" in:title" --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -n1)
+          if [[ -z "$n" ]]; then
+            n=$(gh issue create --title "$title" --body "$body" | grep -oE '[0-9]+$')
+            gh issue pin "$n" >/dev/null 2>&1 || true
+          else
+            gh issue edit "$n" --body "$body" >/dev/null
+          fi
+          if [[ "${stale:-0}" -gt 0 ]]; then
+            if [[ $es == true ]]; then msg="$stale PR llevan un día o más esperando tu aprobación: la lista está arriba."
+            else msg="$stale PR(s) have waited a day or more for your approval: the list is above."; fi
+            gh issue comment "$n" --body "$msg" >/dev/null
+          fi
+          echo "$body"

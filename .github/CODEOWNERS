@@ -1,0 +1,18 @@
+# AES — protected paths: only the human owner approves changes. Replace @your-user.
+/tests/acceptance/  @KeylorBrenes
+/specs/             @KeylorBrenes
+/ci/                @KeylorBrenes
+/docs/ci/           @KeylorBrenes
+/.github/           @KeylorBrenes
+/.claude/           @KeylorBrenes
+/.opencode/         @KeylorBrenes
+/opencode.json      @KeylorBrenes
+/AGENTS.md          @KeylorBrenes
+/CLAUDE.md          @KeylorBrenes
+
+# An item's technical plan has no owner (2.11.0): with AES_AUTOMERGE_PLAN=1, a spec/ PR that changes only
+# these merges with the flow's approval. The story, its criteria and the .verify stay under /specs/ above.
+# (Later lines win in CODEOWNERS; a line with no owner leaves the path without one.)
+/specs/*/plan.md
+/specs/*/TASK-*.md
+/specs/*/TASK-*.scope
