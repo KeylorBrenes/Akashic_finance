@@ -1,0 +1,15 @@
+FROM rust:1.100.1-bookworm AS builder
+WORKDIR /build
+COPY Cargo.toml Cargo.lock ./
+COPY crates crates
+COPY migrations migrations
+RUN cargo build -p finanzas-server --release --locked
+
+FROM debian:bookworm-slim
+ARG VERSION
+LABEL org.opencontainers.image.version=$VERSION
+COPY --from=builder /build/target/release/finanzas-server /usr/local/bin/
+USER 10001
+ENV FINANZAS_BIND=0.0.0.0:5080
+EXPOSE 5080
+ENTRYPOINT ["finanzas-server"]
