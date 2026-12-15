@@ -1,0 +1,15 @@
+[package]
+name = "finanzas-contract"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde.workspace = true
+utoipa = { workspace = true, optional = true }
+
+[features]
+openapi = ["dep:utoipa"]
+
+[dev-dependencies]
+serde_json.workspace = true
+proptest.workspace = true
