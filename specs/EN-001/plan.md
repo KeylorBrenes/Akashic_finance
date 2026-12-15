@@ -33,7 +33,7 @@ Configuración solo por variables de entorno: `FINANZAS_BIND` (por defecto `0.0.
 Reglas del perfil 3, 4, 11, 12 y 13:
 - **Playwright Test** solo como corredor: `request` para la API y procesos para el driver; sin navegadores.
 - `playwright.config.ts`: `fullyParallel: true`; `expect.timeout` desde `AES_EXPECT_TIMEOUT`; ningún puerto literal.
-- **Binarios ya construidos**, nunca `cargo run`: `${CARGO_TARGET_DIR:-<raíz del repo>/target}/debug/finanzas-server[.exe]` y `finanzas-ui-driver[.exe]`. Si faltan, el fixture falla con el mensaje `Compila primero: cargo build --workspace`.
+- **Binarios ya construidos**, nunca `cargo run`: `${CARGO_TARGET_DIR:-<raíz del repo>/target}/debug/finanzas-server[.exe]` y `finanzas-ui-driver[.exe]`. Si faltan, el fixture falla con el mensaje `Compila primero: cargo build --workspace`. Cada binario se exige solo en las pruebas que lo usan: las de API no necesitan el driver (TASK-001 pone en verde AC-01 a AC-04 antes de que exista).
 - **Postgres**: en `localhost:55432`, usuario y clave `finanzas` (`AES_DB_VALUE`). Si no responde, el *global setup* lo levanta con Docker (`postgres:17-alpine`, contenedor `akashic-finanzas-acceptance-pg`) y espera a que acepte conexiones.
 - **Por worker**: puerto `AES_PORT_5080` (5080 por defecto) + 1 + índice del worker; base propia `finanzas_acc_<run>_<worker>` creada con el cliente `pg`. El servidor se arranca con `FINANZAS_BIND=127.0.0.1:<puerto>` y `DATABASE_URL` hacia esa base, y se espera a `GET /api/health`.
 - **AC-03**: el servidor se arranca con una `DATABASE_URL` hacia una base que todavía no existe (nombre único). Se comprueba 200 en vivo y 503 Problem Details en listo; luego la prueba crea la base y la siguiente consulta de listo da 200.
@@ -48,11 +48,11 @@ Reglas del perfil 3, 4, 11, 12 y 13:
 ## Tareas (04 §3)
 | ID | Resultado | Criterios que pone en verde | Depende de (04 §5) | Presupuesto de producción | Superficie | Agente |
 |---|---|---|---|---|---|---|
-| TASK-001 | El servicio: vivo, listo, contrato OpenAPI, recuperación de la base | AC-01, AC-02, AC-03, AC-04 | ninguna | 330 | `TASK-001.scope` | programador |
-| TASK-002 | La imagen Docker y `compose.yaml` | `none` (AC-07 lo comprueba el workflow de la imagen) | TASK-001 | 60 | `TASK-002.scope` | programador |
-| TASK-003 | El cliente con la tarjeta de estado y el driver sin ventana | AC-05, AC-06 | TASK-001 | 380 | `TASK-003.scope` | programador |
+| TASK-001 | El servicio: vivo, listo, contrato OpenAPI, recuperación de la base | AC-01, AC-02, AC-03, AC-04 | ninguna | 280 | `TASK-001.scope` | programador |
+| TASK-002 | El cliente: ventana con la tarjeta de estado y su modelo | `none` (sus pruebas técnicas) | TASK-001 | 240 | `TASK-002.scope` | programador |
+| TASK-003 | El driver sin ventana y la imagen Docker con `compose.yaml` | AC-05, AC-06 (y AC-07 en el workflow de la imagen) | TASK-002 | 230 | `TASK-003.scope` | programador |
 
-TASK-002 y TASK-003 corren a la vez después de TASK-001 (superficies disjuntas).
+Partidas por capa para no pasar el límite de 300 líneas del perfil; van en serie porque todas tocan el `Cargo.toml` raíz.
 
 **Criterios que verifican el harness:**
 
