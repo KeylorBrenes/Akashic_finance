@@ -21,6 +21,12 @@ Project managed with **AES 2.16.1** (https://github.com/KeylorBrenes/AES---Agent
 - `crates/`: the Cargo workspace (server: `finanzas-*`; desktop client: `akashic-ui`, `akashic-desktop`, `finanzas-ui`; UI driver). `migrations/`: SQLx, timestamp versions. Unit and integration tests inside each crate (programmer).
 - `docs/design/` and `DESIGN.md`: the approved visual system (tokens rule values). `context/` is local only (brief, prototype, assets): never committed.
 - `tests/acceptance/`: acceptance tests (**QA only**).
+
+## The approved design lives in `context/` (local, never committed)
+- `context/akashic-design-system/` is the **complete design the owner already made and approved**: the prototype `Akashic.html`, every screen in both themes (`pantallas/`), components, tokens, fonts, icons, illustrations, ornaments, textures, and the mascot **Aki** (`mascota/`, `context/aki-catalogo-estados.md`). The brief is `context/akashic-finanzas-brief.md`. `docs/design/` holds only text copies of it.
+- It is the source for every interface story: build what it shows; do not redesign or invent screens, states or Aki's expressions. Changing the visual direction is the owner's decision.
+- It is gitignored (~100 MB), so **a fresh clone (another machine, Linux) does not have it**: before any interface work, check that `context/akashic-design-system/` exists; if it does not, stop and ask the owner to copy the folder in.
+- Role worktrees do not contain it either. For each interface task the orchestrator copies the screen's reference captures into `specs/<ID>/` (and the assets the story uses into `crates/akashic-ui/assets/`, with `Licencias.txt`), or gives the role the absolute path to read; the verifier compares the result with the matching approved screen.
 - `specs/<ID>/<ID>.md`: the story, in the customer's language; it is kept. `specs/<ID>/plan.md`, `TASK-*`, `acceptance-test-plan.md`: the technical plan, deleted at close. `*.verify`: verification commands, kept (**orchestrator, QA and human**).
 - `docs/backlog.md`: the single source of the backlog; the board `.aes/board.html` is generated from it, by itself, after each `git pull` (local hook; by hand: `node .claude/scripts/aes-board.mjs`).
 - `docs/`: brief, architecture, ADRs, design catalogue, profile, backlog (with defect severity), feature map (`docs/feature-map.md`), findings, `docs/aes/` (DoR/DoD).
