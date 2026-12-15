@@ -33,12 +33,26 @@ LANGUAGES=(rust typescript)
 TOOLS=(cargo cargo-audit node npm)
 
 # cargo: one audit per Cargo.lock (they arrive as arguments with the manifests).
+# An advisory is ignored only when its crate is in the lockfile but in no target's build graph
+# (EN-001 D-11: sqlx 0.8 records its MySQL and SQLite drivers in Cargo.lock without compiling them).
+# Each ignored advisory is printed; a crate that enters the build makes the audit fail again.
 cargo_audit() {
-  local f status=0
+  local f dir report vuln id pkg ignores status=0
   for f in "$@"; do
     [[ "$f" == *Cargo.lock ]] || continue
+    dir=$(dirname "$f")
     echo "== cargo audit ($f)"
-    cargo audit --file "$f" || status=1
+    report=$(cargo audit --file "$f" --json 2>/dev/null) || true
+    [[ -n "$report" ]] || report='{}'
+    ignores=()
+    while IFS=$'\t' read -r id pkg; do
+      [[ -n "$id" ]] || continue
+      if [[ -z "$(cargo tree -q --manifest-path "$dir/Cargo.toml" --target all -i "$pkg" 2>/dev/null)" ]]; then
+        echo "   $id ignored: $pkg is in $f but in no target's build graph"
+        ignores+=(--ignore "$id")
+      fi
+    done < <(jq -r '.vulnerabilities.list[]? | [.advisory.id, .package.name + "@" + .package.version] | @tsv' <<< "$report")
+    cargo audit --file "$f" "${ignores[@]}" || status=1
   done
   return $status
 }
