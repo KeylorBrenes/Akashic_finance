@@ -1,6 +1,6 @@
 # Akashic Finanzas — project instructions
 
-Project managed with **AES 2.15.1** (https://github.com/KeylorBrenes/AES---Agent-Method).
+Project managed with **AES 2.16.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
 
 ## At the start of each session
 - **If `docs/backlog.md` does not exist, the project has no planning yet:** before anything else, use the `aes-inception` skill and ask the human for the idea (in blocks of concrete questions). Do not write code or create stories without it.
@@ -14,7 +14,7 @@ Project managed with **AES 2.15.1** (https://github.com/KeylorBrenes/AES---Agent
 ## Roles
 - The **main session** is the AES orchestrator, on the most capable model available (it is the senior designer): to advance a backlog item, use the `aes-cycle` skill. One item per session.
 - The `qa`, `programmer`, `mechanic` and `verifier` roles follow their own contract in `.claude/agents/`. They run as Claude Code subagents, in OpenCode or in Codex CLI, according to `AES_BIND_*` in `.claude/aes.env` (the OpenCode ones are delegated with `.claude/scripts/aes-oc.sh`, the Codex ones with `.claude/scripts/aes-codex.sh`).
-- AES core skills in `.claude/skills/`: `aes-inception` (orchestrator, when starting the project or on an idea that does not fit in the backlog), `aes-cycle` (orchestrator), `aes-design-note`, `aes-stack` and `aes-harness` (orchestrator), `aes-debugging` and `aes-security-review` (programmer). Third-party ones are in `docs/aes/skills.lock`; if impeccable is there, the interface follows `DESIGN.md`, and changing the visual direction is the human's decision. No third-party workflow skill (plans, execution, closing branches) is installed alongside them.
+- AES core skills in `.claude/skills/`: `aes-inception` (orchestrator, when starting the project or on an idea that does not fit in the backlog), `aes-cycle` (orchestrator), `aes-design-note`, `aes-stack` and `aes-harness` (orchestrator), `aes-debugging` and `aes-security-review` (programmer). Third-party ones are installed at user level (`~/.claude/skills`, and `~/.agents/skills` for Codex), not in the repository, and `docs/aes/skills.lock` pins their version (`bash .claude/scripts/aes-skills.sh check`); if impeccable is there, the interface follows `DESIGN.md`, and changing the visual direction is the human's decision. No third-party workflow skill (plans, execution, closing branches) is installed alongside them.
 - Hooks in `.claude/hooks/` restrict what each role writes. If one blocks you, do not get around it or ask another agent: report BLOCKED for the human.
 
 ## Structure

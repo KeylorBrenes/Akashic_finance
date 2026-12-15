@@ -202,6 +202,15 @@ if (( ${codex_used:-0} )) && section opencode "Codex CLI"; then
   if [[ -f .codex/hooks.json ]]; then ok ".codex/hooks.json routes Codex's tools to AES's hooks"; else bad "no .codex/hooks.json: Codex's writes would not be checked"; fi
 fi
 
+# --- 3c. Third-party skills (2.16.0) ---------------------------------------------------------------
+# They live at user level (aes-skills.sh): each one of docs/aes/skills.lock must be in the folder of each
+# harness that uses it (~/.claude/skills; ~/.agents/skills if a role uses Codex), at the locked version.
+if [[ -s docs/aes/skills.lock ]] && grep -qvE '^[[:space:]]*(#|$)' docs/aes/skills.lock && section aes "Third-party skills"; then
+  while IFS= read -r line; do
+    case "$line" in "✓ "*) ok "${line#✓ }" ;; "✗ "*) bad "${line#✗ }" ;; *) ok "$line" ;; esac
+  done < <(bash .claude/scripts/aes-skills.sh check 2>&1 || true)
+fi
+
 # --- 4. Stack --------------------------------------------------------------------------------------
 if section stack "Project stack (AES_DOCTOR_CHECKS)"; then
   n=0

@@ -312,6 +312,14 @@ jobs:
             *) echo "::warning::The interface detector could not run (code $rc)." ;;
           esac
 
+      - name: Interface detector skipped (impeccable is not in the runner)
+        if: ${{ steps.ctx.outputs.kind == 'task' && (vars.AES_UI_DETECT || '1') != '0' && hashFiles('.claude/skills/impeccable/scripts/impeccable') == '' && hashFiles('docs/aes/skills.lock') != '' }}
+        run: |
+          # 2.16.0: third-party skills live at user level, not in the repository, so the runner has none.
+          if grep -qE '^impeccable ' docs/aes/skills.lock; then
+            echo "::warning::The interface detector did not run: impeccable is installed at user level, not in the repository. The verifier's audit covers the interface (05 §7)."
+          fi
+
       - name: Restore the acceptance suite and specifications from the target branch
         if: ${{ steps.ctx.outputs.kind == 'task' }}
         run: |
