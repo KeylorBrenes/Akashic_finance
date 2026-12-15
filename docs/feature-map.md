@@ -8,7 +8,7 @@ Lo que el usuario puede hacer en el producto, **con sus palabras** (AES 03 §6).
 | Saber si el servicio está vivo y listo | `GET /api/health`, `GET /api/ready` | EN-001 | `@EN-001-AC-01`, `@EN-001-AC-02`, `@EN-001-AC-03` | Sin base: vivo, no listo; se recupera solo |
 | Saber en el registro por qué el servicio no llega a la base | Registro de `finanzas-server` ("Base de datos no disponible", campo `error`) | BUG-001 | `@BUG-001` | Nunca la contraseña; el 503 no cambia |
 | Consultar el contrato de la API | `GET /api/openapi.json` | EN-001 | `@EN-001-AC-04` | OpenAPI 3.1 |
-| Levantar el servicio con su base en Docker | `docker compose up -d --build --wait` | EN-001, BUG-003 | workflow `aes-image` (AC-07), `specs/BUG-003/BUG-003.verify` | Imagen sin root: usuario y grupo 10001; versión en etiqueta |
+| Levantar el servicio con su base en Docker | `docker compose up -d --build --wait` | EN-001, BUG-003, BUG-004 | workflow `aes-image` (AC-07), `specs/BUG-003/BUG-003.verify`, `specs/BUG-004/BUG-004-AC-01.verify`, `specs/BUG-004/BUG-004-AC-02.verify` | Imagen sin root: usuario y grupo 10001; versión en etiqueta, obligatoria (sin `--build-arg VERSION` no construye); CI la toma de `[workspace.package]` |
 | Que solo mi cliente pueda usar la API | | US-001 | | |
 | Registrar una entidad con sus remitentes | | US-002 | | |
 | Registrar una cuenta | | US-003 | | Solo últimos 4 dígitos |
