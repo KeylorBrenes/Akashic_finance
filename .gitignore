@@ -1,1 +1,13 @@
+# Contexto del proyecto (brief, design system de referencia): solo local, nunca a git.
+/context/
+.aes/
+.claude/settings.local.json
+.claude/worktrees/
+.impeccable/config.local.json
+.impeccable/questions/
+.impeccable/mocks/
+.impeccable/live/
+# Third-party skills (docs/aes/skills.lock): tools of the person, installed on each machine, never in git.
+/.claude/skills/archify/
+/.claude/skills/impeccable/
 target/
