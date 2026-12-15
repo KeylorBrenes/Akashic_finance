@@ -7,6 +7,9 @@ RUN cargo build -p finanzas-server --release --locked
 
 FROM debian:bookworm-slim
 ARG VERSION
+RUN test -n "$VERSION" || { \
+    echo "Falta la versión de la imagen: construye con --build-arg VERSION=<versión> (docker compose build la pone)." >&2; \
+    exit 1; }
 LABEL org.opencontainers.image.version=$VERSION
 COPY --from=builder /build/target/release/finanzas-server /usr/local/bin/
 USER 10001
