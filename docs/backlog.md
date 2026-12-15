@@ -69,6 +69,7 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 | CH-001 | Chore | — | Para que Salud y Notas compartan la interfaz, necesitamos mover el shell de escritorio y el sistema de diseño (akashic-desktop, akashic-ui) a su propio repositorio, y que Finanzas aporte solo su módulo | — | 3 | P2 | — | — | Draft |
 | CH-002 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.15.1 con `aes-update.sh` | — | 1 | P2 | — | — | Aceptada |
 | CH-003 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.16.0 con `aes-update.sh` | — | 1 | P2 | — | — | Aceptada |
+| CH-004 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.16.1 con `aes-update.sh` | — | 1 | P2 | — | — | Aceptada |
 
 ## Epics
 | Épica | Qué hace el usuario |

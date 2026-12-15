@@ -9,13 +9,16 @@
 #   ~/.agents/skills/<name>   Codex CLI, only when a role is bound to codex (OpenCode reads it too, so it is
 #                             not filled when no role needs it: the same name twice is a conflict there)
 # The lock line is "<name> <version> sha256:<checksum of the folder> <date>"; a copy whose checksum differs
-# is another version than the approved one.
+# is another version than the approved one. Every skill goes to every harness in use: a role loads a skill
+# only when its work needs it (Codex on the backend does not open impeccable; on the front end it does).
 #
 # Usage (from the project's main checkout):
 #   aes-skills.sh install <skill folder>…   copies each skill to the user folders, records it in the lock,
 #                                            applies its adjustments (no telemetry) and keeps it out of git
 #   aes-skills.sh adopt                      the skills of the lock still committed in .claude/skills/ go to
-#                                            the user folders (if missing there) and leave the repository
+#                                            the user folders (if missing there) and leave the repository; for
+#                                            one already out of it, the lock's checksum is brought to the
+#                                            current format from the copy git last had (2.16.1)
 #   aes-skills.sh sync                       copies each skill of the lock, at the approved version, to the
 #                                            user folders that lack it (e.g. ~/.agents/skills when a role
 #                                            is newly bound to Codex)
@@ -105,6 +108,9 @@ install_one() {
     compgen -G "$tmp/$name/LICENSE*" >/dev/null || echo "aes-skills: warning: $name brings no licence; review it before approving it." >&2
   fi
   sum=$(hash_tree "$tmp/$name")
+  mkdir -p "$(dirname "$lock")"; touch "$lock"
+  grep -v "^$name " "$lock" > "$lock.tmp" || true; mv "$lock.tmp" "$lock"
+  printf '%s %s sha256:%s %s\n' "$name" "$ver" "$sum" "$(date -u +%Y-%m-%d)" >> "$lock"
   while IFS= read -r d; do
     dst="$d/$name"
     if [[ -d "$dst" && "$(hash_tree "$dst")" != "$sum" ]]; then
@@ -114,9 +120,6 @@ install_one() {
     echo "  $name $ver → $dst"
   done < <(dirs)
   rm -rf "$tmp"
-  mkdir -p "$(dirname "$lock")"; touch "$lock"
-  grep -v "^$name " "$lock" > "$lock.tmp" || true; mv "$lock.tmp" "$lock"
-  printf '%s %s sha256:%s %s\n' "$name" "$ver" "$sum" "$(date -u +%Y-%m-%d)" >> "$lock"
   if ! head -n1 "$lock" | grep -q '^#'; then
     { echo "# name version checksum date — third-party skills, installed at user level (aes-skills.sh, 06 §6.2)"; cat "$lock"; } > "$lock.tmp" && mv "$lock.tmp" "$lock"
   fi
@@ -147,7 +150,33 @@ adopt() {  # adopt [<project>]: the skills of the lock committed in the project 
     rm -rf "$src"; root=$proj ignore "$name"; moved=1
     echo "  $name: out of the repository (user level, 2.16.0)."
   done < <(lock_names)
+  relock_from_history "$proj"
   (( moved )) || true
+}
+
+# 2.16.1: a skill taken out of the repository before 2.16.0 kept a checksum in the old format (line endings
+# counted), which no copy matches. The version git last had is the approved one: its checksum, in the
+# current format, goes to the lock. The user copies are not touched: aes-doctor compares them after.
+relock_from_history() {
+  local proj=$1 name want rev tmp have
+  git -C "$proj" rev-parse --git-dir >/dev/null 2>&1 || return 0
+  while IFS= read -r name; do
+    [[ -d "$proj/.claude/skills/$name" ]] && continue
+    want=$(lock_sum "$name")
+    rev=$(git -C "$proj" log -1 --format=%H -- ".claude/skills/$name/SKILL.md" 2>/dev/null || true)
+    [[ -n "$rev" ]] || continue
+    # The last commit that touched it is the one that removed it: the copy is in its parent.
+    git -C "$proj" cat-file -e "$rev:.claude/skills/$name/SKILL.md" 2>/dev/null || rev="$rev^"
+    git -C "$proj" cat-file -e "$rev:.claude/skills/$name/SKILL.md" 2>/dev/null || {
+      echo "  $name: its last committed copy is not in this clone's history (shallow?): check it with aes-doctor." >&2; continue; }
+    tmp=$(mktemp -d)
+    git -C "$proj" archive "$rev" ".claude/skills/$name" | tar -x -C "$tmp"
+    have=$(hash_tree "$tmp/.claude/skills/$name"); rm -rf "$tmp"
+    if [[ "$have" != "$want" ]]; then
+      set_sum "$name" "$have"
+      echo "  $name: the lock takes the checksum of the copy git had at ${rev:0:12} (sha256:$have)."
+    fi
+  done < <(lock_names)
 }
 
 sync() {  # from any user folder holding the approved version to the ones that lack it
