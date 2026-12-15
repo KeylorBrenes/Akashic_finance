@@ -9,7 +9,7 @@ import { admin, databaseUrl } from './database';
 type Servicio = {
   url: string;
   crearBase(): Promise<void>;
-  iniciar(): Promise<void>;
+  iniciar(opciones?: { clave: string; registrar: (linea: string) => void }): Promise<void>;
   abrirCliente(): Promise<(paso: string) => Promise<void>>;
 };
 
@@ -27,12 +27,19 @@ export const test = base.extend<{ servicio: Servicio }>({
       creada = true;
     }
 
-    async function iniciar() {
+    async function iniciar(opciones?: { clave: string; registrar: (linea: string) => void }) {
+      const baseUrl = new URL(databaseUrl(db));
+      if (opciones) baseUrl.password = opciones.clave;
       const server = spawn(requireBinary('finanzas-server'), [], {
-        env: { ...process.env, FINANZAS_BIND: bind, DATABASE_URL: databaseUrl(db) },
-        stdio: ['ignore', 'inherit', 'inherit'],
+        env: { ...process.env, FINANZAS_BIND: bind, DATABASE_URL: baseUrl.href },
+        stdio: opciones ? ['ignore', 'pipe', 'pipe'] : ['ignore', 'inherit', 'inherit'],
       });
       procesos.push(server);
+      if (opciones) {
+        for (const input of [server.stdout, server.stderr]) {
+          if (input) createInterface({ input }).on('line', opciones.registrar);
+        }
+      }
       await once(server, 'spawn');
       await expect
         .poll(
