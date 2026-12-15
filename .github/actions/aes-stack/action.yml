@@ -9,13 +9,22 @@ description: Runtimes and tools of the project's stack
 runs:
   using: composite
   steps:
-    # ---------- The project's (the example: Node for the web and the acceptance tests) ----------
+    # ---------- The project's (ADR-001: Rust workspace with GPUI + Playwright acceptance runner) ----------
+    # GPUI compiles against the Linux windowing and font libraries even when the tests run without a window.
+    - name: GPUI system libraries
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+          libfontconfig1-dev libfreetype-dev libvulkan-dev libssl-dev pkg-config
+    - uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: "1.100.1"
+        components: "clippy, rustfmt"
+    - uses: Swatinem/rust-cache@v2
+    - uses: taiki-e/install-action@v2
+      with: { tool: cargo-audit }
     - uses: actions/setup-node@v7
       with:
         node-version: lts/*
-    # Rust, for example:
-    # - uses: dtolnay/rust-toolchain@stable
-    #   with: { components: "clippy, rustfmt" }
-    # - uses: taiki-e/install-action@v2
-    #   with: { tool: cargo-audit }
     # ---------- end of the project's ----------

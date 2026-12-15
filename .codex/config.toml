@@ -1,0 +1,4 @@
+# Codex for the AES roles bound to it (AES_BIND_* = "codex:gpt-6.3-astra" in .claude/aes.env).
+# "Ligero": low reasoning effort by default. A task that needs more asks for another level
+# ("**Nivel de modelo:** alto"), which the human approves in the qa/<ID> PR.
+model_reasoning_effort = "low"
