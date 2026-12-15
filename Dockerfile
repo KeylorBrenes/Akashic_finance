@@ -12,7 +12,7 @@ RUN test -n "$VERSION" || { \
     exit 1; }
 LABEL org.opencontainers.image.version=$VERSION
 COPY --from=builder /build/target/release/finanzas-server /usr/local/bin/
-USER 10001
+USER 10001:10001
 ENV FINANZAS_BIND=0.0.0.0:5080
 EXPOSE 5080
 ENTRYPOINT ["finanzas-server"]
