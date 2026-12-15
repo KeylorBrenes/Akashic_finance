@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# BUG-002: una prueba identificable por variante del estado de conexión.
+perl -0777 -e '
+  $_ = <> // die "No se pudo leer state.rs\n";
+  s{//[^\n]*}{}g;
+  $casos{$_} = [] for qw(Body Http Network Status);
+  while (/#\[test\]\s*fn\s+(\w+)[^{]*\{(.*?)(?=#\[test\]|\z)/sg) {
+    my ($nombre, $cuerpo) = ($1, $2);
+    push @{$casos{$1}}, $nombre while $cuerpo =~ /\bfailed\s*\(\s*HealthError::(\w+)/g;
+  }
+  for my $v (sort keys %casos) {
+    my @n = @{$casos{$v}};
+    next if @n == 1 && $n[0] =~ /(?:^|_)\Q$v\E(?:_|$)/i;
+    print "HealthError::$v requiere una sola prueba con la variante en el nombre. Encontradas: @n\n";
+    $error = 1;
+  }
+  exit($error || 0);
+' crates/finanzas-ui/src/inicio/state.rs
