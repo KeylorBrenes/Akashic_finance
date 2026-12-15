@@ -136,7 +136,7 @@ Brechas de control de los roles en Codex (06 §12, punto 3): los hooks de AES co
   6. Un `.verify` pesado corre solo su módulo.
   7. Toda regla verificable va al linter (`stack_validate`): fmt, clippy, ancho de comentarios 100, dependencias del cliente, tipos prohibidos.
   8. Configuración de formato versionada: `rustfmt.toml` (ancho 100), `.editorconfig`, `tsconfig` de aceptación (EN-001).
-  9. Herramientas para cada vinculación: `aes-doctor` cubre Rust, Node, Docker, Codex, Semgrep, OCR; Codex corre con red en el sandbox (`AES_CODEX_NETWORK=1`) para cargo/npm.
+  9. Herramientas para cada vinculación: `aes-doctor` cubre Rust, Node, Docker, Codex, Semgrep, OCR; Codex corre sin sandbox (`AES_CODEX_SANDBOX=danger-full-access`, CH-005): `workspace-write` denegó la caché de npm; el control que queda son los hooks de AES, comprobados por `aes-codex.sh`.
   10. El tiempo es una entrada: el dominio recibe "ahora"; el servidor acepta un reloj fijo en pruebas (variable de entorno de prueba) — cada nota de diseño dice cómo.
   11. Aislamiento de datos: cada prueba crea sus datos con un marcador propio; ningún conteo global ni de migraciones.
   12. Ayudantes compartidos desde la primera prueba: `tests/acceptance/support/` (cliente de API con token, creación de entidades/cuentas, driver de interfaz) y `crates/*/tests/common/`.
