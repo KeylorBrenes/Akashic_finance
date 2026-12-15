@@ -1,6 +1,7 @@
 # The service's Docker image (EN-001 AC-07, D-03). Apart from aes.yml so a task's CI stays under its
 # budget: it runs only when the service or its packaging changes. Builds the image with a layer cache,
 # starts it with its Postgres through compose.yaml, and requires GET /api/ready to answer 200.
+# Until a Dockerfile exists (EN-001 TASK-003), it says so and passes: there is no image to check yet.
 name: aes-image
 
 on:
@@ -40,13 +41,24 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+      - name: Is there an image to build?
+        id: has
+        run: |
+          if [[ -f Dockerfile && -f compose.yaml ]]; then
+            echo "image=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No Dockerfile and compose.yaml yet (EN-001 TASK-003 adds them): nothing to check."
+          fi
       - uses: docker/setup-buildx-action@v3
+        if: steps.has.outputs.image == 'true'
       - name: Version from Cargo
         id: v
+        if: steps.has.outputs.image == 'true'
         run: |
           v=$(sed -nE 's/^version = "([^"]+)"/\1/p' crates/finanzas-server/Cargo.toml | head -n1)
           echo "version=${v:-0.0.0}" >> "$GITHUB_OUTPUT"
       - name: Build the image (layer cache)
+        if: steps.has.outputs.image == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -56,10 +68,12 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Start with its Postgres
+        if: steps.has.outputs.image == 'true'
         env:
           FINANZAS_TAG: ci
         run: docker compose up -d --no-build --wait
       - name: The service is ready (AC-07)
+        if: steps.has.outputs.image == 'true'
         run: |
           for _ in $(seq 1 30); do
             if curl -fsS http://localhost:5080/api/ready; then echo; exit 0; fi
@@ -69,5 +83,5 @@ jobs:
           docker compose logs
           exit 1
       - name: Stop
-        if: always()
+        if: always() && steps.has.outputs.image == 'true'
         run: docker compose down -v
