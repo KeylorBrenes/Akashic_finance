@@ -67,6 +67,7 @@ Brechas de control de los roles en Codex (06 §12, punto 3): los hooks de AES co
 | archify | Herramienta | 3.3.5 (`docs/aes/skills.lock`), **solo local** (fuera de git) | MIT | dueño | Orquestador: genera `.aes/diagrams/*.html` desde `docs/diagrams/*.json` |
 | Open Code Review | Herramienta | 1.14.4 (`AES_OCR_VERSION`) | Apache-2.0 | dueño | Programador, verificador, CI |
 
+- **Dónde viven las skills de terceros:** nunca en el repo. Se instalan a nivel de usuario: `~/.claude/skills/<nombre>/` (orquestador y verificador) y `~/.codex/skills/<nombre>/` (QA, programador y mecánico), con la versión anotada en `docs/aes/skills.lock` y los roles en esta tabla. Así las ven todos los worktrees sin contaminar el repo; en otra máquina se reinstalan desde el lock. Hoy: archify e impeccable 4.13.14 en `~/.claude/skills/`; ninguna en Codex (impeccable obligaría al programador a correr un detector web sobre Rust).
 - Análisis estático de seguridad en CI (05 §7): Semgrep 1.187.0 (`aes-semgrep.sh`), reglas fijas del proyecto; bloquea severidad ERROR.
 - Detector de interfaz en CI: no aplica (impeccable es local y no entiende GPUI); la fidelidad visual la revisa el verificador contra `docs/design/` y las capturas.
 - Llamadas de red que una skill no permite apagar: ninguna en uso.
