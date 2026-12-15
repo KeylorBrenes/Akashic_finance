@@ -17,7 +17,7 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 ## Items
 | ID | Tipo | Épica | Título | Requiere | Puntos | Prioridad | Release | Severidad | Estado |
 |---|---|---|---|---|---|---|---|---|---|
-| EN-001 | Enabler | — | Para que las historias se puedan probar de punta a punta, necesitamos el servicio (API + worker) en su imagen Docker con su Postgres y migraciones, el cliente de escritorio abriendo una ventana que consulta la salud de la API, y la CI en verde con una prueba de aceptación de API y una de interfaz | — | 5 | P0 | REL-001 | — | Draft |
+| EN-001 | Enabler | — | Para que las historias se puedan probar de punta a punta, necesitamos el servicio (API + worker) en su imagen Docker con su Postgres y migraciones, el cliente de escritorio abriendo una ventana que consulta la salud de la API, y la CI en verde con una prueba de aceptación de API y una de interfaz | — | 5 | P0 | REL-001 | — | Ready |
 | SP-001 | Spike | Leer correos bancarios | Para diseñar el worker, necesitamos comprobar desde Rust la conexión a Proton Bridge por IMAP: listar por UID con UIDVALIDITY, leer dos correos que llegan en el mismo segundo y ver cómo Bridge presenta las conversaciones | EN-001 | 2 | P0 | REL-001 | — | Draft |
 | US-001 | Story | Configurar entidades y cuentas | Como dueño, quiero que la API solo responda a mi cliente con su token, para que nadie más en la red lea mis finanzas | EN-001 | 3 | P0 | REL-001 | — | Draft |
 | US-002 | Story | Configurar entidades y cuentas | Como dueño, quiero registrar una entidad con sus direcciones remitentes, para que el sistema sepa de quién son sus correos | US-001 | 3 | P1 | REL-001 | — | Draft |

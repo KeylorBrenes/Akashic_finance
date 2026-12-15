@@ -1,0 +1,11 @@
+Cargo.toml
+Cargo.lock
+rust-toolchain.toml
+rustfmt.toml
+.editorconfig
+.gitignore
+migrations/**
+crates/finanzas-contract/**
+crates/finanzas-store/**
+crates/finanzas-api/**
+crates/finanzas-server/**
