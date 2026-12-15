@@ -1,0 +1,160 @@
+{
+  "default": "serena",
+  "porVista": {
+    "inicio": "serena",
+    "pendientes": "pensativa",
+    "pendientes-vacio": "alegre",
+    "detalle": "pensativa",
+    "cuentas": "serena",
+    "adjuntos": "pensativa",
+    "chat": "alegre",
+    "ajustes": "serena",
+    "sistema": "alegre"
+  },
+  "recursos": {
+    "serena": {
+      "original": "png/serena.png",
+      "web": "webp/serena.webp"
+    },
+    "pensativa": {
+      "original": "png/pensativa.png",
+      "web": "webp/pensativa.webp"
+    },
+    "alegre": {
+      "original": "png/alegre.png",
+      "web": "webp/alegre.webp"
+    }
+  },
+  "eventosPropuestos": {
+    "saludo": {
+      "id": "F1",
+      "trigger": "Abres Finanzas (cambia por hora: mañana, tarde, noche)",
+      "expression": "serena"
+    },
+    "en_rango": {
+      "id": "F2",
+      "trigger": "El gasto de la quincena va dentro del rango sostenible (C8)",
+      "expression": "serena"
+    },
+    "meta_cumplida": {
+      "id": "F3",
+      "trigger": "Se cumple una meta de ahorro o se cierra la quincena por debajo del rango",
+      "expression": "alegre"
+    },
+    "dia_de_pago": {
+      "id": "F4",
+      "trigger": "Se registra el ingreso de la quincena",
+      "expression": "alegre"
+    },
+    "sin_pendientes": {
+      "id": "F5",
+      "trigger": "No hay registros pendientes (C17)",
+      "expression": "alegre"
+    },
+    "pendientes": {
+      "id": "F6",
+      "trigger": "Hay de 1 a 9 pendientes",
+      "expression": "pensativa"
+    },
+    "muchos_pendientes": {
+      "id": "F7",
+      "trigger": "Hay 10 pendientes o más",
+      "expression": "pensativa"
+    },
+    "gasto_inusual": {
+      "id": "F8",
+      "trigger": "Gasto muy por encima de lo normal en un comercio o categoría",
+      "expression": "pensativa"
+    },
+    "sobre_rango": {
+      "id": "F9",
+      "trigger": "El gasto superó el rango sostenible de la quincena",
+      "expression": "pensativa"
+    },
+    "cobro_subio": {
+      "id": "F10",
+      "trigger": "Una suscripción cobró más que antes (C9), o hay un cargo duplicado o una comisión",
+      "expression": "pensativa"
+    },
+    "gastos_hormiga": {
+      "id": "F11",
+      "trigger": "La regla de gastos hormiga encuentra un patrón (C10)",
+      "expression": "pensativa"
+    },
+    "cobro_proximo": {
+      "id": "F12",
+      "trigger": "Un recurrente vence en ≤ 3 días o una prueba gratis está por terminar (C9)",
+      "expression": "serena"
+    },
+    "correo_desconocido": {
+      "id": "F13",
+      "trigger": "El worker no reconoció un correo bancario (principio 5)",
+      "expression": "pensativa"
+    },
+    "garantia_por_vencer": {
+      "id": "F14",
+      "trigger": "Una garantía vence pronto (C18)",
+      "expression": "pensativa"
+    },
+    "conciliacion_ok": {
+      "id": "F15",
+      "trigger": "El estado de cuenta cuadra (C12)",
+      "expression": "alegre"
+    },
+    "conciliacion_no": {
+      "id": "F16",
+      "trigger": "El estado de cuenta no cuadra",
+      "expression": "pensativa"
+    },
+    "resumen": {
+      "id": "F17",
+      "trigger": "Resumen semanal (C11)",
+      "expression": "serena"
+    },
+    "pensando": {
+      "id": "F18",
+      "trigger": "El asistente está procesando una consulta",
+      "expression": "pensativa"
+    },
+    "racha": {
+      "id": "F19",
+      "trigger": "7 días seguidos con el registro al día",
+      "expression": "alegre"
+    },
+    "sin_conexion": {
+      "id": "F20",
+      "trigger": "La API o el asistente no responden",
+      "expression": "pensativa"
+    },
+    "noche": {
+      "id": "F21",
+      "trigger": "Abres Finanzas después de las 10 p. m.",
+      "expression": "serena"
+    }
+  },
+  "estado": "coleccion_aprobada",
+  "plan": "aki-produccion.json",
+  "retratosAprobados": {
+    "P01": "final/P01-serena.png",
+    "P02": "final/P02-pensativa.png",
+    "P03": "final/P03-alegre.png",
+    "P04": "final/P04-empatica.png",
+    "P05": "final/P05-atenta.png",
+    "P06": "final/P06-explicando.png",
+    "P07": "final/P07-orgullosa.png",
+    "P08": "final/P08-nocturna.png"
+  },
+  "referenciaIdentidad": "final/P01-serena.png",
+  "chibisAprobados": {
+    "C01": "final/C01-correo.png",
+    "C02": "final/C02-te.png",
+    "C03": "final/C03-lupa.png",
+    "C04": "final/C04-listo.png",
+    "C05": "final/C05-archivo.png",
+    "C06": "final/C06-reloj.png",
+    "C07": "final/C07-estrella.png",
+    "C08": "final/C08-vinculo.png",
+    "C09": "final/C09-escribiendo.png",
+    "C10": "final/C10-pausa.png"
+  }
+}

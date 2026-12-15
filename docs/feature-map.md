@@ -1,0 +1,38 @@
+# Mapa de funcionalidades — Akashic Finanzas
+
+Lo que el usuario puede hacer en el producto, **con sus palabras** (AES 03 §6). Es el vocabulario común de los agentes y el humano: una historia, una prueba manual o un defecto dice "la bandeja de pendientes" o "el detalle de un movimiento", y este mapa dice dónde vive y qué lo protege. El orquestador lo crea en la incepción y lo actualiza en cada cierre, desde los criterios del ítem.
+
+| Funcionalidad (palabras del usuario) | Dónde (pantalla, ruta, comando) | Entregada por | Regresión (etiquetas o comprobaciones) | Notas |
+|---|---|---|---|---|
+| Abrir el cliente y ver que el servicio responde | | EN-001 | | |
+| Que solo mi cliente pueda usar la API | | US-001 | | |
+| Registrar una entidad con sus remitentes | | US-002 | | |
+| Registrar una cuenta | | US-003 | | Solo últimos 4 dígitos |
+| Editar una entidad o una cuenta | | US-004 | | |
+| Eliminar una entidad o una cuenta | | US-005 | | |
+| Registrar un gasto o ingreso manual | | US-006 | | |
+| Elegir la categoría de un movimiento | | US-007 | | |
+| Etiquetar un movimiento | | US-008 | | |
+| Registrar un movimiento en dólares | | US-009 | | Tipo de cambio BCCR editable |
+| Ver la quincena actual (Inicio) | | US-010 | | Cortes 1–15 y 16–fin |
+| Ver una quincena anterior | | US-011 | | |
+| Que los correos del banco entren sin perder ninguno | | US-012 | | Prueba pago + IVA en el mismo segundo |
+| Que un cobro de Wink llegue como pendiente | | US-013 | | |
+| Que un cobro del BCR llegue como pendiente | | US-014 | | |
+| Enterarme de un correo no reconocido o fallido | | US-015 | | |
+| Conteo de control de correos por entidad | | US-016 | | |
+| Ver la bandeja de pendientes | | US-017 | | |
+| Aclarar un pendiente | | US-018 | | |
+| Descartar un pendiente | | US-019 | | |
+| Editar un movimiento | | US-020 | | |
+| Ver el historial de un movimiento | | US-021 | | |
+| Anular un movimiento | | US-022 | | |
+| Ligar y desligar movimientos | | US-023 | | |
+| Dividir un movimiento en categorías | | US-024 | | |
+| Traer mis datos de la versión anterior | | US-025 | | |
+
+## Reglas
+- Una fila por cosa que el usuario puede hacer, no por componente ni por endpoint.
+- Una funcionalidad que un ítem cambia conserva su fila: se actualiza "Dónde", se agrega el ítem a "Entregada por" y se conserva su regresión.
+- Una funcionalidad eliminada sale del mapa en el mismo cierre que la elimina.
+- QA y el verificador parten de aquí para saber qué toca un ítem y qué podría romper.
