@@ -1,6 +1,6 @@
 # ADR-001: Stack de Akashic Finanzas
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado (dueño, 2026-12-14, EN-001 D-04; probado en EN-001: la plataforma de prueba de GPUI alcanza para el driver sin ventana en Windows y en Linux)
 - **Fecha:** 2026-12-14
 - **Responsable:** orquestador
 - **Aprobador:** dueño del producto

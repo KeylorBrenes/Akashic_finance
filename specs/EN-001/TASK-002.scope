@@ -1,5 +1,0 @@
-Cargo.toml
-Cargo.lock
-crates/akashic-ui/**
-crates/finanzas-ui/**
-crates/akashic-desktop/**

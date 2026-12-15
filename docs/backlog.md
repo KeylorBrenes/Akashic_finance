@@ -3,7 +3,7 @@
 Fuente única del backlog (AES 02 §11). Las vistas (tablero HTML) se generan desde aquí, en un solo sentido. Los cambios pasan por pull request.
 
 **Visión:** que el dueño sepa en qué se le va el dinero y gaste con conciencia sin que registrar sea un segundo trabajo: los correos de sus bancos se convierten solos en pendientes que aclara en segundos, y las cifras las calcula el código, nunca la IA.
-**Stack:** Rust 1.100.1 (workspace de Cargo) · API Axum + Tokio + SQLx + utoipa · PostgreSQL · worker IMAP (Proton Bridge) · cliente de escritorio GPUI + gpui-kit · Docker (ADR-001, propuesto).
+**Stack:** Rust 1.100.1 (workspace de Cargo) · API Axum + Tokio + SQLx + utoipa · PostgreSQL · worker IMAP (Proton Bridge) · cliente de escritorio GPUI + gpui-kit · Docker (ADR-001, aceptado).
 
 ## Releases
 | Release | Objetivo (lo que el usuario ya puede hacer) | Estado |
@@ -17,7 +17,7 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 ## Items
 | ID | Tipo | Épica | Título | Requiere | Puntos | Prioridad | Release | Severidad | Estado |
 |---|---|---|---|---|---|---|---|---|---|
-| EN-001 | Enabler | — | Para que las historias se puedan probar de punta a punta, necesitamos el servicio (API + worker) en su imagen Docker con su Postgres y migraciones, el cliente de escritorio abriendo una ventana que consulta la salud de la API, y la CI en verde con una prueba de aceptación de API y una de interfaz | — | 5 | P0 | REL-001 | — | Ready |
+| EN-001 | Enabler | — | Para que las historias se puedan probar de punta a punta, necesitamos el servicio (API + worker) en su imagen Docker con su Postgres y migraciones, el cliente de escritorio abriendo una ventana que consulta la salud de la API, y la CI en verde con una prueba de aceptación de API y una de interfaz | — | 5 | P0 | REL-001 | — | Aceptada |
 | SP-001 | Spike | Leer correos bancarios | Para diseñar el worker, necesitamos comprobar desde Rust la conexión a Proton Bridge por IMAP: listar por UID con UIDVALIDITY, leer dos correos que llegan en el mismo segundo y ver cómo Bridge presenta las conversaciones | EN-001 | 2 | P0 | REL-001 | — | Draft |
 | US-001 | Story | Configurar entidades y cuentas | Como dueño, quiero que la API solo responda a mi cliente con su token, para que nadie más en la red lea mis finanzas | EN-001 | 3 | P0 | REL-001 | — | Draft |
 | US-002 | Story | Configurar entidades y cuentas | Como dueño, quiero registrar una entidad con sus direcciones remitentes, para que el sistema sepa de quién son sus correos | US-001 | 3 | P1 | REL-001 | — | Draft |
@@ -73,6 +73,12 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 | CH-005 | Chore | — | Para que los roles en Codex puedan instalar dependencias (npm, cargo), necesitamos correr Codex con `AES_CODEX_SANDBOX=danger-full-access` (el sandbox `workspace-write` denegó la caché de npm a QA en EN-001) | — | 1 | P1 | — | — | Aceptada |
 | CH-006 | Chore | — | Para que el formato pase igual en Windows y en la CI, necesitamos que git saque todos los archivos de texto con LF (`.gitattributes`): con `core.autocrlf=true`, prettier rechazó la suite de aceptación en EN-001/TASK-001 | — | 1 | P0 | — | — | Aceptada |
 | CH-007 | Chore | — | Para que el diseño aprobado no se pierda entre sesiones ni en otra máquina, necesitamos que `CLAUDE.md` diga que `context/` es el diseño hecho y aprobado (pantallas, Aki), que no se sube a git y cómo llega a los roles | — | 1 | P1 | — | — | Aceptada |
+| CH-008 | Chore | — | Para que la prueba manual del verificador y la demo lleguen a la base, necesitamos que `AES_DB_VALUE` use `127.0.0.1` (sqlx no llega a `localhost` en Windows) y que `{db}` sea un nombre de base que se crea al arrancar (hoy se reemplaza por una ruta de archivo y el servicio siempre da 503) | — | 1 | P2 | — | — | Draft |
+| CH-009 | Chore | — | Para que una prueba manual de interfaz no pase en falso, necesitamos que `aes-probe.sh ui` devuelva el código de salida del driver (dio 0 con un paso en FAIL); es de AES: se propone a AES y llega con su actualización | — | 1 | P2 | — | — | Draft |
+| BUG-001 | Defect | — | Cuando la base falla, el registro del servicio solo dice "Falló la conexión o la consulta", sin la causa de SQLx: un error de contraseña o de host no se puede diagnosticar (EN-001/TASK-001, F-1) | — | 1 | P2 | REL-001 | Minor | Draft |
+| BUG-002 | Defect | — | Dos pruebas técnicas de `finanzas-ui` (`no_es_json` y `sin_version` en `inicio/state.rs`) son idénticas y no distinguen casos (EN-001/TASK-002, F-1) | — | 1 | P3 | REL-001 | Minor | Draft |
+| BUG-003 | Defect | — | El proceso de la imagen Docker corre con el usuario 10001 pero con el grupo de root (`gid=0`); `USER` no declara grupo (EN-001/TASK-003, F-1) | — | 1 | P2 | REL-001 | Minor | Draft |
+| BUG-004 | Defect | — | `ARG VERSION` del `Dockerfile` no tiene valor por defecto: un `docker build` sin `--build-arg` deja vacía la etiqueta de versión de la imagen (EN-001/TASK-003, F-2) | — | 1 | P3 | REL-001 | Minor | Draft |
 
 ## Epics
 | Épica | Qué hace el usuario |

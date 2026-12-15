@@ -100,4 +100,4 @@ flowchart LR
 ## ADR relacionados
 | ID | Decisión | Estado |
 |---|---|---|
-| ADR-001 | Stack: Rust + Axum + SQLx + PostgreSQL + GPUI/gpui-kit; aceptación con Playwright + driver GPUI sin ventana; Docker | Propuesto |
+| ADR-001 | Stack: Rust + Axum + SQLx + PostgreSQL + GPUI/gpui-kit; aceptación con Playwright + driver GPUI sin ventana; Docker | Aceptado |
