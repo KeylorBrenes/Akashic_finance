@@ -1,5 +1,8 @@
 # name version checksum date — third-party skills installed with install-aes.sh (06 §6.2)
 # Local to each machine: .claude/skills/<name>/ is git-ignored. On a new clone, install them again with
 # AES's installer at these versions. CI and the roles' worktrees run without them.
+# A skill a role needs is installed at user level, outside the repository: ~/.claude/skills/<name>/ for
+# the Claude Code roles and the orchestrator, ~/.codex/skills/<name>/ for the Codex roles; it is also
+# registered here (version) and in the profile's skills table (which roles use it).
 archify 3.3.5 sha256:b18e44a257d97d67 2026-12-14
 impeccable 4.13.14 sha256:ab655c903e627776 2026-12-14
