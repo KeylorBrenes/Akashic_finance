@@ -21,7 +21,10 @@ fn execute(runner: &mut Runner, words: &[&str]) -> Result<String, String> {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<_> = env::args().skip(1).collect();
+    let argv: Vec<_> = env::args().collect();
+    let [_, args @ ..] = argv.as_slice() else {
+        return ExitCode::FAILURE;
+    };
     let words: Vec<_> = args.iter().map(String::as_str).collect();
     let cli = match Cli::parse(&words) {
         Ok(cli) => cli,
