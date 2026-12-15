@@ -1,0 +1,15 @@
+{
+  "name": "aceptacion-finanzas",
+  "private": true,
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
+    "prettier": "3.10.3",
+    "typescript": "^7.0.2"
+  }
+}
