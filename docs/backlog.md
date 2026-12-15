@@ -77,7 +77,7 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 | CH-009 | Chore | — | Para que una prueba manual de interfaz no pase en falso, necesitamos que `aes-probe.sh ui` devuelva el código de salida del driver (dio 0 con un paso en FAIL); es de AES: se propone a AES y llega con su actualización | — | 1 | P2 | — | — | Draft |
 | BUG-001 | Defect | — | Cuando la base falla, el registro del servicio solo dice "Falló la conexión o la consulta", sin la causa de SQLx: un error de contraseña o de host no se puede diagnosticar (EN-001/TASK-001, F-1) | — | 1 | P2 | REL-001 | Minor | Ready |
 | BUG-002 | Defect | — | Dos pruebas técnicas de `finanzas-ui` (`no_es_json` y `sin_version` en `inicio/state.rs`) son idénticas y no distinguen casos (EN-001/TASK-002, F-1) | — | 1 | P3 | REL-001 | Minor | Ready |
-| BUG-003 | Defect | — | El proceso de la imagen Docker corre con el usuario 10001 pero con el grupo de root (`gid=0`); `USER` no declara grupo (EN-001/TASK-003, F-1) | — | 1 | P2 | REL-001 | Minor | Draft |
+| BUG-003 | Defect | — | El proceso de la imagen Docker corre con el usuario 10001 pero con el grupo de root (`gid=0`); `USER` no declara grupo (EN-001/TASK-003, F-1) | — | 1 | P2 | REL-001 | Minor | Ready |
 | BUG-004 | Defect | — | `ARG VERSION` del `Dockerfile` no tiene valor por defecto: un `docker build` sin `--build-arg` deja vacía la etiqueta de versión de la imagen (EN-001/TASK-003, F-2) | — | 1 | P3 | REL-001 | Minor | Draft |
 
 ## Epics
