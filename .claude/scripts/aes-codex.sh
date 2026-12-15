@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # AES — Delegating a role to Codex CLI (2.15.0, standard/06 §12: role binding).
 #
-# For the roles whose binding in .claude/aes.env starts with "codex" (AES_BIND_PROGRAMMER="codex" or
-# "codex:<model>"). Codex runs on the human's ChatGPT plan (codex login) or an OpenAI key. It does what
+# For the roles whose binding in .claude/aes.env starts with "codex": "codex", "codex:<model>",
+# "codex@<effort>" or "codex:<model>@<effort>" (2.15.1), e.g. AES_BIND_PROGRAMMER="codex:gpt-6.3-astra@low"
+# and AES_BIND_PROGRAMMER_HIGH="codex:gpt-6.3-astra@high". The effort is Codex's reasoning effort
+# (model_reasoning_effort): minimal, low, medium, high or xhigh, as the model allows; without one, the
+# Codex default (or AES_CODEX_EFFORT). Codex runs on the human's ChatGPT plan (codex login) or an OpenAI key. It does what
 # aes-oc.sh does for OpenCode:
 #   1. opens the branch's worktree (aes-wt.sh) and writes the role in .aes/role;
 #   2. runs `codex exec` there with the role's contract in the prompt, no GitHub or app credentials in the
@@ -15,7 +18,7 @@
 #      role's report.
 #
 # Usage:
-#   aes-codex.sh run <role> <branch> [--model <model>] [--] [additional instructions…]
+#   aes-codex.sh run <role> <branch> [--model <model>] [--effort <effort>] [--] [additional instructions…]
 #   aes-codex.sh check            is codex installed and signed in, and does it accept the options used here
 #
 # It is long: the orchestrator launches it in the background and waits for the notification.
@@ -24,7 +27,8 @@
 #
 # Options in .claude/aes.env: AES_CODEX_SANDBOX (workspace-write; danger-full-access leaves only the hooks,
 # as with a Claude Code subagent), AES_CODEX_NETWORK (1: the sandbox may reach the network, for cargo/npm),
-# AES_CODEX_ADD_DIRS (more writable directories, e.g. "~/.cargo ~/.npm"), AES_CODEX_TIMEOUT (3600 s).
+# AES_CODEX_ADD_DIRS (more writable directories, e.g. "~/.cargo ~/.npm"), AES_CODEX_TIMEOUT (3600 s),
+# AES_CODEX_EFFORT (the effort when the binding names none).
 set -uo pipefail
 
 root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
@@ -55,18 +59,25 @@ case "$cmd" in
   *) sed -n '2,/^set -uo/p' "$0" | sed '$d'; exit 2 ;;
 esac
 
-role=${1:-}; branch=${2:-}; shift 2 || die "usage: aes-codex.sh run <role> <branch> [--model m] [--] [instructions]"
+role=${1:-}; branch=${2:-}; shift 2 || die "usage: aes-codex.sh run <role> <branch> [--model m] [--effort e] [--] [instructions]"
 case "$role" in programmer|mechanic|qa) ;; *) die "role cannot be delegated to Codex: '$role' (programmer, mechanic or qa; the verifier stays Claude, 06 §12)" ;; esac
-model=""
+model=""; effort=""
 while (( $# )); do
-  case "$1" in --model) model=${2:?}; shift 2 ;; --) shift; break ;; *) break ;; esac
+  case "$1" in
+    --model) model=${2:?}; shift 2 ;;
+    --effort) effort=${2:?}; shift 2 ;;
+    --) shift; break ;;
+    *) break ;;
+  esac
 done
 extra="$*"
-if [[ -z "$model" ]]; then
+if [[ -z "$model" && -z "$effort" ]]; then
   b=$(bash .claude/scripts/aes-bind.sh "$role" "$branch")
-  [[ "$b" == codex || "$b" == codex:* ]] || die "the binding of '$role' for $branch is '${b:-empty}', not Codex."
-  [[ "$b" == codex:* ]] && model=${b#codex:}
+  [[ "$b" =~ ^codex(:[^@]+)?(@[a-z]+)?$ ]] || die "the binding of '$role' for $branch is '${b:-empty}', not Codex (codex[:<model>][@<effort>])."
+  model=${BASH_REMATCH[1]#:}; effort=${BASH_REMATCH[2]#@}
 fi
+effort=${effort:-${AES_CODEX_EFFORT:-}}
+case "$effort" in ""|minimal|low|medium|high|xhigh) ;; *) die "unknown reasoning effort '$effort' (minimal, low, medium, high or xhigh)" ;; esac
 check >/dev/null || { check; exit 4; }
 
 # shellcheck source=/dev/null
@@ -108,6 +119,9 @@ sandbox=${AES_CODEX_SANDBOX:-workspace-write}
 args=(--json --cd "$wt" --sandbox "$sandbox" --dangerously-bypass-hook-trust --skip-git-repo-check)
 [[ "${AES_CODEX_TRUST:-1}" == 1 ]] && args+=(--trust)
 [[ -n "$model" ]] && args+=(--model "$model")
+# Codex has no dedicated flag for the effort: the config key (also accepted by exec resume).
+effort_args=(); [[ -n "$effort" ]] && effort_args=(-c "model_reasoning_effort=$effort")
+args+=(${effort_args[@]+"${effort_args[@]}"})
 if [[ "$sandbox" == workspace-write ]]; then
   args+=(--add-dir "$(git rev-parse --path-format=absolute --git-common-dir)")
   for d in ${AES_CODEX_ADD_DIRS:-}; do d=${d/#\~/$HOME}; [[ -d "$d" ]] && args+=(--add-dir "$d"); done
@@ -135,12 +149,12 @@ record() {  # record <status> <event files…>
   read -r steps tin tout treas tcache <<< "${u:-0 0 0 0 0}"
   local csv=.aes/costs.csv
   [[ -f "$csv" ]] || echo "fecha_utc,elemento,rama,rol,modelo,sesion,pasos,entrada,salida,razonamiento,cache,usd_opencode,usd_estimado,estado" > "$csv"
-  printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,0,%s\n' "$stamp" "$item" "$branch" "$role" "codex:${model:-default}" "${thread:-}" \
+  printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,0,%s\n' "$stamp" "$item" "$branch" "$role" "codex:${model:-default}${effort:+@$effort}" "${thread:-}" \
     "$steps" "$tin" "$tout" "$treas" "$tcache" "$st" >> "$csv" || true
   COST_LINE="$steps turns · $tin input · $tout output · $treas reasoning · $tcache cached (the ChatGPT plan's quota, or your OpenAI key)"
 }
 
-echo "aes-codex: $role on $branch with codex${model:+ ($model)} (worktree $wt, sandbox $sandbox)" >&2
+echo "aes-codex: $role on $branch with codex${model:+ ($model)}${effort:+, effort $effort} (worktree $wt, sandbox $sandbox)" >&2
 : > "$runs/$stamp.err"; rc=0
 codex_run "$ev1" "${args[@]}" --output-last-message "$last" "$prompt" || rc=$?
 thread=$(ev "$ev1" | jq -rs 'map(select(.type == "thread.started") | .thread_id) | first // ""')
@@ -173,6 +187,7 @@ elif ! gate "$gatelog"; then
 $(cat "$gatelog")
 Fix it without touching protected tests or leaving the surface and give your final report again, or end with BLOCKED and the cause."
   (cd "$wt" && AES_ROLE="$role" codex exec resume "$thread" --json --dangerously-bypass-hook-trust --skip-git-repo-check \
+     ${effort_args[@]+"${effort_args[@]}"} \
      --output-last-message "$last" "$msg") > "$ev2" 2>> "$runs/$stamp.err" || true
   files+=("$ev2")
   gate "$gatelog.2" || { status=gate-failed; gatelog="$gatelog.2"; }
@@ -187,7 +202,7 @@ record "$status" "${files[@]}"
 
 base=$(cd "$wt" && bash .claude/scripts/aes-base.sh 2>/dev/null || echo origin/dev)
 {
-  echo "=== AES · $role · $branch · codex${model:+ $model} ==="
+  echo "=== AES · $role · $branch · codex${model:+ $model}${effort:+ @$effort} ==="
   echo "Gate status: $status"
   echo "Usage: $COST_LINE"
   echo "Session: $thread (events in $runs/)"

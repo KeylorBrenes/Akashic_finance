@@ -8,13 +8,14 @@
 #   **Model level:** high — <reason>                  → AES_BIND_<ROLE>_HIGH (if it does not exist, the standard one)
 #   **Model level:** opencode:<provider>/<model>      → that binding, as is
 #   **Model level:** claude:<sonnet|opus|haiku>       → a Claude Code subagent with that model
-#   **Model level:** codex or codex:<model>           → Codex CLI (2.15.0), on the ChatGPT plan or an OpenAI key
+#   **Model level:** codex[:<model>][@<effort>]       → Codex CLI (2.15.0), on the ChatGPT plan or an OpenAI key;
+#                                                       @<effort> = reasoning effort, e.g. codex:gpt-6.3-astra@high (2.15.1)
 # Spanish task files ("**Nivel de modelo:** estándar / alto") and AES_BIND_<ROLE>_ALTO work too.
 #
 # Usage: aes-bind.sh <role> [<task file> | <branch>]
 #   role: qa, programmer, mechanic or verifier. With a task/<ID>/<TASK> branch, it reads specs/<ID>/<TASK>.md
 #   from the current checkout; with another branch or no task, the role's default binding.
-# It prints the binding ("claude", "claude:<model>", "opencode:<provider>/<model>" or "codex[:<model>]") and, on stderr,
+# It prints the binding ("claude", "claude:<model>", "opencode:<provider>/<model>" or "codex[:<model>][@<effort>]") and, on stderr,
 # where it came from.
 set -euo pipefail
 role=${1:?Uso: aes-bind.sh <rol> [<archivo de tarea> | <rama>]}; src=${2:-}
@@ -44,7 +45,7 @@ level="${level%"${level##*[![:space:]]}"}"   # no trailing spaces
 case "$level" in
   ""|estándar|estandar|Estándar|Estandar|standard|Standard)
     echo "aes-bind: $role → $default (default${file:+, $file})" >&2; printf '%s\n' "$default" ;;
-  opencode:*|claude|claude:*|codex|codex:*)
+  opencode:*|claude|claude:*|codex|codex:*|codex@*)
     echo "aes-bind: $role → $level (set in $file)" >&2; printf '%s\n' "$level" ;;
   *)
     N=$level; N=${N//á/a}; N=${N//é/e}; N=${N//í/i}; N=${N//ó/o}; N=${N//ú/u}
