@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# AC-02 La imagen de CI usa la versión del servicio.
+set -euo pipefail
+esperada=$(awk -F '"' '/^\[/ {pkg=($0 ~ /^\[workspace\.package\]/)}
+  pkg && /^version[[:space:]]*=/ {print $2; exit}' Cargo.toml)
+[[ -n $esperada ]]
+export GITHUB_OUTPUT=$(mktemp)
+trap 'rm -f "$GITHUB_OUTPUT"' EXIT
+paso=$(awk '
+  /^[[:space:]]*- / {v=0; bloque=0}
+  /^[[:space:]]*(- )?id: v[[:space:]]*$/ {v=1}
+  v && /^[[:space:]]*run: *\|/ {bloque=1; next}
+  bloque && NF {
+    if (!indent) indent=match($0,/[^ ]/)
+    if (match($0,/[^ ]/) < indent) exit
+    print substr($0,indent)
+  }' .github/workflows/aes-image.yml)
+[[ -n $paso ]]
+bash -e -o pipefail -c "$paso"
+actual=$(sed -n 's/^version=//p' "$GITHUB_OUTPUT")
+echo "workspace.package=$esperada, Version from Cargo=$actual"
+[[ $actual == "$esperada" && $actual != 0.0.0 ]]

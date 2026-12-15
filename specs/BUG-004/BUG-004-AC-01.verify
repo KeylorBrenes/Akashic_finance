@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# AC-01 Levantar el servicio en Docker solo con una versión indicada.
+set -euo pipefail
+img="bug-004:qa-$$-$RANDOM"
+log=$(mktemp)
+trap 'docker image rm "$img" "$img-a" "$img-b" >/dev/null 2>&1 || true; rm -f "$log"' EXIT
+# Docker recibe por stdin solo la etapa final, con contexto vacío.
+etapa=$(awk '
+  toupper($1) == "FROM" {final=""}
+  toupper($1) == "COPY" && $2 == "--from=builder" {next}
+  {final=final $0 ORS}
+  END {printf "%s", final}' Dockerfile)
+version="1.2.3-qa.$$"
+docker build -t "$img" --build-arg VERSION="$version" - <<<"$etapa" >"$log" 2>&1 || { tail "$log"; exit 2; }
+label=$(docker inspect "$img" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')
+echo "VERSION=$version, etiqueta=$label"
+[[ $label == "$version" ]]
+
+fallo=0
+for caso in a b; do
+  args=()
+  [[ $caso == a ]] || args=(--build-arg VERSION=)
+  if docker build -t "$img-$caso" "${args[@]}" - <<<"$etapa" >"$log" 2>&1; then
+    echo "Construcción aceptada con ${args[*]:-VERSION omitida}"
+    fallo=1
+  elif ! grep -Fq 'Falta la versión de la imagen' "$log"; then
+    tail "$log"
+    fallo=1
+  fi
+  if docker image inspect "$img-$caso" >/dev/null 2>&1; then
+    echo "Quedó una imagen con ${args[*]:-VERSION omitida}"
+    fallo=1
+  fi
+done
+exit "$fallo"
