@@ -1,0 +1,6 @@
+target/
+.aes/
+context/
+tests/
+.git/
+.claude/

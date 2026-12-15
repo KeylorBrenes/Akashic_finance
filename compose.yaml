@@ -1,0 +1,29 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: finanzas
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-finanzas}
+    volumes:
+      - datos:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "finanzas"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+  finanzas:
+    build:
+      context: .
+      args:
+        VERSION: ${FINANZAS_TAG:-dev}
+    image: akashic-finanzas:${FINANZAS_TAG:-dev}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://finanzas:${POSTGRES_PASSWORD:-finanzas}@db:5432/finanzas
+    ports:
+      - "5080:5080"
+
+volumes:
+  datos:
