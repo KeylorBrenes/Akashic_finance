@@ -71,6 +71,7 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 | CH-003 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.16.0 con `aes-update.sh` | — | 1 | P2 | — | — | Aceptada |
 | CH-004 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.16.1 con `aes-update.sh` | — | 1 | P2 | — | — | Aceptada |
 | CH-005 | Chore | — | Para que los roles en Codex puedan instalar dependencias (npm, cargo), necesitamos correr Codex con `AES_CODEX_SANDBOX=danger-full-access` (el sandbox `workspace-write` denegó la caché de npm a QA en EN-001) | — | 1 | P1 | — | — | Aceptada |
+| CH-006 | Chore | — | Para que el formato pase igual en Windows y en la CI, necesitamos que git saque todos los archivos de texto con LF (`.gitattributes`): con `core.autocrlf=true`, prettier rechazó la suite de aceptación en EN-001/TASK-001 | — | 1 | P0 | — | — | Aceptada |
 
 ## Epics
 | Épica | Qué hace el usuario |

@@ -1,2 +1,10 @@
-*.sh text eol=lf
-*.mjs text eol=lf
+# Every text file is checked out with LF on every machine (CH-006): the formatters (rustfmt,
+# prettier) and CI expect LF, and core.autocrlf=true on Windows turned them into CRLF.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.woff2 binary
+*.zip binary
