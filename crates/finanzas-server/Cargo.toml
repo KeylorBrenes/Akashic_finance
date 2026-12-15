@@ -1,0 +1,18 @@
+[package]
+name = "finanzas-server"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+finanzas-api = { path = "../finanzas-api" }
+finanzas-store = { path = "../finanzas-store" }
+axum.workspace = true
+tokio.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+serde_json.workspace = true
+tower.workspace = true
