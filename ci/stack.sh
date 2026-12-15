@@ -24,12 +24,26 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 2
 
-# ---------- The project's declaration (the example: Node for the web and the acceptance tests) ----------
-ECOSYSTEMS=(npm)
-LANGUAGES=(typescript javascript)
-TOOLS=(node npm)
+# ---------- The project's declaration (ADR-001: Rust workspace + Playwright acceptance runner) ----------
+# cargo: the workspace (server, worker, desktop client, UI driver). npm: only tests/acceptance (Playwright
+# Test, the acceptance runner AES reads). Until EN-001 commits Cargo.toml and tests/acceptance, the blocks
+# below have nothing to build: each one runs as soon as its manifest exists, and never skips a check then.
+ECOSYSTEMS=(cargo npm)
+LANGUAGES=(rust typescript)
+TOOLS=(cargo cargo-audit node npm)
 
-# npm: each folder with a lockfile (they arrive as arguments: manifests and lockfiles of npm).
+# cargo: one audit per Cargo.lock (they arrive as arguments with the manifests).
+cargo_audit() {
+  local f status=0
+  for f in "$@"; do
+    [[ "$f" == *Cargo.lock ]] || continue
+    echo "== cargo audit ($f)"
+    cargo audit --file "$f" || status=1
+  done
+  return $status
+}
+
+# npm: each folder with a lockfile (tests/acceptance).
 npm_audit() {
   local f status=0
   for f in "$@"; do
@@ -47,19 +61,28 @@ stack_setup() {
   done
 }
 
-# Optional (2.12.0): the quick checks, seconds and no tests (lint, typecheck, format, the comment width), that
-# every commit must pass on its own. ci/aes-each-commit.sh runs it before each commit and over a branch.
-# stack_quick() {
-#   bash ci/aes-comment-width.sh 100 src || return 1
-#   (cd web && npm run lint && npx tsc --noEmit) || return 1
-# }
+# The quick checks (seconds, no tests) every commit passes on its own (ci/aes-each-commit.sh).
+stack_quick() {
+  if [[ -f Cargo.toml ]]; then
+    cargo fmt --all --check || return 1
+    bash ci/aes-comment-width.sh 100 crates || return 1
+  fi
+  if [[ -f tests/acceptance/package.json ]]; then
+    (cd tests/acceptance && npx prettier --check . && npx tsc --noEmit) || return 1
+  fi
+}
 
 stack_validate() {
   # One block per part of the product. Every command that exists must pass; none is optional in silence.
-  # Comments past the project's width (formatters do not wrap them; aes-harness, item 7):
-  # bash ci/aes-comment-width.sh 100 src || return 1
-  if [[ -f web/package.json ]]; then
-    (cd web && npm ci --no-audit --no-fund && npm run lint && npm test --if-present && npm run build) || return 1
+  # SQL migrations (migrations/) are applied by the server's integration tests against a real Postgres.
+  if [[ -f Cargo.toml ]]; then
+    cargo fmt --all --check || return 1
+    bash ci/aes-comment-width.sh 100 crates || return 1
+    cargo clippy --workspace --all-targets --locked -- -D warnings || return 1
+    cargo test --workspace --locked || return 1
+  fi
+  if [[ -f tests/acceptance/package.json ]]; then
+    (cd tests/acceptance && npm ci --no-audit --no-fund && npx prettier --check . && npx tsc --noEmit) || return 1
   fi
 }
 # ---------- end of the project's declaration ----------

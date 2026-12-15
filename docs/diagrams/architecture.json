@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Akashic Finanzas: componentes de REL-001",
+    "quality_profile": "showcase",
+    "output": ".aes/diagrams/architecture.html"
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "owner",
+      "type": "external",
+      "label": "Dueño",
+      "sublabel": "Laptop Windows"
+    },
+    {
+      "id": "desktop",
+      "type": "frontend",
+      "label": "Cliente de escritorio",
+      "sublabel": "GPUI + gpui-kit (shell + módulo Finanzas)"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "API de Finanzas",
+      "sublabel": "Axum + utoipa (OpenAPI)"
+    },
+    {
+      "id": "worker",
+      "type": "backend",
+      "label": "Worker de correos",
+      "sublabel": "IMAP por UID, determinista"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "Base propia del servicio"
+    },
+    {
+      "id": "bridge",
+      "type": "external",
+      "label": "Proton Bridge",
+      "sublabel": "IMAP local"
+    },
+    {
+      "id": "bccr",
+      "type": "external",
+      "label": "BCCR",
+      "sublabel": "Tipo de cambio del día"
+    },
+    {
+      "id": "assistant",
+      "type": "cloud",
+      "label": "Servicio asistente",
+      "sublabel": "Otro repo · REL-002 vía MCP"
+    }
+  ],
+  "connections": [
+    {
+      "id": "owner-desktop",
+      "from": "owner",
+      "to": "desktop",
+      "label": "Formularios"
+    },
+    {
+      "id": "desktop-api",
+      "from": "desktop",
+      "to": "api",
+      "label": "HTTP + token",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api-db",
+      "from": "api",
+      "to": "db",
+      "label": "SQLx"
+    },
+    {
+      "id": "worker-db",
+      "from": "worker",
+      "to": "db",
+      "label": "Correo crudo → pendiente"
+    },
+    {
+      "id": "worker-bridge",
+      "from": "worker",
+      "to": "bridge",
+      "label": "IMAP UID + UIDVALIDITY"
+    },
+    {
+      "id": "api-bccr",
+      "from": "api",
+      "to": "bccr",
+      "label": "HTTPS"
+    },
+    {
+      "id": "assistant-api",
+      "from": "assistant",
+      "to": "api",
+      "label": "MCP con permisos (REL-002)"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Lo que prueba EN-001",
+      "items": [
+        "Imagen Docker con API + worker y su Postgres",
+        "El cliente abre y muestra la salud de la API",
+        "CI verde con aceptación de API y de interfaz"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Reglas",
+      "items": [
+        "El cliente solo habla HTTP: nunca importa crates del servidor",
+        "Las cifras las calcula el código, no la IA",
+        "El MCP no ve entidades ni cuentas"
+      ]
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-# [Project] — project instructions
+# Akashic Finanzas — project instructions
 
 Project managed with **AES 2.15.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
 
@@ -18,7 +18,8 @@ Project managed with **AES 2.15.0** (https://github.com/KeylorBrenes/AES---Agent
 - Hooks in `.claude/hooks/` restrict what each role writes. If one blocks you, do not get around it or ask another agent: report BLOCKED for the human.
 
 ## Structure
-- `src/`: [application]. `tests/[unit]/`: technical tests (programmer).
+- `crates/`: the Cargo workspace (server: `finanzas-*`; desktop client: `akashic-ui`, `akashic-desktop`, `finanzas-ui`; UI driver). `migrations/`: SQLx, timestamp versions. Unit and integration tests inside each crate (programmer).
+- `docs/design/` and `DESIGN.md`: the approved visual system (tokens rule values). `context/` is local only (brief, prototype, assets): never committed.
 - `tests/acceptance/`: acceptance tests (**QA only**).
 - `specs/<ID>/<ID>.md`: the story, in the customer's language; it is kept. `specs/<ID>/plan.md`, `TASK-*`, `acceptance-test-plan.md`: the technical plan, deleted at close. `*.verify`: verification commands, kept (**orchestrator, QA and human**).
 - `docs/backlog.md`: the single source of the backlog; the board `.aes/board.html` is generated from it, by itself, after each `git pull` (local hook; by hand: `node .claude/scripts/aes-board.mjs`).
@@ -44,7 +45,10 @@ Project managed with **AES 2.15.0** (https://github.com/KeylorBrenes/AES---Agent
 `tests/acceptance/`, `specs/`, `ci/`, `.github/`, `.claude/`, `.opencode/`, `.codex/`, `.opencodereview/`, `docs/ci/`, `opencode.json`, `CLAUDE.md`.
 
 ## Conventions the linter does not catch
-- [One line per real project convention: date and amount formats in the API, errors, forbidden patterns.]
+- Money: `rust_decimal` / `NUMERIC`, never floats; an amount always carries its currency (CRC or USD). API: Problem Details errors, amounts as decimal strings, ISO 8601 dates.
+- The desktop client never depends on server crates: only on `finanzas-contract`, over HTTP.
+- Accounts keep only the last 4 digits. The MCP (REL-002) never reaches entities or accounts.
+- Comments and identifiers in English; user-facing text in Spanish (Costa Rica).
 - A stored value is compared with the same normalization it was stored with (case, accents, ASCII or Unicode rules).
 - New migrations take a timestamp version (never the next number by hand).
 - Commits: `struct:` (no behaviour change) or `feat:` / `fix:` / `test:` / `docs:` / `chore:`. Never mixed.

@@ -1,0 +1,156 @@
+{
+  "RosaDeTe": {
+    "paper": "#fff9f5",
+    "card": "#fffdfb",
+    "side": "#f7dfe4",
+    "soft": "#fdf0f1",
+    "blush": "#f1cbd5",
+    "ink": "#402334",
+    "wine": "#883957",
+    "muted": "#765463",
+    "line": "#e7cbd1",
+    "gold": "#bd915d",
+    "rose": "#ca728c",
+    "track": "#ebd6da",
+    "green": "#465e41",
+    "sage": "#e3ecdb"
+  },
+  "Velada": {
+    "paper": "#291924",
+    "card": "#392530",
+    "side": "#502b40",
+    "soft": "#432635",
+    "blush": "#62354a",
+    "ink": "#ffedf0",
+    "wine": "#f2afc6",
+    "muted": "#dfbdcb",
+    "line": "#71445b",
+    "gold": "#d4ae73",
+    "rose": "#e496b3",
+    "track": "#6e4657",
+    "green": "#d7edcb",
+    "sage": "#364535"
+  },
+  "fonts": {
+    "title": "Cormorant Garamond",
+    "label": "Cormorant SC",
+    "body": "EB Garamond",
+    "numbers": "Inter",
+    "lettering": "Great Vibes (SVG)",
+    "controls": "Inter"
+  },
+  "spacing": [
+    4,
+    8,
+    12,
+    16,
+    18,
+    24,
+    32,
+    40
+  ],
+  "radius": {
+    "card": 16,
+    "button": 10,
+    "chip": 30
+  },
+  "shadow": "0 4px 14px #59263c06",
+  "charts": [
+    "#ca708c",
+    "#95ab8b",
+    "#d5aa66",
+    "#a293bb",
+    "#e8b3bc"
+  ],
+  "alert": {
+    "ink": "#a3362b",
+    "fill": "#f6deda"
+  },
+  "desktop": {
+    "width": 1280,
+    "height": 800,
+    "sidebar": 216,
+    "mainTop": 22,
+    "mainGutter": "clamp(24px,3.2vw,64px)",
+    "columns": [
+      1.33,
+      1
+    ],
+    "gap": 19,
+    "heroMin": 242,
+    "heroRadius": 12,
+    "breakpoints": [
+      1500,
+      1240,
+      1150,
+      990,
+      760
+    ]
+  },
+  "typography": {
+    "title": [
+      "CG",
+      44,
+      600
+    ],
+    "section": [
+      "CG",
+      27,
+      600
+    ],
+    "subheading": [
+      "CG",
+      22,
+      600
+    ],
+    "metric": [
+      "CG",
+      "clamp(52px,5.3vw,76px)",
+      600
+    ],
+    "eyebrow": [
+      "SC",
+      20,
+      500
+    ],
+    "body": [
+      "EB",
+      17,
+      400
+    ],
+    "voice": [
+      "EB",
+      18,
+      400,
+      "italic"
+    ],
+    "control": [
+      "IN",
+      14,
+      500
+    ],
+    "metadata": [
+      "IN",
+      13,
+      450
+    ],
+    "money": [
+      "IN",
+      15,
+      500,
+      "tnum"
+    ]
+  },
+  "motion": {
+    "controlMs": 220,
+    "portraitMs": 280
+  },
+  "wallpaper": {
+    "default": 2,
+    "choices": [
+      "Liso",
+      "Papel",
+      "Papel ilustrado"
+    ]
+  }
+}

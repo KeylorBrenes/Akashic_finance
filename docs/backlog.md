@@ -1,0 +1,98 @@
+# Backlog — Akashic Finanzas
+
+Fuente única del backlog (AES 02 §11). Las vistas (tablero HTML) se generan desde aquí, en un solo sentido. Los cambios pasan por pull request.
+
+**Visión:** que el dueño sepa en qué se le va el dinero y gaste con conciencia sin que registrar sea un segundo trabajo: los correos de sus bancos se convierten solos en pendientes que aclara en segundos, y las cifras las calcula el código, nunca la IA.
+**Stack:** Rust 1.100.1 (workspace de Cargo) · API Axum + Tokio + SQLx + utoipa · PostgreSQL · worker IMAP (Proton Bridge) · cliente de escritorio GPUI + gpui-kit · Docker (ADR-001, propuesto).
+
+## Releases
+| Release | Objetivo (lo que el usuario ya puede hacer) | Estado |
+|---|---|---|
+| REL-001 | Tener sus cuentas, sus movimientos manuales y los correos de Wink y BCR convertidos en pendientes, aclararlos y corregir cualquier movimiento desde el cliente de escritorio, con su historial migrado y la quincena actual a la vista | In progress |
+| REL-002 | Que el asistente (por MCP) registre y aclare por él, que las correcciones se vuelvan reglas, y guardar comprobantes con aviso de garantía | Planned |
+| REL-003 | Gastar con conciencia: gasto sostenible, recurrentes, gastos hormiga, resumen semanal, conciliación con estados de cuenta y consultas | Planned |
+
+Solo el release en curso es compromiso; los siguientes son una previsión (AES 02 §12).
+
+## Items
+| ID | Tipo | Épica | Título | Requiere | Puntos | Prioridad | Release | Severidad | Estado |
+|---|---|---|---|---|---|---|---|---|---|
+| EN-001 | Enabler | — | Para que las historias se puedan probar de punta a punta, necesitamos el servicio (API + worker) en su imagen Docker con su Postgres y migraciones, el cliente de escritorio abriendo una ventana que consulta la salud de la API, y la CI en verde con una prueba de aceptación de API y una de interfaz | — | 5 | P0 | REL-001 | — | Draft |
+| SP-001 | Spike | Leer correos bancarios | Para diseñar el worker, necesitamos comprobar desde Rust la conexión a Proton Bridge por IMAP: listar por UID con UIDVALIDITY, leer dos correos que llegan en el mismo segundo y ver cómo Bridge presenta las conversaciones | EN-001 | 2 | P0 | REL-001 | — | Draft |
+| US-001 | Story | Configurar entidades y cuentas | Como dueño, quiero que la API solo responda a mi cliente con su token, para que nadie más en la red lea mis finanzas | EN-001 | 3 | P0 | REL-001 | — | Draft |
+| US-002 | Story | Configurar entidades y cuentas | Como dueño, quiero registrar una entidad con sus direcciones remitentes, para que el sistema sepa de quién son sus correos | US-001 | 3 | P1 | REL-001 | — | Draft |
+| US-003 | Story | Configurar entidades y cuentas | Como dueño, quiero registrar una cuenta de una entidad (alias, tipo, moneda, últimos 4 dígitos, buzón receptor), para que cada movimiento quede en la cuenta correcta | US-002 | 3 | P1 | REL-001 | — | Draft |
+| US-004 | Story | Configurar entidades y cuentas | Como dueño, quiero editar una entidad o una cuenta, para corregirla cuando cambian sus datos | US-003 | 2 | P2 | REL-001 | — | Draft |
+| US-005 | Story | Configurar entidades y cuentas | Como dueño, quiero eliminar una cuenta o entidad que ya no uso, para que no aparezca al registrar | US-003 | 2 | P2 | REL-001 | — | Draft |
+| US-006 | Story | Registrar movimientos | Como dueño, quiero registrar un gasto o ingreso manual en colones con comercio y notas, para anotar el efectivo y los SINPE | US-003 | 3 | P1 | REL-001 | — | Draft |
+| US-007 | Story | Registrar movimientos | Como dueño, quiero elegir la categoría de un movimiento en un árbol de categorías, para saber en qué tipo de cosas gasto | US-006 | 3 | P1 | REL-001 | — | Draft |
+| US-008 | Story | Registrar movimientos | Como dueño, quiero ponerle etiquetas a un movimiento, para agrupar gastos que cruzan categorías | US-006 | 2 | P3 | REL-001 | — | Draft |
+| US-009 | Story | Registrar movimientos | Como dueño, quiero registrar un movimiento en dólares con el tipo de cambio del BCCR del día, editable, para ver su equivalente en colones | US-006 | 5 | P1 | REL-001 | — | Draft |
+| US-010 | Story | Ver la quincena | Como dueño, quiero ver al abrir el cliente lo gastado en la quincena actual y sus movimientos, para saber cómo voy | US-007 | 3 | P1 | REL-001 | — | Draft |
+| US-011 | Story | Ver la quincena | Como dueño, quiero cambiar a una quincena anterior, para comparar cómo me fue | US-010 | 2 | P3 | REL-001 | — | Draft |
+| US-012 | Story | Leer correos bancarios | Como dueño, quiero que cada correo nuevo de mi buzón se guarde tal como llegó, sin saltarse ninguno aunque lleguen juntos, para que ningún cobro se pierda | SP-001, US-003 | 5 | P0 | REL-001 | — | Draft |
+| US-013 | Story | Leer correos bancarios | Como dueño, quiero que un correo de cobro de Wink se convierta en un pendiente con comercio, monto, moneda, fecha y cuenta, para no tener que escribirlo | US-012 | 5 | P0 | REL-001 | — | Draft |
+| US-014 | Story | Leer correos bancarios | Como dueño, quiero que un correo de cobro del BCR se convierta en un pendiente, para cubrir mi segunda entidad | US-013 | 3 | P1 | REL-001 | — | Draft |
+| US-015 | Story | Leer correos bancarios | Como dueño, quiero enterarme cuando un correo de un banco no se reconoce o falla, para que nada se pierda en silencio | US-013 | 3 | P1 | REL-001 | — | Draft |
+| US-016 | Story | Leer correos bancarios | Como dueño, quiero que se compare cuántos correos llegaron de cada entidad contra cuántos pendientes se crearon, para detectar cobros perdidos | US-015 | 3 | P2 | REL-001 | — | Draft |
+| US-017 | Story | Aclarar pendientes | Como dueño, quiero ver la bandeja de pendientes abiertos con su pregunta sugerida, para saber qué cobros me falta aclarar | US-013 | 3 | P0 | REL-001 | — | Draft |
+| US-018 | Story | Aclarar pendientes | Como dueño, quiero aclarar un pendiente completando lo que falta, para que se convierta en movimiento en un solo paso | US-017, US-007 | 3 | P0 | REL-001 | — | Draft |
+| US-019 | Story | Aclarar pendientes | Como dueño, quiero descartar un pendiente con confirmación, para quitar lo que no es un movimiento sin perder su rastro | US-017 | 2 | P1 | REL-001 | — | Draft |
+| US-020 | Story | Corregir y relacionar movimientos | Como dueño, quiero editar cualquier campo de un movimiento, para corregir lo que entró mal | US-006 | 3 | P1 | REL-001 | — | Draft |
+| US-021 | Story | Corregir y relacionar movimientos | Como dueño, quiero ver el historial de cambios de un movimiento (qué, cuándo y quién), para confiar en las cifras | US-020 | 2 | P2 | REL-001 | — | Draft |
+| US-022 | Story | Corregir y relacionar movimientos | Como dueño, quiero anular un movimiento sin borrarlo, para corregir un error y conservar el rastro | US-020 | 2 | P2 | REL-001 | — | Draft |
+| US-023 | Story | Corregir y relacionar movimientos | Como dueño, quiero ligar y desligar movimientos relacionados (pago e IVA, compra y reembolso, transferencia entre mis cuentas), para que los totales no cuenten doble ni pierdan el IVA | US-020 | 3 | P1 | REL-001 | — | Draft |
+| US-024 | Story | Corregir y relacionar movimientos | Como dueño, quiero dividir un movimiento en varias categorías, para reflejar una compra mixta | US-020, US-007 | 5 | P2 | REL-001 | — | Draft |
+| SP-002 | Spike | Traer mi historial | Para planificar la migración, necesitamos conocer el esquema y la calidad de los datos de la versión anterior y mapearlos al esquema nuevo | US-007 | 2 | P1 | REL-001 | — | Draft |
+| US-025 | Story | Traer mi historial | Como dueño, quiero que mis movimientos, cuentas y categorías de la versión anterior pasen al sistema nuevo, para empezar con mi historial completo | SP-002, US-024 | 5 | P1 | REL-001 | — | Draft |
+| EN-002 | Enabler | Que el asistente me ayude | Para que el asistente opere Finanzas sin tocar cuentas, necesitamos el servidor MCP con tokens y permisos por consumidor | US-018 | 5 | P1 | REL-002 | — | Draft |
+| US-026 | Story | Que el asistente me ayude | Como dueño, quiero que el asistente liste mis pendientes abiertos y los aclare por mí, para resolverlos conversando | EN-002 | 3 | P1 | REL-002 | — | Draft |
+| US-027 | Story | Registrar movimientos | Como dueño, quiero registrar escribiendo en texto libre ("almuerzo 8500 soda", "SINPE 15 mil a Juan"), para anotar rápido | EN-002 | 5 | P1 | REL-002 | — | Draft |
+| US-028 | Story | Leer correos bancarios | Como dueño, quiero que un correo que las reglas no reconocen se extraiga con el LLM, para no aclararlo a mano | EN-002 | 5 | P2 | REL-002 | — | Draft |
+| US-029 | Story | Corregir y relacionar movimientos | Como dueño, quiero que un cargo de IVA cercano a otro cargo del mismo comercio se me proponga ligado, para confirmarlo con un clic | US-023 | 3 | P2 | REL-002 | — | Draft |
+| US-030 | Story | Categorizar y aprender | Como dueño, quiero que mis correcciones de categoría se vuelvan una regla por comercio sin duplicados, para no corregir lo mismo dos veces | US-018 | 5 | P1 | REL-002 | — | Draft |
+| US-031 | Story | Categorizar y aprender | Como dueño, quiero que el LLM proponga una categoría nueva y una validación decida si se crea, para que el árbol crezca sin desorden | US-030 | 3 | P3 | REL-002 | — | Draft |
+| US-032 | Story | Guardar comprobantes | Como dueño, quiero adjuntar fotos, PDF o XML a un movimiento, para tener el comprobante a mano | US-020 | 5 | P1 | REL-002 | — | Draft |
+| US-033 | Story | Guardar comprobantes | Como dueño, quiero registrar la fecha de vencimiento de la garantía de una compra y que se me avise antes, para reclamarla a tiempo | US-032 | 3 | P2 | REL-002 | — | Draft |
+| US-034 | Story | Guardar comprobantes | Como dueño, quiero buscar los movimientos que tienen comprobante, para encontrarlo cuando lo necesite | US-032 | 2 | P3 | REL-002 | — | Draft |
+| US-035 | Story | Personalizar el cliente | Como dueño, quiero elegir el tema (Rosa de té o Velada) y el fondo (Papel ilustrado, Papel o Liso), para trabajar a gusto de día y de noche | EN-001 | 3 | P3 | REL-002 | — | Draft |
+| US-036 | Story | Personalizar el cliente | Como dueño, quiero ampliar el retrato de Aki y cambiar su expresión con flechas o clic, para disfrutar la ilustración | US-035 | 2 | P3 | REL-002 | — | Draft |
+| EN-003 | Enabler | — | Para usar Finanzas desde el teléfono vía el asistente, necesitamos desplegar la imagen y su Postgres en el VPS, alcanzables solo por Tailscale, con respaldo de base y adjuntos | US-025 | 3 | P2 | REL-002 | — | Draft |
+| US-037 | Story | Ver la quincena | Como dueño, quiero ver mi gasto sostenible de la quincena como rango junto al gasto real, para saber si voy bien | US-010 | 5 | P1 | REL-003 | — | Draft |
+| US-038 | Story | Ver la quincena | Como dueño, quiero que se detecten mis pagos recurrentes y se me avise antes del cobro o del fin de una prueba gratis, para cancelar a tiempo | US-018 | 5 | P2 | REL-003 | — | Draft |
+| US-039 | Story | Ver la quincena | Como dueño, quiero que se me señalen los gastos hormiga, para ver lo que se va sin notarlo | US-010 | 3 | P3 | REL-003 | — | Draft |
+| US-040 | Story | Ver la quincena | Como dueño, quiero un resumen semanal que explique mis gastos sin regañar, para entender la semana de un vistazo | US-037 | 3 | P2 | REL-003 | — | Draft |
+| US-041 | Story | Conciliar con el banco | Como dueño, quiero importar un estado de cuenta, para que sus movimientos entren como pendientes sin duplicar los que ya tengo | US-018 | 5 | P2 | REL-003 | — | Draft |
+| US-042 | Story | Conciliar con el banco | Como dueño, quiero conciliar el saldo de una cuenta contra su estado de cuenta, para confirmar que no falta nada | US-041 | 3 | P2 | REL-003 | — | Draft |
+| US-043 | Story | Que el asistente me ayude | Como dueño, quiero preguntar en lenguaje natural por mis gastos con respuestas calculadas por el código, para consultar sin armar filtros | EN-002 | 5 | P3 | REL-003 | — | Draft |
+| US-044 | Story | Que el asistente me ayude | Como dueño, quiero conversar con el asistente desde el panel de chat del cliente, para no cambiar de aplicación | EN-002 | 5 | P3 | REL-003 | — | Draft |
+| CH-001 | Chore | — | Para que Salud y Notas compartan la interfaz, necesitamos mover el shell de escritorio y el sistema de diseño (akashic-desktop, akashic-ui) a su propio repositorio, y que Finanzas aporte solo su módulo | — | 3 | P2 | — | — | Draft |
+
+## Epics
+| Épica | Qué hace el usuario |
+|---|---|
+| Configurar entidades y cuentas | Da de alta sus bancos, billeteras y cuentas (solo desde el cliente y la API, nunca desde el asistente) |
+| Registrar movimientos | Anota gastos e ingresos a mano, en colones o dólares, con categoría, etiquetas y notas |
+| Leer correos bancarios | Deja que el worker lea los correos de sus bancos y los convierta en pendientes, sin perder ninguno |
+| Aclarar pendientes | Revisa lo que entró solo, lo completa o lo descarta |
+| Corregir y relacionar movimientos | Edita, anula, divide y liga movimientos, con historial de cada cambio |
+| Ver la quincena | Mira cuánto lleva gastado en el período y cómo va respecto a lo sostenible |
+| Traer mi historial | Migra sus datos de la versión anterior |
+| Categorizar y aprender | Las correcciones se vuelven reglas y el árbol de categorías crece con orden |
+| Guardar comprobantes | Adjunta recibos y facturas a sus movimientos y vigila garantías |
+| Que el asistente me ayude | Registra, aclara y pregunta conversando, por MCP |
+| Personalizar el cliente | Elige tema, fondo y disfruta a Aki |
+| Conciliar con el banco | Importa estados de cuenta y cuadra saldos |
+
+## Notes
+- EN-001: incluye el adaptador de stack, el fixture de aceptación (API y driver de interfaz) y la imagen Docker. Riesgo: GPUI/gpui-kit antes de 1.0 en la CI de Linux sin pantalla.
+- SP-001: riesgo n.º 1 del brief (IMAP en Rust + Proton Bridge, bug de correos simultáneos). Su resultado fija el diseño de US-012.
+- US-012: incluye la prueba obligatoria del brief §6 (dos correos del mismo banco en el mismo segundo → dos registros).
+- US-013/US-014: el dueño tiene un corpus amplio de correos reales de Wink y BCR; se anonimizan antes de entrar al repo. BAC queda para después (casi no se usa).
+- US-015: en REL-001 sin LLM: un correo no reconocido entra como pendiente "sin extraer" y se avisa.
+- US-009: depende del servicio web del BCCR (formato y disponibilidad por verificar en su refinamiento).
+- US-010: quincenas fijas 1–15 y 16–fin de mes, configurables. "De pago a pago" queda para después.
+- US-025: T3 (toca datos). Va después de que el modelo de movimientos esté completo (US-024).
+- US-037: el método de gasto sostenible está por definir (brief §14) y se decide en su refinamiento.
+- EN-003: empieza con un ADR que compara `docker compose` y k3s (Kubernetes ligero) para el VPS; el dueño quiere aprender Kubernetes y eso cuenta como criterio. Requiere confirmar la memoria del VPS.
+- CH-001: se activa cuando empiece el servicio de Salud; sin release hasta entonces.
