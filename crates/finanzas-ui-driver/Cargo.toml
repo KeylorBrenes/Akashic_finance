@@ -1,0 +1,13 @@
+[package]
+name = "finanzas-ui-driver"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "src/cli.rs"
+
+[dependencies]
+shlex = "2"
+
+[dev-dependencies]
+proptest.workspace = true
