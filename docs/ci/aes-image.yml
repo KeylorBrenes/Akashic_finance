@@ -1,0 +1,73 @@
+# The service's Docker image (EN-001 AC-07, D-03). Apart from aes.yml so a task's CI stays under its
+# budget: it runs only when the service or its packaging changes. Builds the image with a layer cache,
+# starts it with its Postgres through compose.yaml, and requires GET /api/ready to answer 200.
+name: aes-image
+
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - compose.yaml
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - migrations/**
+      - crates/finanzas-*/**
+      - "!crates/finanzas-ui/**"
+      - "!crates/finanzas-ui-driver/**"
+      - .github/workflows/aes-image.yml
+  push:
+    branches: [dev, main]
+    paths:
+      - Dockerfile
+      - compose.yaml
+      - Cargo.lock
+      - crates/finanzas-*/**
+      - migrations/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aes-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - name: Version from Cargo
+        id: v
+        run: |
+          v=$(sed -nE 's/^version = "([^"]+)"/\1/p' crates/finanzas-server/Cargo.toml | head -n1)
+          echo "version=${v:-0.0.0}" >> "$GITHUB_OUTPUT"
+      - name: Build the image (layer cache)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: akashic-finanzas:ci
+          build-args: VERSION=${{ steps.v.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Start with its Postgres
+        env:
+          FINANZAS_TAG: ci
+        run: docker compose up -d --no-build --wait
+      - name: The service is ready (AC-07)
+        run: |
+          for _ in $(seq 1 30); do
+            if curl -fsS http://localhost:5080/api/ready; then echo; exit 0; fi
+            sleep 2
+          done
+          echo "::error::GET /api/ready did not answer 200 within 60 s."
+          docker compose logs
+          exit 1
+      - name: Stop
+        if: always()
+        run: docker compose down -v

@@ -46,7 +46,6 @@ Project managed with **AES 2.16.1** (https://github.com/KeylorBrenes/AES---Agent
 
 ## Conventions the linter does not catch
 - Money: `rust_decimal` / `NUMERIC`, never floats; an amount always carries its currency (CRC or USD). API: Problem Details errors, amounts as decimal strings, ISO 8601 dates.
-- The desktop client never depends on server crates: only on `finanzas-contract`, over HTTP.
 - Accounts keep only the last 4 digits. The MCP (REL-002) never reaches entities or accounts.
 - Comments and identifiers in English; user-facing text in Spanish (Costa Rica).
 - A stored value is compared with the same normalization it was stored with (case, accents, ASCII or Unicode rules).

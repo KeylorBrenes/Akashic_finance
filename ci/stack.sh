@@ -78,7 +78,10 @@ stack_validate() {
   if [[ -f Cargo.toml ]]; then
     cargo fmt --all --check || return 1
     bash ci/aes-comment-width.sh 100 crates || return 1
+    bash ci/client-deps.sh || return 1
     cargo clippy --workspace --all-targets --locked -- -D warnings || return 1
+    # The binaries the acceptance fixture starts (aes-harness rule 3: never cargo run in a test).
+    cargo build --workspace --locked || return 1
     cargo test --workspace --locked || return 1
   fi
   if [[ -f tests/acceptance/package.json ]]; then
