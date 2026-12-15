@@ -7,3 +7,6 @@
 .impeccable/questions/
 .impeccable/mocks/
 .impeccable/live/
+# Third-party skills (docs/aes/skills.lock): tools of the person, installed on each machine, never in git.
+/.claude/skills/archify/
+/.claude/skills/impeccable/
