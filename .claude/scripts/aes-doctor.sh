@@ -155,8 +155,12 @@ for v in $(compgen -v AES_BIND_); do
   b=${!v}
   case "$b" in
     claude|claude:sonnet|claude:opus|claude:haiku|opencode:*/*) ;;
-    codex|codex:*) codex_used=1 ;;
-    *) bad "$v=\"$b\" is not a valid binding (claude, claude:<sonnet|opus|haiku>, opencode:<provider>/<model> or codex[:<model>])" ;;
+    codex|codex:*|codex@*)
+      codex_used=1
+      if [[ ! "$b" =~ ^codex(:[^@]+)?(@(minimal|low|medium|high|xhigh))?$ ]]; then
+        bad "$v=\"$b\": the Codex binding is codex[:<model>][@<minimal|low|medium|high|xhigh>]"
+      fi ;;
+    *) bad "$v=\"$b\" is not a valid binding (claude, claude:<sonnet|opus|haiku>, opencode:<provider>/<model> or codex[:<model>][@<effort>])" ;;
   esac
   if [[ "$b" == opencode:* ]]; then
     m=${b#opencode:}; seen=0
