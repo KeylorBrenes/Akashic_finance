@@ -18,3 +18,4 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 thiserror = "2"
 proptest = "1"
+gpui-kit = { version = "=0.13.0", default-features = false, features = ["gpui-pre", "x11"] }
