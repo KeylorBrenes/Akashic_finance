@@ -35,19 +35,15 @@ mod tests {
         failed(HealthError::Http);
     }
     #[test]
-    fn no_es_json() {
+    fn error_body() {
         failed(HealthError::Body);
     }
     #[test]
-    fn sin_version() {
-        failed(HealthError::Body);
-    }
-    #[test]
-    fn estado_invalido() {
+    fn error_status() {
         failed(HealthError::Status);
     }
     #[test]
-    fn conexion_rechazada() {
+    fn error_network() {
         failed(HealthError::Network);
     }
     proptest! {
