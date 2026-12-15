@@ -4,9 +4,9 @@ use tokio::sync::Mutex;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
-    #[error("Falló la conexión o la consulta")]
+    #[error("Falló la conexión o la consulta: {0}")]
     Connection(#[from] sqlx::Error),
-    #[error("Falló la migración")]
+    #[error("Falló la migración: {0}")]
     Migration(#[from] sqlx::migrate::MigrateError),
 }
 
@@ -38,5 +38,18 @@ impl Database {
         };
         sqlx::query("SELECT 1").execute(active).await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DbError;
+    use sqlx::migrate::MigrateError;
+
+    #[test]
+    fn la_migracion_muestra_su_causa() {
+        let causa = MigrateError::VersionMissing(1);
+        let esperado = format!("Falló la migración: {causa}");
+        assert_eq!(DbError::Migration(causa).to_string(), esperado);
     }
 }
