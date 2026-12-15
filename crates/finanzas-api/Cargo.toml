@@ -1,0 +1,17 @@
+[package]
+name = "finanzas-api"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+finanzas-contract = { path = "../finanzas-contract", features = ["openapi"] }
+finanzas-store = { path = "../finanzas-store" }
+axum.workspace = true
+utoipa.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tower.workspace = true
+tokio.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
