@@ -23,6 +23,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync, readdirS
 import { dirname, resolve, join, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { effectiveStatus } from './aes-backlog.mjs';
 
 // --- Git hook: the board up to date without anyone asking ----------------------------------------
 // The mark installed before 2.0.0 is still recognized, so an existing hook is not added twice.
@@ -94,11 +95,12 @@ const C = {
   puntos: col(itemsTable, 'puntos', 'points', 'pts'), prioridad: col(itemsTable, 'prioridad', 'priority'),
   release: col(itemsTable, 'release'), severidad: col(itemsTable, 'severidad', 'severity'), estado: col(itemsTable, 'estado', 'status', 'state'),
 };
+// 2.17.0: an item with a story file has its status there (aes-backlog.mjs); the column is the rest's.
 const items = itemsTable.rows.map((r, order) => {
   const g = (k) => (C[k] >= 0 ? blank((r[C[k]] ?? '').trim()) : '');
   return {
     id: g('id'), tipo: g('tipo'), titulo: g('titulo'), puntos: g('puntos'), prioridad: g('prioridad'),
-    severidad: g('severidad'), estado: g('estado') || 'Draft', epic: g('epic'), release: g('release'),
+    severidad: g('severidad'), estado: effectiveStatus(root, g('id'), g('estado')) || 'Draft', epic: g('epic'), release: g('release'),
     requiere: g('requiere').split(/[,\s]+/).filter(Boolean), order,
   };
 }).filter((i) => i.id);

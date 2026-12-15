@@ -21,12 +21,14 @@ Like several developers, each on what does not depend on the others. Each orches
 1. At session start: `node .claude/scripts/aes-items.mjs claim <ID>`; after the close's merge, `release <ID>`. A reservation left by a session that ended is freed by hand with `release`.
 2. Each item has its own notes (`.aes/items/<ID>/`, 2.6.5): `aes-note.sh` takes the item from `AES_ITEM`, the branch, or an ID in the first field. In the main checkout, with two items open, put the ID in the first field ("US-004 TASK-002 / programmer") or pass `AES_ITEM=<ID>`.
 3. What two "independent" items still share, and the rules for each:
-   - **The backlog and the close documents** (`docs/backlog.md`, the catalogue, the findings, the failure log, the profile): each item changes them only at its close, in a small PR that first brings in `dev` (merge). Do not reorder or rewrite other items' rows. FL numbers can collide when two closes overlap: the second renumbers its entries after bringing `dev` in.
+   - **The backlog and the close documents** (`docs/backlog.md`, the catalogue, the findings, the failure log, the profile): each item changes them only at its close, in a small PR that first brings in `dev` (merge). Do not reorder or rewrite other items' rows. An item's status lives in its story file from Ready on (2.17.0, `aes-backlog.mjs set`), so its PRs do not touch its row; new rows (defects, chores) still go in the backlog, and `aes-sync.sh` merges the backlog row by row: two items that change different rows, or add rows at the same place, do not conflict. FL numbers can collide when two closes overlap: the second renumbers its entries after bringing `dev` in.
    - **Migrations:** a new migration takes a **timestamp** version, not the next number; the guard fails on a repeated version.
    - **Decisions that affect the whole project** (an error format, a convention): before deciding one, read the other open item's decisions (`git log origin/qa/<other>` and its PR). A cross-item one becomes an ADR, proposed to the human, not decided by one orchestrator alone.
    - **The machine:** the servers lock already makes acceptance runs take turns; builds add up.
    - **`dev` red stops everybody:** one item's broken regression blocks the other's merges (03 §8).
    - **The human:** two items mean twice the PRs and questions. Put the item ID at the start of every message to them.
 4. The stabilization gate stays per item; an open Medium defect from one item does not stop the other one's tasks, but it does stop both from starting a new item.
+
+With several orchestrators, the **integration train** (`AES_TRAIN=1`, `references/train.md`) merges their approved PRs into `dev` together: one CI run and one resolution session instead of one per PR and per merge.
 
 Start with two, on items whose surfaces do not overlap (a server story and an interface one, say). What to watch: wall-clock per item and for the pair, merge conflicts in shared documents, contradictory decisions, and the human's waiting queue.

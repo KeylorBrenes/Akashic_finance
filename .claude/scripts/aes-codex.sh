@@ -109,7 +109,7 @@ contract=$(awk 'NR == 1 && /^---$/ { fm = 1; next } fm && /^---$/ { fm = 0; next
 prompt="$contract
 
 ---
-You are the AES $role role, following the contract above. Project language: ${AES_LANG:-en} (write everything in it). Item: $task. You are already in your own checkout of the branch $branch: do not switch branches, push or open PRs (the orchestrator does that). Read the files in specs/$item/ the contract indicates. End with your final report in the contract's format, starting with the proposed status."
+You are the AES $role role, following the contract above. Project language: ${AES_LANG:-en} (write everything in it). Item: $task. You are already in your own checkout of the branch $branch: do not switch branches, push or open PRs (the orchestrator does that). Read the files in specs/$item/ the contract indicates. AES's hooks check every command and edit (2.18.1, Akashic_finance FL-BUG-001-3, FL-BUG-004-1): run one simple command per call, never an inline script (python -c, node -e) or several commands joined with ';' or '&&'; change files only with your edit tool (a file with a UTF-8 BOM: bash ci/aes-bom.sh --fix). If a hook refuses something you need, report BLOCKED with the refused command. End with your final report in the contract's format, starting with the proposed status."
 [[ -n "$extra" ]] && prompt+=$'\n\nOrchestrator instructions:\n'"$extra"
 
 sandbox=${AES_CODEX_SANDBOX:-workspace-write}

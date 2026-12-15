@@ -18,7 +18,11 @@
 #   Rust (cargo and linker)|probe:rust
 #   Web (Node)|probe:node
 #   Playwright browsers|npx --prefix tests/acceptance playwright --version
+#   Docker|probe:docker
 #   "
+# "probe:docker" (2.18.1): `docker info`; if the engine is not running and Docker Desktop is installed, it
+# starts it and waits up to AES_DOCKER_WAIT seconds (90): on Windows it does not start with the session, and
+# every item began with a human opening it (Akashic_finance BUG-001…003).
 # Exit: 0 = all good (there may be "!" warnings); 1 = something is missing ("✗").
 set -uo pipefail
 
@@ -35,7 +39,23 @@ probe() {
     node)
       if ! command -v node >/dev/null || ! command -v npm >/dev/null; then echo "node or npm is missing"; rm -rf "$t"; return 1; fi
       (cd "$t" && npm init -y >/dev/null && node -e 'process.exit(0)') || rc=$? ;;
-    *) echo "unknown probe: $1 (rust, dotnet or node)"; rc=2 ;;
+    docker)
+      command -v docker >/dev/null || { echo "docker is missing"; rm -rf "$t"; return 1; }
+      if ! docker info >/dev/null 2>&1; then
+        local app="" waited=0 wait_s=${AES_DOCKER_WAIT:-90}
+        for app in "${ProgramFiles:-/c/Program Files}/Docker/Docker/Docker Desktop.exe" "/c/Program Files/Docker/Docker/Docker Desktop.exe" /Applications/Docker.app; do
+          [[ -e "$app" ]] && break; app=""
+        done
+        if [[ -n "$app" ]]; then
+          echo "The Docker engine is not running: starting Docker Desktop and waiting up to ${wait_s} s…"
+          if [[ "$app" == *.app ]]; then open -a Docker; else ("$app" >/dev/null 2>&1 &); fi
+        elif command -v systemctl >/dev/null && systemctl --user list-unit-files docker-desktop.service >/dev/null 2>&1; then
+          echo "Starting docker-desktop (systemd --user)…"; systemctl --user start docker-desktop 2>/dev/null
+        fi
+        until docker info >/dev/null 2>&1 || (( waited >= wait_s )); do sleep 3; waited=$((waited + 3)); done
+        docker info >/dev/null 2>&1 || { echo "the Docker engine is not running (start Docker Desktop, or the docker service)"; rc=1; }
+      fi ;;
+    *) echo "unknown probe: $1 (rust, dotnet, node or docker)"; rc=2 ;;
   esac
   rm -rf "$t"; return $rc
 }

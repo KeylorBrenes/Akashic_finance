@@ -1,6 +1,6 @@
 # Akashic Finanzas — project instructions
 
-Project managed with **AES 2.16.1** (https://github.com/KeylorBrenes/AES---Agent-Method).
+Project managed with **AES 2.18.1** (https://github.com/KeylorBrenes/AES---Agent-Method).
 
 ## At the start of each session
 - **If `docs/backlog.md` does not exist, the project has no planning yet:** before anything else, use the `aes-inception` skill and ask the human for the idea (in blocks of concrete questions). Do not write code or create stories without it.
@@ -22,7 +22,7 @@ Project managed with **AES 2.16.1** (https://github.com/KeylorBrenes/AES---Agent
 - `docs/design/` and `DESIGN.md`: the approved visual system (tokens rule values). `context/` is local only (brief, prototype, assets): never committed.
 - `tests/acceptance/`: acceptance tests (**QA only**).
 - `specs/<ID>/<ID>.md`: the story, in the customer's language; it is kept. `specs/<ID>/plan.md`, `TASK-*`, `acceptance-test-plan.md`: the technical plan, deleted at close. `*.verify`: verification commands, kept (**orchestrator, QA and human**).
-- `docs/backlog.md`: the single source of the backlog; the board `.aes/board.html` is generated from it, by itself, after each `git pull` (local hook; by hand: `node .claude/scripts/aes-board.mjs`).
+- `docs/backlog.md`: the single source of the backlog. An item's status lives in its story (`specs/<ID>/<ID>.md`) from Ready on, and only `Released` goes back in its row (`node .claude/scripts/aes-backlog.mjs set|status|sync`, 2.17.0); the board `.aes/board.html` is generated from it, by itself, after each `git pull` (local hook; by hand: `node .claude/scripts/aes-board.mjs`).
 - `docs/`: brief, architecture, ADRs, design catalogue, profile, backlog (with defect severity), feature map (`docs/feature-map.md`), findings, `docs/aes/` (DoR/DoD).
 
 ## The approved design lives in `context/` (local, never committed)
@@ -40,6 +40,7 @@ Every P1 to a Codex role says, besides the template: the guard's `FAIL [dependen
 - Acceptance of an item: `bash .claude/scripts/aes-lock.sh servers -- npm --prefix tests/acceptance test -- --grep "@US-001(?![\w-])"` (the lock gives each run its own ports, `AES_PORT_<default>`: several can run at once)
 - A PR's CI: `bash .claude/scripts/aes-ci.sh <n>` (it waits and says green or red; it leaves out `aes/verifier`, the verifier's own result. Not `gh pr checks --watch`, which waits for it forever). `--merged` keeps waiting until it merges (in the background after asking for an approval). Exit 4: the PR conflicts, and GitHub runs no CI on it: `bash .claude/scripts/aes-sync.sh <branch>` (it keeps both sides' rows in the lists every item appends to; the rest goes to its owner)
 - The harness checklist (CI speed, local checks, flaky tests, collisions): `bash .claude/scripts/aes-harness.sh` (it also runs on each upgrade, release and over-budget close; the `aes-harness` skill for the rest)
+- The integration train (`AES_TRAIN=1`: approved PRs board, and merge into `dev` together with one CI): `bash .claude/scripts/aes-train.sh status|build|continue|drop <N>|land` (aes-cycle `references/train.md`)
 - An item's tasks together before the last PR: `bash .claude/scripts/aes-integrate.sh <ID>` · each commit builds on its own: `bash ci/aes-each-commit.sh [--now]`
 - Task graph: `node .claude/scripts/aes-graph.mjs <ID>` · review checklist: `bash .claude/scripts/aes-ocr.sh rules|plan …`
 - Guard: `BASE_REF=origin/dev TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh` (an integration group: several `.scope` separated by spaces)
@@ -47,7 +48,7 @@ Every P1 to a Codex role says, besides the template: the guard's `FAIL [dependen
 - Stabilization gate: `BASE=origin/dev bash ci/defect-gate.sh start <ID>`
 - Manual tests and the demo: `bash .claude/scripts/aes-servers.sh start [--web]` · `bash .claude/scripts/aes-probe.sh [--as <user>] <METHOD> <path> [--json …]` · `bash .claude/scripts/aes-probe.sh ui goto … fill … click … expect … shot …` · `bash .claude/scripts/aes-servers.sh stop` (the verifier's and the orchestrator's; one short command per check)
 - How much the cycle records (`AES_RECORD`: full or lean): `bash .claude/scripts/aes-record.sh` (the human changes it with `… lean|full`: a T0 in one go, no agent)
-- Observed failures and their controls: `bash .claude/scripts/aes-note.sh stats` · track record for earned autonomy: `node .claude/scripts/aes-trust.mjs`
+- Observed failures and their controls: `bash .claude/scripts/aes-note.sh stats` · what to take to AES itself (never to the backlog): `bash .claude/scripts/aes-note.sh proposals` · track record for earned autonomy: `node .claude/scripts/aes-trust.mjs`
 - Update AES: `bash .claude/scripts/aes-update.sh` (`--check` first to see what it would do; it opens a T0 PR, it does not touch this checkout)
 
 ## Protected paths

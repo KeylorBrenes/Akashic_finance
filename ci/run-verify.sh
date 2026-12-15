@@ -6,11 +6,16 @@
 #
 # Usage: run-verify.sh red|green <ref> <path.verify>...
 #   green  each command must PASS. The copy from <ref> (the protected base) is run.
+#   <ref> "." (2.18.1): the files as they are in the working tree, committed or not. That is what QA and the
+#          orchestrator check before committing QA's work; with HEAD, an uncommitted .verify "did not exist"
+#          and QA ended BLOCKED (Akashic_finance FL-BUG-002-1). CI always passes a real ref.
 #   red    each command must FAIL against the current code (RED). The copy from <ref>
 #          (the branch that proposes it) is run. A command that declares "# aes: no-red <reason>" in its
 #          first 5 lines is exempt, and the reason is printed for human review.
 #
-# Variables: AES_VERIFY_TIMEOUT (seconds per command, 300 by default).
+# Variables: AES_VERIFY_TIMEOUT (seconds per command, 300 by default); AES_VERIFY_WARN (60): a command that takes
+#   longer is flagged (2.18.1). At close it joins the regression, which every PR pays (Akashic_finance BUG-003 and
+#   BUG-004: their first .verify built the release image).
 # Each command runs from the repo's root, with the current branch's code.
 set -uo pipefail
 
@@ -30,7 +35,9 @@ fail=0
 
 for path in "$@"; do
   copy="$tmp/$(tr '/' '_' <<< "$path")"
-  if ! git show "$ref:$path" > "$copy" 2>/dev/null; then
+  if [[ "$ref" == . ]]; then
+    cp "$path" "$copy" 2>/dev/null || { echo "FAIL [verify] $path does not exist in the working tree."; fail=1; continue; }
+  elif ! git show "$ref:$path" > "$copy" 2>/dev/null; then
     echo "FAIL [verify] $path does not exist in $ref."; fail=1; continue
   fi
   if [[ "$mode" == "red" ]]; then
@@ -41,8 +48,14 @@ for path in "$@"; do
     fi
   fi
   echo "── $path ($mode)"
+  t0=$(date +%s)
   timeout "$timeout_s" bash "$copy" > "$tmp/out" 2>&1
   status=$?
+  secs=$(( $(date +%s) - t0 ))
+  if (( secs > ${AES_VERIFY_WARN:-60} )); then
+    msg="$path took ${secs} s (more than ${AES_VERIFY_WARN:-60} s): it will run on every PR once its item closes. Check the file that decides the behaviour, or what the running servers answer; a full or image build belongs to the project's own build check."
+    if [[ "${GITHUB_ACTIONS:-}" == true ]]; then echo "::warning::$msg"; else echo "WARN [verify] $msg"; fi
+  fi
   sed 's/^/   │ /' "$tmp/out" | tail -n 40
   if [[ "$mode" == "green" && $status -ne 0 ]]; then
     echo "FAIL [verify] $path had to pass and exited with code $status."; fail=1

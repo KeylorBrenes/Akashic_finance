@@ -21,10 +21,13 @@
 #      plan (plan.md, TASK-*.md, *.scope) is approved by aes-flow.yml. It sets AES_AUTOMERGE_PLAN=1, lets
 #      GitHub Actions approve PRs, and checks that CODEOWNERS leaves those files without an owner.
 #      --no-plan turns it off.
+#   7. with --train (2.18.0): the integration train (07 §10.1). An approved PR into dev boards (aes:train) and merges
+#      with others through aes-train.sh; it sets AES_TRAIN=1 and lets GitHub Actions approve PRs (a train with only
+#      automatic resolutions). --no-train turns it off.
 #
-# Usage: bash .claude/scripts/aes-flow-setup.sh [--repo owner/name] [--yes] [--no-queue] [--plan|--no-plan] [--dry-run]
+# Usage: bash .claude/scripts/aes-flow-setup.sh [--repo owner/name] [--yes] [--no-queue] [--plan|--no-plan] [--train|--no-train] [--dry-run]
 set -uo pipefail
-repo=""; yes=0; no_queue=0; dry=0; plan=""
+repo=""; yes=0; no_queue=0; dry=0; plan=""; train=""
 while (( $# )); do
   case "$1" in
     --repo) repo=$2; shift ;;
@@ -33,6 +36,8 @@ while (( $# )); do
     --dry-run) dry=1 ;;
     --plan) plan=on ;;
     --no-plan) plan=off ;;
+    --train) train=on ;;
+    --no-train) train=off ;;
     -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
@@ -169,4 +174,20 @@ elif [[ $plan == on ]]; then
   run gh variable set AES_AUTOMERGE_PLAN -R "$repo" --body 1 && ok "AES_AUTOMERGE_PLAN=1: a spec/ PR with only plan.md, TASK-* or .scope merges when CI is green"
 else
   [[ $cur == 1 ]] && ok "on (AES_AUTOMERGE_PLAN=1; --no-plan turns it off)" || echo "      off (--plan turns it on)"
+fi
+
+step "The integration train (--train, 2.18.0, 07 §10.1)"
+cur=$(gh variable get AES_TRAIN -R "$repo" 2>/dev/null || echo 0)
+if [[ $train == off ]]; then
+  run gh variable set AES_TRAIN -R "$repo" --body 0 && ok "off: an approved PR merges by itself, one by one"
+elif [[ $train == on ]]; then
+  if run gh api -X PUT "repos/$repo/actions/permissions/workflow" -F can_approve_pull_request_reviews=true --silent 2>/dev/null; then
+    ok "GitHub Actions may approve PRs (a train with only automatic resolutions)"
+  else
+    bad "could not let GitHub Actions approve PRs: Settings → Actions → General → \"Allow GitHub Actions to create and approve pull requests\""
+  fi
+  run gh label create aes:train -R "$repo" --color 0E8A16 --description "Approved: merges into dev with the next train (AES 07 §10.1)" --force >/dev/null && ok "aes:train"
+  run gh variable set AES_TRAIN -R "$repo" --body 1 && ok "AES_TRAIN=1: an approved PR boards; bash .claude/scripts/aes-train.sh build merges the ready ones together"
+else
+  [[ $cur == 1 ]] && ok "on (AES_TRAIN=1; --no-train turns it off)" || echo "      off (--train turns it on)"
 fi

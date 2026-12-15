@@ -5,6 +5,7 @@
 #   qa:                           only tests/acceptance/**, specs/<ID>/acceptance-test-plan.md and specs/<ID>/*.verify
 #   programmer / mechanic:        only inside the task's surface (branch task/<ID>/<TASK>)
 #   mechanic, also:               a T0 on chore/<ID>-… (outside protected paths; inside specs/<ID>/<ID>.scope if there is one)
+#   programmer / mechanic, also:  on a train (train/…, 2.18.0), only the files in conflict that aes-train.sh listed
 #   verifier and anyone else:     nothing inside the repo
 # Outside the repo (e.g. /tmp) there is no restriction: the verifier can create temporary scripts.
 set -uo pipefail
@@ -53,6 +54,13 @@ case "$AES_ROLE" in
       [[ -f "$root/specs/$id/$id.scope" ]] || exit 0
       aes_in_scope "$rel" "$root/specs/$id/$id.scope" && exit 0
       aes_block "'$rel' is outside the T0's surface (specs/$id/$id.scope). Do not widen it: report BLOCKED and explain why you need it."
+    fi
+    # A train (07 §10.1, 2.18.0): the integration session resolves only the files aes-train.sh left in
+    # conflict (.aes/train/scope of the main checkout), keeping what both approved PRs meant.
+    if [[ "$branch" == train/* ]]; then
+      main=$(dirname "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")
+      [[ -s "$main/.aes/train/scope" ]] && grep -qxF "$rel" "$main/.aes/train/scope" && exit 0
+      aes_block "on the train '$branch' you only resolve the files in conflict ($(paste -sd' ' "$main/.aes/train/scope" 2>/dev/null)); '$rel' is not one. Report BLOCKED if the resolution needs it."
     fi
     scope_rel=$(aes_scope_file "$branch")
     if [[ -z "$scope_rel" ]]; then

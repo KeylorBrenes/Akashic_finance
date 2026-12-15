@@ -31,6 +31,7 @@ root=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
 gh() { bash "$root/.claude/scripts/agent-gh.sh" "$@"; }
 slug=$(git -C "$root" remote get-url origin | sed -nE 's#.*github\.com[:/]([^/]+/[^/.]+)(\.git)?$#\1#p')
 skip=aes/verifier
+ignore_re=$(sed -nE 's/^AES_CI_IGNORE="?([^"]*)"?.*/\1/p' "$root/.claude/aes.env" 2>/dev/null | tail -n1)
 deadline=$(( $(date +%s) + timeout * 60 ))
 
 # One line per check: <state>\t<name>\t<link>, state = ok | red | running.
@@ -42,6 +43,26 @@ checks() {  # checks <sha>
   gh api "repos/$slug/commits/$1/status" --jq '.statuses[] | select(.context != "'"$skip"'") |
     [(if .state == "success" then "ok" elif .state == "pending" then "running" else "red" end),
      .context, (.target_url // "")] | @tsv'
+  # 2.18.1 (Akashic_finance #22): a workflow that is queued or running may have no check run yet, and the
+  # checks above then said "green" with only aes-flow listed. The PR's own CI counts while it runs: the
+  # workflows a push or the PR started. Not the ones that wait for something after CI (an approval of an
+  # environment, a review, the verifier's status, a label): waiting for those would never launch the
+  # verifier. AES_CI_IGNORE (a regex of workflow names, in .claude/aes.env) leaves out any other one.
+  gh api "repos/$slug/actions/runs?head_sha=$1&per_page=100" --jq '.workflow_runs[]
+    | select(.status != "completed" and .status != "waiting" and .status != "action_required")
+    | select(.event == "pull_request" or .event == "pull_request_target" or .event == "push")
+    | ["running", ("workflow " + .name), .html_url] | @tsv' \
+    | { if [[ -n $ignore_re ]]; then awk -F'\t' -v re="$ignore_re" '!($2 ~ ("^workflow (" re ")$"))'; else cat; fi; }
+  # …and every check the branch requires, while it has not appeared (aes/verifier aside: it is the
+  # verifier's own result, recorded after it reports).
+  local need c
+  need=$(gh api "repos/$slug/rules/branches/$base" --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context' 2>/dev/null)
+  while IFS= read -r c; do
+    [[ -z $c || $c == "$skip" ]] && continue
+    gh api "repos/$slug/commits/$1/check-runs?check_name=$(jq -rn --arg c "$c" '$c|@uri')" --jq '.total_count' 2>/dev/null | grep -qvx 0 && continue
+    gh api "repos/$slug/commits/$1/status" --jq "[.statuses[] | select(.context == \"${c//\"/}\")] | length" 2>/dev/null | grep -qvx 0 && continue
+    printf 'running\t%s (required, not started yet)\t\n' "$c"
+  done <<< "$need"
 }
 
 last=""; said=""

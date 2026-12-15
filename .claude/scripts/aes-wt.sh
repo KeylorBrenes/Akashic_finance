@@ -180,7 +180,8 @@ case "$cmd" in
   delegate)
     [[ -n "$branch" ]] || { echo "Usage: aes-wt.sh delegate <branch>" >&2; exit 2; }
     clean_leftover "$(wt_path "$branch")"
-    if [[ -d "$(wt_path "$branch")" ]]; then
+    # A train's worktree holds a merge in progress (aes-train.sh, 2.18.0): the role works in it as it is.
+    if [[ -d "$(wt_path "$branch")" && "$branch" != train/* ]]; then
       echo "AES: the branch $branch is already open in $(wt_path "$branch"). Close it (aes-wt.sh close) before delegating." >&2
       exit 1
     fi
