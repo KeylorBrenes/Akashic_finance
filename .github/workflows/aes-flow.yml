@@ -32,6 +32,13 @@
 # (aes-flow-setup.sh), so not even a merge by hand gets past it (aes-todo #73): this workflow marks it
 # "not a task" on every other PR, and carries a PASS over a commit that only brought the target in.
 #
+# 1t. The integration train (2.18.0, off by default: repository variable AES_TRAIN=1; 07 §10.1). An approved PR
+#    into dev no longer merges by itself: it boards (label aes:train), and step 2 no longer brings dev into the
+#    PRs. aes-train.sh merges several boarded PRs into a branch train/<stamp> and opens one PR, with one CI.
+#    This workflow approves that PR when every merge commit in it is a boarded, approved PR at the same head
+#    (a task with its PASS) and the only resolutions were automatic (the backlog, the append-only lists):
+#    then it merges when CI is green. A resolution by hand is the human's to approve.
+#
 # Merging and updating need the agents' app (secret AES_APP_PRIVATE_KEY, variable AES_APP_ID; setup-repo.sh
 # sets them): what GitHub Actions' own token pushes or merges does not start other workflows, so dev's CI
 # would not run after a merge. Without the app, this workflow only marks conflicts and says what to do.
@@ -161,6 +168,60 @@ jobs:
             echo "::warning::#$PR approved, but auto-merge could not be turned on: $(head -c 200 merge.err)"
           fi
 
+      # ---------- 1t. The train's PR: approved by the flow when nothing was resolved by hand (2.18.0) ----------
+      - name: Train → approved by the flow if every car is approved and nothing was resolved by hand
+        if: ${{ github.event_name == 'pull_request' && vars.AES_TRAIN == '1' && github.event.pull_request.base.ref == 'dev' && startsWith(github.event.pull_request.head.ref, 'train/') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REF: ${{ github.event.pull_request.head.ref }}
+          LANG_: ${{ steps.mode.outputs.lang }}
+        run: |
+          say() { if [[ $LANG_ == es ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+          git fetch -q origin dev "$REF"
+          approved() {
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$1/reviews?per_page=100" \
+              --jq '[group_by(.user.login)[] | map(select(.state != "COMMENTED")) | last | select(. != null) | .state] | (index("APPROVED") != null) and (index("CHANGES_REQUESTED") == null)'
+          }
+          union_re=$(git show origin/dev:.claude/aes.env 2>/dev/null | sed -nE 's/^AES_UNION_RE="?([^"]*)"?.*/\1/p' | tail -n1)
+          auto_re="^docs/backlog\.md$|${union_re:-^(specs/active-stories\.txt|docs/(harness-findings|feature-map)\.md)$}"
+          base=$(git merge-base origin/dev "origin/$REF")
+          why=()
+          [[ -z "$(git rev-list --first-parent --no-merges "$base..origin/$REF")" ]] || why+=("commits that are not a car's merge")
+          for m in $(git rev-list --first-parent --merges "$base..origin/$REF"); do
+            subj=$(git log -1 --format=%s "$m")
+            if [[ ! $subj =~ ^aes-train:\ ([^ ]+)\ \(#([0-9]+)\)$ ]]; then why+=("${m:0:7} is not a car"); continue; fi
+            car=${BASH_REMATCH[1]}; n=${BASH_REMATCH[2]}
+            read -r head state cbase cref < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$n" --jq '"\(.head.sha) \(.state) \(.base.ref) \(.head.ref)"')
+            [[ $state == open && $cbase == dev && $cref == "$car" ]] || { why+=("#$n is not an open PR of $car into dev"); continue; }
+            [[ "$(approved "$n")" == true ]] || why+=("#$n is not approved")
+            [[ $head == "$(git rev-parse "$m^2")" ]] || why+=("#$n moved after the train was built")
+            if [[ $car == task/* ]]; then
+              v=$(gh api "repos/$GITHUB_REPOSITORY/commits/$head/status" --jq '[.statuses[] | select(.context == "aes/verifier")][0].state // ""')
+              [[ $v == success ]] || why+=("#$n has no verifier PASS on its head")
+            fi
+            # What the merge changed beyond git's own merge: only automatic resolutions are allowed.
+            t=$(git merge-tree --write-tree "$m^1" "$m^2" | head -n1)
+            byhand=$(git diff --name-only "$t" "$m" | { grep -vE "$auto_re" || true; } | paste -sd' ')
+            [[ -z $byhand ]] || why+=("#$n resolved by hand: $byhand")
+          done
+          mine=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews?per_page=100" --jq '[.[] | select(.user.login == "github-actions[bot]" and .state == "APPROVED") | .id] | join(" ")')
+          if (( ${#why[@]} )); then
+            for id in $mine; do gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews/$id/dismissals" -f message="The train changed: the human reviews it." --silent || true; done
+            list=$(printf -- '- %s\n' "${why[@]}")
+            gh pr comment "$PR" --body "$(say "This train needs **your approval** (the flow approves only trains of approved cars with automatic resolutions):" "Este tren necesita **tu aprobación** (el flujo solo aprueba trenes de vagones aprobados con resoluciones automáticas):")"$'\n\n'"$list" >/dev/null
+            echo "::notice::#$PR: the human approves it ($(printf '%s; ' "${why[@]}"))."
+            exit 0
+          fi
+          [[ -n "$mine" ]] && { echo "#$PR: already approved by the flow."; exit 0; }
+          if ! gh pr review "$PR" --approve --body "$(say "Train of approved PRs, with automatic resolutions only: approved by the flow; it merges when CI is green (AES 07 §10.1)." "Tren de PR aprobados, solo con resoluciones automáticas: lo aprueba el flujo; se combina cuando la CI esté en verde (AES 07 §10.1).")" 2>review.err; then
+            echo "::warning::The flow could not approve #$PR: $(head -c 200 review.err). Turn on \"Allow GitHub Actions to create and approve pull requests\", or approve it yourself."
+            exit 0
+          fi
+          if GH_TOKEN=${APP_TOKEN:-$GH_TOKEN} gh pr merge "$PR" --auto --merge 2>merge.err; then echo "::notice::#$PR: train approved by the flow; it merges when CI is green."
+          else echo "::warning::#$PR approved, but auto-merge could not be turned on: $(head -c 200 merge.err)"; fi
+
       # ---------- 1. Approval (and, for a task, the verifier's PASS) → automatic merge ----------
       - name: Approved → automatic merge
         if: ${{ (github.event_name == 'pull_request_review' && github.event.review.state == 'approved') || (github.event_name == 'status' && github.event.context == 'aes/verifier' && github.event.state == 'success') }}
@@ -170,6 +231,7 @@ jobs:
           LANG_: ${{ steps.mode.outputs.lang }}
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
+          TRAIN: ${{ vars.AES_TRAIN || '0' }}
           REVIEW_PR: ${{ github.event.pull_request.number }}
           STATUS_SHA: ${{ github.event.sha }}
         run: |
@@ -207,6 +269,15 @@ jobs:
               gh pr comment "$pr" --body "$(say "Ready to merge. Automatic merge needs the agents' app in CI (\`AES_APP_ID\` and \`AES_APP_PRIVATE_KEY\`; \`aes-flow-setup.sh\` sets them): merge it yourself once \`aes\` is green." "Listo para combinar. El merge automático necesita la app de los agentes en la CI (\`AES_APP_ID\` y \`AES_APP_PRIVATE_KEY\`; los configura \`aes-flow-setup.sh\`): combínalo tú cuando \`aes\` esté en verde.")" >/dev/null
               continue
             fi
+            # The train (AES_TRAIN=1): an approved PR into dev boards; aes-train.sh merges it with others.
+            if [[ $TRAIN == 1 && $base == dev && $ref != train/* ]]; then
+              gh label create aes:train --color 0E8A16 --description "Approved: merges into dev with the next train (AES 07 §10.1)" --force >/dev/null 2>&1 || true
+              if gh pr view "$pr" --json labels --jq '[.labels[].name] | index("aes:train") != null' | grep -qx true; then echo "#$pr: already on board."; continue; fi
+              gh pr edit "$pr" --add-label aes:train >/dev/null
+              gh pr comment "$pr" --body "$(say "Approved: it boards the next **integration train** (label \`aes:train\`, AES 07 §10.1). It merges into \`dev\` together with other approved PRs, with one CI run: nobody needs to bring \`dev\` into it. \`bash .claude/scripts/aes-train.sh build\` makes the train." "Aprobado: sube al próximo **tren de integración** (etiqueta \`aes:train\`, AES 07 §10.1). Se integra a \`dev\` junto con otros PR aprobados, con una sola corrida de CI: nadie necesita traerle \`dev\`. \`bash .claude/scripts/aes-train.sh build\` arma el tren.")" >/dev/null
+              echo "::notice::#$pr boarded the train."
+              continue
+            fi
             # dev takes merge commits (07 §4); a release into main too.
             if [[ $QUEUE == true ]]; then args=(--auto); else args=(--auto --merge); fi
             # The head can move while this runs: another PR merged a moment ago and step 2 is bringing this
@@ -236,6 +307,7 @@ jobs:
         env:
           APP_TOKEN: ${{ steps.app.outputs.token }}
           BRANCH: ${{ github.ref_name }}
+          TRAIN: ${{ vars.AES_TRAIN || '0' }}
           QUEUE: ${{ steps.mode.outputs.queue }}
           LANG_: ${{ steps.mode.outputs.lang }}
           GH_TOKEN: ${{ github.token }}
@@ -248,6 +320,9 @@ jobs:
           gh label create aes:conflict --color B60205 --description "The PR conflicts with its target: its orchestrator resolves it" --force >/dev/null 2>&1 || true
           gh pr list --base "$BRANCH" --state open --json number,headRefName,labels --jq '.[] | "\(.number) \(.headRefName) \([.labels[].name] | join(","))"' \
           | while read -r n head labels; do
+            # With the train (AES_TRAIN=1), conflicts with dev are resolved when the PR rides it: neither marked
+            # nor updated here. Only the train's own PR is.
+            if [[ $TRAIN == 1 && $BRANCH == dev && $head != train/* ]]; then echo "#$n ($head): the train integrates it (AES_TRAIN=1)."; continue; fi
             git fetch -q origin "$head" 2>/dev/null || continue
             # Conflicts, computed here (git merge-tree): the files, not only "it conflicts".
             # (the runner's bash has -e: the exit code is caught, 1 means "conflicts")
@@ -256,7 +331,7 @@ jobs:
             if (( rc == 1 )); then
               files=$(tail -n +2 <<< "$out" | sed '/^$/d' | sort -u)
               list=$(sed 's/^/- `/; s/$/`/' <<< "$files")
-              body="$mark"$'\n'"$(say "### AES · this PR conflicts with \`$BRANCH\`" "### AES · este PR choca con \`$BRANCH\`")"$'\n\n'"$list"$'\n\n'"$(say "Its orchestrator resolves it in the item's worktree: bring \`$BRANCH\` in (merge), resolve, run the checks and push. Until then it does not merge." "Lo resuelve el orquestador de su elemento, en el worktree del elemento: traer \`$BRANCH\` (merge), resolver, correr las validaciones y hacer push. Hasta entonces no se combina.")"
+              body="$mark"$'\n'"$(say "### AES · this PR conflicts with \`$BRANCH\`" "### AES · este PR choca con \`$BRANCH\`")"$'\n\n'"$list"$'\n\n'"$(say "Its orchestrator runs \`bash .claude/scripts/aes-sync.sh $head\`: it brings \`$BRANCH\` in and resolves by itself the backlog (row by row) and the lists every item appends to; whatever is left goes to its owner, in the item's worktree. Until then it does not merge." "Su orquestador corre \`bash .claude/scripts/aes-sync.sh $head\`: trae \`$BRANCH\` y resuelve solo el backlog (fila por fila) y las listas a las que cada elemento agrega; lo que quede va a su dueño, en el worktree del elemento. Hasta entonces no se combina.")"
               gh issue edit "$n" --add-label aes:conflict >/dev/null 2>&1 || true
               id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$n/comments" --jq ".[] | select(.body | startswith(\"$mark\")) | .id" | head -n1)
               if [[ -n "$id" ]]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" --silent
@@ -268,7 +343,7 @@ jobs:
               gh issue edit "$n" --remove-label aes:conflict >/dev/null 2>&1 || true
               echo "#$n: no conflict any more."
             fi
-            # Up to date: with a merge queue the queue does it, never both.
+            # Up to date: with a merge queue the queue does it, never both; with the train, the train does it.
             [[ $QUEUE == true ]] && continue
             if git merge-base --is-ancestor "origin/$BRANCH" "origin/$head"; then continue; fi
             # Only when its own files overlap what reached the branch, or both touch a shared file (2.7.1):

@@ -29,6 +29,17 @@ cd "$root" || exit 0
 
 failures=()
 log=$(mktemp)
+# Each check writes its own output (2.18.1): the message shows the end of the checks that FAILED, not the end
+# of everything. With one shared log, a failing guard showed validate.sh's last lines, which had passed
+# (Akashic_finance FL-BUG-004-3: the real cause, "FAIL [budget]", was only in the session's events).
+failed_logs=()
+check() {  # check <name> <failure message> <command…>: runs it with its own log; on failure, keeps it
+  local name=$1 msg=$2; shift 2
+  local own="$log.$name"
+  if "$@" >"$own" 2>&1; then { echo "=== $name: OK"; cat "$own"; } >>"$log"; rm -f "$own"; return 0; fi
+  { echo "=== $name: FAIL"; cat "$own"; } >>"$log"
+  failures+=("$msg"); failed_logs+=("$name|$own"); return 1
+}
 
 # 0. Live servers on the project's ports.
 #    Linux: /proc/net/tcp(6) (does not depend on ss/netstat). Windows/macOS: netstat.
@@ -46,9 +57,17 @@ elif [[ -n "$listening" ]]; then
   failures+=("servers are still listening on the ports:$listening. Use .claude/scripts/with-servers.sh, which stops them by itself; if you cannot stop them, report BLOCKED for the human (do not ask another agent to do it)")
 fi
 
+# 0b. No UTF-8 BOM in what the role wrote (2.18.1, Akashic_finance FL-BUG-001-2: Codex on Windows saved a test
+#     with one, and only a person noticed). The role removes it itself: bash ci/aes-bom.sh --fix.
+if [[ "$AES_ROLE" =~ ^(qa|programmer|mechanic)$ && -f ci/aes-bom.sh ]]; then
+  check bom "files with a UTF-8 BOM (bash ci/aes-bom.sh lists them; bash ci/aes-bom.sh --fix removes it)" \
+    bash ci/aes-bom.sh "$(bash .claude/scripts/aes-base.sh 2>/dev/null || echo origin/dev)" || true
+fi
+
 if [[ "$AES_ROLE" == "qa" || "$AES_ROLE" == "verifier" ]]; then
   if (( ${#failures[@]} > 0 )); then
     printf 'AES [%s]: you cannot finish yet. %s\n' "$AES_ROLE" "${failures[*]}" >&2
+    for fl in "${failed_logs[@]}"; do echo "--- ${fl%%|*} ---" >&2; tail -n 30 "${fl#*|}" >&2; rm -f "${fl#*|}"; done
     rm -f "$log"; exit 2
   fi
   rm -f "$log"; exit 0
@@ -61,28 +80,39 @@ fi
 branch=$(aes_branch "$root")
 scope=$(aes_scope_file "$branch")
 if [[ -n "$scope" ]]; then
-  if ! AES_ALLOW_DEPS=1 BASE_REF="$(bash .claude/scripts/aes-base.sh)" TASK_SCOPE_FILE="$scope" bash ci/aes-guard.sh >>"$log" 2>&1; then
-    failures+=("AES guard")
-  fi
+  check guard "AES guard" env AES_ALLOW_DEPS=1 BASE_REF="$(bash .claude/scripts/aes-base.sh)" TASK_SCOPE_FILE="$scope" bash ci/aes-guard.sh || true
 fi
 
+# 1b. A train (2.18.0): the files in conflict without markers, and the project's validations; the merge is
+#     committed by the orchestrator (aes-train.sh continue), so it is not "uncommitted changes".
+if [[ "$branch" == train/* ]]; then
+  main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")
+  while IFS= read -r f; do
+    [[ -n "$f" ]] && grep -qE '^(<<<<<<<|=======|>>>>>>>)( |$)' "$f" 2>/dev/null && failures+=("$f still has conflict markers")
+  done < "$main/.aes/train/scope" 2>/dev/null
+  if [[ -f ci/validate.sh ]]; then check validate "the project's validations (ci/validate.sh)" bash ci/validate.sh || true; fi
 # 2. Uncommitted changes: the work must end up in commits.
-if [[ -n "$(git status --porcelain --untracked-files=normal -- . ':!**/bin/**' ':!**/obj/**')" ]]; then
+elif [[ -n "$(git status --porcelain --untracked-files=normal -- . ':!**/bin/**' ':!**/obj/**')" ]]; then
   failures+=("there are uncommitted changes (git status is not clean)")
 fi
 
 # 3. The project's validations (ci/validate.sh: build, tests, lint). Only on task branches:
 #    at close (spec/<ID>-close) mechanic only touches documentation.
 if [[ -n "$scope" && -f ci/validate.sh ]]; then
-  bash ci/validate.sh >>"$log" 2>&1 || failures+=("the project's validations (ci/validate.sh)")
+  check validate "the project's validations (ci/validate.sh)" bash ci/validate.sh || true
 fi
 
 if (( ${#failures[@]} > 0 )); then
   {
     echo "AES [$AES_ROLE]: you cannot finish yet. Failed: ${failures[*]}."
     echo "Fix it without touching protected tests or leaving the surface, or finish reporting BLOCKED with the cause."
-    echo "--- last lines ---"
-    tail -n 40 "$log"
+    # The guard's verdicts first (its FAIL lines), then the end of each failed check's own output.
+    for fl in "${failed_logs[@]}"; do
+      echo "--- ${fl%%|*} ---"
+      grep -E '^(FAIL|WARN) ' "${fl#*|}" | head -n 20
+      echo "(last lines)"; tail -n 25 "${fl#*|}"
+      rm -f "${fl#*|}"
+    done
   } >&2
   rm -f "$log"
   exit 2

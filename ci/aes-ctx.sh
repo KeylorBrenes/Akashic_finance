@@ -6,7 +6,8 @@
 #
 # Input variables:
 #   EVENT        pull_request | push | merge_group (a merge queue: checked like a push to its target)
-# Kinds: task, qa, spec, close, release, backmerge, maintenance (chore/<ID>-…: a T0, 04 §10), other, push.
+# Kinds: task, qa, spec, close, release, backmerge, maintenance (chore/<ID>-…: a T0, 04 §10), train
+# (train/<stamp>: several approved PRs together, 2.18.0, 07 §10.1), other, push.
 # deps_changed / audit_blocks / audit_why (2.4, 2.6.3): the change touches dependency files; the audit
 # blocks (then, in a release and on a push to main), and why: deps | release | main.
 #   HEAD_BRANCH  the PR's branch (empty on push)
@@ -14,7 +15,7 @@
 #   BASE         protected ref to compare with (e.g. origin/dev); on push, HEAD
 #
 # It prints key=value lines (for $GITHUB_OUTPUT):
-#   kind     task | qa | spec | close | release | backmerge | other | push
+#   kind     task | qa | spec | close | release | backmerge | maintenance | train | other | push
 #   target   dev | main
 #   route_error  empty if the branch → target combination is valid (standard/07 §7–9)
 #   item     the item's ID (US-002, BUG-004, ST-001...) or empty
@@ -41,6 +42,7 @@ if [[ "$EVENT" == "pull_request" ]]; then
     spec/*)       kind=spec; item=$(sed -nE 's#^spec/([A-Z]+-[0-9]+).*#\1#p' <<< "$HEAD_BRANCH") ;;
     dev)          kind=release ;;
     main)         kind=backmerge ;;
+    train/*)      kind=train ;;
     chore/*)      kind=maintenance; item=$(sed -nE 's#^chore/([A-Z]+-[0-9]+).*#\1#p' <<< "$HEAD_BRANCH") ;;
     *)            kind=other ;;
   esac
@@ -49,6 +51,7 @@ if [[ "$EVENT" == "pull_request" ]]; then
   case "$TARGET" in
     main)
       if [[ "$kind" == "release" ]]; then :
+      elif [[ "$kind" == "train" ]]; then route_error="A train (train/…) goes to dev, never to main (07 §10.1)."
       elif [[ "$kind" =~ ^(task|qa|spec|close)$ && "$item" =~ ^BUG-[0-9]+$ ]]; then :
       else route_error="Only releases (a PR from dev) and hotfixes (work branches of a BUG-NNN, standard/07 §9) reach main. This branch ($HEAD_BRANCH) goes to dev."
       fi ;;
@@ -64,7 +67,7 @@ clean_list() { sed 's/#.*//' | tr -d ' \r' | { grep -v '^$' || true; }; }
 # In a release or a back-merge, the regression is the result's (HEAD = the PR's merge): both
 # branches are protected and the list of items travels with them (standard/05 §12).
 REG_REF="$BASE"
-[[ "$kind" == "release" || "$kind" == "backmerge" ]] && REG_REF=HEAD
+[[ "$kind" == "release" || "$kind" == "backmerge" || "$kind" == "train" ]] && REG_REF=HEAD
 
 # Closed items (regression).
 active=$( { git show "$REG_REF:specs/active-stories.txt" 2>/dev/null || true
@@ -137,6 +140,24 @@ if [[ -n "$item" ]]; then
       ;;
   esac
 fi
+# A train (2.18.0): each car is a merge commit "aes-train: <branch> (#N)" on the first-parent line. Its
+# acceptance is the union of what each car's own CI asks (its item's criteria, its verification commands),
+# computed by this same script as for that car's PR; plus the regression of the result (REG_REF=HEAD: the
+# cars were approved one by one). What each car's CI checks only about itself (RED, guard, budget) already
+# ran on its PR.
+cars=""
+if [[ "$kind" == "train" ]]; then
+  while IFS= read -r car; do
+    [[ -z "$car" ]] && continue
+    cars+="${cars:+ }$car"
+    # Read from the result (HEAD): a car's criteria may come with another car of the same train (its qa/).
+    out=$(EVENT=pull_request HEAD_BRANCH="$car" TARGET=dev BASE=HEAD bash "$0" 2>/dev/null || true)
+    w=$(sed -n 's/^wanted=//p' <<< "$out"); v=$(sed -n 's/^verify_green=//p' <<< "$out")
+    [[ -n "$w" ]] && wanted+="${wanted:+|}$w"
+    verify_green+=" $v"
+  done < <(git log --first-parent --merges --format=%s "$BASE..HEAD" 2>/dev/null | sed -nE 's/^aes-train: ([^ ]+) \(#[0-9]+\)$/\1/p' | tac)
+  wanted=$(tr '|' '\n' <<< "$wanted" | { grep -v '^$' || true; } | sort -u | paste -sd'|')
+fi
 verify_green=$(tr ' ' '\n' <<< "$verify_green" | { grep -v '^$' || true; } | sort -u | paste -sd' ')
 
 # Does the change touch dependency manifests or lockfiles? The dependency audit only blocks then,
@@ -168,6 +189,7 @@ scopes=""
 echo "scopes=$scopes"
 echo "wanted=$wanted"
 echo "active=$active"
+echo "cars=$cars"
 echo "verify_green=$verify_green"
 echo "verify_red=$verify_red"
 echo "deps_changed=$deps_changed"

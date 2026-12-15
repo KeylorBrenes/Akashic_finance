@@ -23,6 +23,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { effectiveStatus } from './aes-backlog.mjs';
 
 const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
 const root = dirname(git('rev-parse', '--path-format=absolute', '--git-common-dir'));
@@ -44,7 +45,7 @@ if (!head) { console.error('aes-items: no items table in docs/backlog.md.'); pro
 const c = (...n) => head.findIndex((h) => n.includes(h));
 const C = { id: c('id'), req: c('requiere', 'requires', 'depends on'), st: c('estado', 'status', 'state'), pr: c('prioridad', 'priority'), rel: c('release'), title: c('titulo', 'title') };
 const items = rows.map((r) => ({
-  id: blank(r[C.id]), req: blank(r[C.req] ?? '').split(/[,\s]+/).filter(Boolean), status: blank(r[C.st]) || 'Draft',
+  id: blank(r[C.id]), req: blank(r[C.req] ?? '').split(/[,\s]+/).filter(Boolean), status: effectiveStatus(root, blank(r[C.id]), blank(r[C.st])) || 'Draft',   // 2.17.0: the story's, if any
   priority: blank(r[C.pr] ?? ''), release: blank(r[C.rel] ?? ''), title: blank(r[C.title] ?? ''),
 })).filter((i) => i.id);
 const DONE = new Set(['accepted', 'released', 'done', 'aceptada', 'aceptado']);

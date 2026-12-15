@@ -305,7 +305,11 @@ if [[ "${1:-}" == --keep-budget ]]; then
   from=${2:?--keep-budget <from> <to>}; to=${3:?--keep-budget <from> <to>}
   budget=$(budget_sum "$PROD_FIELD")
   [[ -n "$budget" ]] || exit 0
-  read -r added _ < <(count_lines "$from" "$to")
+  # What the PR itself added between the two commits: its own production at <to> minus at <from>, each from
+  # its merge base, so the target branch brought in between does not count (2.18.1).
+  read -r own_to _ < <(count_lines "$(git merge-base "$BASE" "$to" 2>/dev/null || echo "$from")" "$to")
+  read -r own_from _ < <(count_lines "$(git merge-base "$BASE" "$from" 2>/dev/null || echo "$from")" "$from")
+  added=$(( own_to - own_from )); (( added < 0 )) && added=0
   (( added * 100 <= budget * KEEP )) && echo keep
   exit 0
 fi
@@ -424,7 +428,10 @@ fi
 #    are reported and only warn (a limit on tests would push towards writing fewer of them).
 #    Read from the tasks' specifications in the base ("**Production budget:** N", "**Test budget:** N").
 if [[ -n "$SCOPE_PATH" ]]; then
-  read -r prod tests < <(count_lines "$BASE" HEAD "${generated%$'\n'}")
+  # From the merge base, never from the base's tip (2.18.1, Akashic_finance FL-BUG-004-3): when dev moved while
+  # the task worked, a two-dot diff counted the lines dev changed as this task's (5, then 6, of a budget of 3).
+  # In CI, HEAD is the PR's merge with the base, so its merge base is the base itself: nothing changes there.
+  read -r prod tests < <(count_lines "$(git merge-base "$BASE" HEAD 2>/dev/null || echo "$BASE")" HEAD "${generated%$'\n'}")
   budget=$(budget_sum "$PROD_FIELD")
   tbudget=$(budget_sum "$TEST_FIELD")
   if [[ -n "$budget" ]]; then

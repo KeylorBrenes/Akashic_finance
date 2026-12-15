@@ -42,6 +42,11 @@ if [[ "$AES_ROLE" == verifier && "$cmd" =~ $gh_read_re && ! "$cmd" =~ $gh_write_
 merge_base_re='^[[:space:]]*git[[:space:]]+merge([[:space:]]+--no-edit|[[:space:]]+--no-ff)*[[:space:]]+origin/(dev|main)[[:space:]]*$|^[[:space:]]*git[[:space:]]+merge[[:space:]]+--abort[[:space:]]*$'
 role_merges_base=0
 if [[ "$AES_ROLE" =~ ^(programmer|qa|mechanic)$ && "$cmd" =~ $merge_base_re ]]; then role_merges_base=1; fi
+# The verifier's reads are one command per call (2.18.1, Akashic_finance FL-BUG-001-4: "gh pr checks 24; gh pr view …"
+# was refused as "publishing", and the verifier re-ran everything instead of reading CI).
+if [[ "$AES_ROLE" == verifier && $verifier_reads_ci -eq 0 && "$cmd" =~ (^|[;&|[:space:]])gh[[:space:]]+(run[[:space:]]+(view|list)|pr[[:space:]]+(view|checks|diff)) && ! "$cmd" =~ $gh_write_re ]]; then
+  aes_block "the verifier reads CI with ONE read-only command per call (gh run view|list, gh pr view|checks|diff), without ';', '&&', '|' or '\$(…)'. Split it into separate calls. Command: $cmd"
+fi
 if [[ -n "$AES_ROLE" && $verifier_reads_ci -eq 0 && $role_merges_base -eq 0 ]]; then
   if [[ "$cmd" =~ (^|[;&|[:space:]])(git[[:space:]]+(push|switch|checkout|reset|rebase|merge|clean|worktree|branch[[:space:]]+-[dDmM])|gh[[:space:]]) || "$cmd" =~ agent-gh\.sh ]]; then
     aes_block "subagents do not publish, switch branches or rewrite history. The orchestrator does that. Command: $cmd"

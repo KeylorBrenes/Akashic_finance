@@ -6,7 +6,12 @@
 #   bash .claude/scripts/aes-note.sh failure "<agent / model>" "<symptom>" "<detected by>" "<[layer] proposed control>"   (all four)
 #        The control starts with its layer (2.6, 00 §7): [lint] [type] [arch] [script] [test] [hook] — deterministic —
 #        or [prose: <why it cannot be deterministic>]. A correction becomes code before it becomes a rule.
+#        A control whose fix lives in AES itself (its scripts, hooks, workflows, contracts, skills or standard:
+#        what aes-update.sh overwrites) starts with [aes] before its layer: "[aes][script] aes-ci.sh waits for…".
+#        It never becomes a backlog item (2.18.1): the backlog is the project's.
 #   bash .claude/scripts/aes-note.sh stats       how many controls of docs/agent-failure-log.md are deterministic
+#   bash .claude/scripts/aes-note.sh proposals   the [aes] controls of every record and retrospective: what to take
+#                                                to AES (its repository), not to this project's backlog
 #   bash .claude/scripts/aes-note.sh decision "<item ID>" "<question>" "<decision>" "<impact>"
 #   bash .claude/scripts/aes-note.sh consolidate <ID>  (at close, on the close branch: writes the item's
 #        record, docs/records/<ID>.md: its findings and its failures, as FL-<ID>-N entries; the metrics row
@@ -116,9 +121,9 @@ case "$kind" in
     (( $# == 4 )) || { echo "Usage: aes-note.sh failure <agent/model> <symptom> <detected by> <proposed control>  (four fields; \"—\" if there is no control yet)" >&2; exit 1; }
     header "$file" "Agent failures pending consolidation|Date and time;Agent / model;Symptom;Detected by;Proposed control" \
                    "Fallos de agentes pendientes de consolidar|Fecha y hora;Agente / modelo;Síntoma;Detectado por;Control propuesto"
-    layer_re='^\[(lint|type|arch|script|test|hook|prose: [^]]{8,})\]'
+    layer_re='^(\[aes\] ?)?\[(lint|type|arch|script|test|hook|prose: [^]]{8,})\]'
     if [[ "$4" != "—" && ! "$4" =~ $layer_re ]]; then
-      echo "aes-note: the control starts with its layer: [lint] [type] [arch] [script] [test] [hook], or [prose: <why it cannot be deterministic>] (AES 00 §7). Prefer the deterministic ones: prose is copied and forgotten, a check is not." >&2
+      echo "aes-note: the control starts with its layer: [lint] [type] [arch] [script] [test] [hook], or [prose: <why it cannot be deterministic>] (AES 00 §7), preceded by [aes] if the fix lives in AES itself. Prefer the deterministic ones: prose is copied and forgotten, a check is not." >&2
       exit 1
     fi
     row "$@" ;;
@@ -137,6 +142,22 @@ case "$kind" in
     echo "Failure controls: $total — deterministic $det ($pct %), prose $prose, without a layer (before 2.6) $untagged."
     exit 0
     ;;
+  proposals)
+    # 2.18.1: what the project learned about AES itself. Its place is AES's repository, not the backlog.
+    files=(); [[ -f "$root/docs/agent-failure-log.md" ]] && files+=("$root/docs/agent-failure-log.md")
+    for r in "$root"/docs/records/*.md "$root"/docs/retrospectives/*.md; do [[ -f "$r" ]] && files+=("$r"); done
+    (( ${#files[@]} )) || { echo "No records yet."; exit 0; }
+    n=0
+    for f in "${files[@]}"; do
+      out=$(awk -v src="${f#"$root"/}" '
+        /^## FL-/ { fl = $2; sym = "" }
+        /^- \*\*(Symptom|Síntoma):\*\*/ { sym = $0; sub(/^- \*\*[^*]+:\*\* */, "", sym) }
+        /\[aes\]/ { line = $0; sub(/^[ \t]*[-*0-9.]+[ \t]*/, "", line); sub(/^\*\*[^*]+:\*\* */, "", line)
+                     printf "%s%s\n    %s\n", (fl != "" ? fl " (" src ")" : src), (sym != "" ? ": " sym : ""), line; fl = ""; sym = "" }' "$f")
+      [[ -n $out ]] && { echo "$out"; n=$((n + $(grep -c '\[aes\]' <<< "$out"))); }
+    done
+    (( n )) && echo "$n proposal(s) for AES. They go to AES's repository (an issue or a PR), never to this backlog." || echo "No [aes] proposals in the records."
+    exit 0 ;;
   decision)
     dir=$(dir_for "$(item_of "${1:-}")"); file="$dir/decisions-pending.md"
     (( $# >= 3 )) || { echo "Usage: aes-note.sh decision <ID> <question> <decision> [impact]" >&2; exit 1; }
@@ -215,6 +236,6 @@ case "$kind" in
     fi
     exit 0 ;;
   *)
-    echo "Usage: aes-note.sh start|finding|failure|decision|consolidate|stats|clear ..." >&2; exit 1 ;;
+    echo "Usage: aes-note.sh start|finding|failure|decision|consolidate|stats|proposals|clear ..." >&2; exit 1 ;;
 esac
 echo "Noted in ${file#"$main"/} ($now)"

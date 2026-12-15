@@ -122,9 +122,14 @@ if (flag('ci')) {
   console.log(`${T.ci}: ${ci.length} · ${min(ciMs)}${ci.filter((r) => r.conclusion === 'failure').length ? ` · failure: ${ci.filter((r) => r.conclusion === 'failure').length}` : ''}`);
 }
 
-const ocModels = [...roles.values()].map((r) => `${r.role} opencode ${r.model} (${r.runs})`).join('; ');
+// The harness from the model column: aes-codex.sh records codex:<model> (on a plan: no USD), aes-oc.sh the
+// provider/model (2.18.1: Codex roles were shown as "opencode codex:…").
+const isCodex = (r) => r.model.startsWith('codex:');
+const ocModels = [...roles.values()].map((r) => `${r.role} ${isCodex(r) ? '' : 'opencode '}${r.model} (${r.runs})`).join('; ');
 const models = [opt('models'), ocModels].filter(Boolean).join('; ');
-const ocCost = roles.size ? `OpenCode USD ${ocUsd.toFixed(4)} (${[...roles.values()].map((r) => `${r.role} ${r.usd.toFixed(4)}`).join('; ')})` : '';
+const ocRoles = [...roles.values()].filter((r) => !isCodex(r)), cxRoles = [...roles.values()].filter(isCodex);
+const ocCost = [ocRoles.length && `OpenCode USD ${ocUsd.toFixed(4)} (${ocRoles.map((r) => `${r.role} ${r.usd.toFixed(4)}`).join('; ')})`,
+  cxRoles.length && `Codex: ${lang === 'es' ? 'cuota del plan' : 'plan quota'} (${cxRoles.map((r) => `${r.role} ${r.runs}`).join('; ')})`].filter(Boolean).join(' · ');
 const cost = [opt('claude') && `Claude ${opt('claude')}`, ocCost].filter(Boolean).join(' · ');
 const api = [opt('api'), runs.length && `OpenCode ${min(ocTotal)} (${T.model.toLowerCase()} ${min(ocModel)})`, flag('ci') && `CI ${min(ci.reduce((a, r) => a + r.ms, 0))}`].filter(Boolean).join('; ');
 const cells = [id, start || '—', end, models || '—', opt('fail') || '—', opt('interventions') || '—', opt('blocks') || '—', cost || '—', api || '—', totalMs ? hm(totalMs) : '—'];

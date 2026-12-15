@@ -71,7 +71,7 @@ jobs:
           if [[ "$HEAD_BRANCH" == dev && "$TARGET" == main ]]; then SCRIPTS=origin/dev; fi
           echo "AES scripts from $SCRIPTS."
           mkdir -p "$RUNNER_TEMP/aes"
-          for f in aes-ctx.sh aes-own-diff.sh aes-guard.sh defect-gate.sh run-verify.sh label-approver.sh red-check.mjs ocr-review.sh ocr-report.mjs stack-check.sh ecosystems.tsv; do
+          for f in aes-ctx.sh aes-own-diff.sh aes-guard.sh aes-bom.sh defect-gate.sh run-verify.sh label-approver.sh red-check.mjs ocr-review.sh ocr-report.mjs stack-check.sh ecosystems.tsv; do
             if git cat-file -e "$SCRIPTS:ci/$f" 2>/dev/null; then
               git show "$SCRIPTS:ci/$f" > "$RUNNER_TEMP/aes/$f"
             elif [[ -f "ci/$f" ]]; then
@@ -226,6 +226,14 @@ jobs:
             push) BASE=HEAD bash "$AES_CI/defect-gate.sh" report "" || true ;;
             *)    echo "No gate on branches of kind $KIND." ;;
           esac
+
+      # ---------- No UTF-8 BOM in what the PR adds or edits (2.18.1) ----------
+      - name: Text files without a BOM
+        if: ${{ github.event_name == 'pull_request' }}
+        run: |
+          # The copy prepared above (from the protected branch, or the branch's own in the PR that brings it).
+          if [[ -f "$AES_CI/aes-bom.sh" ]]; then bash "$AES_CI/aes-bom.sh" "$AES_BASE"
+          else echo "ci/aes-bom.sh is in neither branch: skipped."; fi
 
       # ---------- Guard (programmer branches) ----------
       - name: AES guard (copy from the target branch)
@@ -458,10 +466,11 @@ jobs:
           for tag in $(tr '|' ' ' <<< "$WANTED"); do
             n=$(count "$tag"); n=${n:-0}
             if [[ "$n" == "0" ]]; then
-              # <ID>-AC-NN.verify, AC-NN.verify or BUG-NNN.verify (05 §12). The whole item (last task,
-              # close) may be checked criterion by criterion: <ID>-AC-NN.verify (BUG-004).
+              # <ID>-AC-NN.verify, AC-NN.verify or BUG-NNN.verify (05 §12). A whole item (its last task, its
+              # close, a train) may be checked criterion by criterion: any .verify of specs/<ID>/ (2.18.1,
+              # Akashic_finance BUG-004).
               if [[ " $VERIFY " == *"/$tag.verify "* || " $VERIFY " == *"/${tag#"$ITEM"-}.verify "* \
-                    || ( "$tag" == "$ITEM" && " $VERIFY " == *"/$tag-AC-"[0-9]*".verify "* ) ]]; then
+                    || ( "$tag" =~ ^[A-Z]+-[0-9]+$ && " $VERIFY " == *" specs/$tag/"*".verify "* ) ]]; then
                 echo "@$tag is checked by verification command (no Playwright tests)."
               else
                 echo "::error::There are no acceptance tests for @$tag. Check the tags or the .criteria file."

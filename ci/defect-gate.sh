@@ -70,8 +70,15 @@ norm() { tr '[:upper:]' '[:lower:]' <<< "$1" | sed 's/í/i/g; s/á/a/g'; }
 
 declare -a crit high med minor
 crit=(); high=(); med=(); minor=()
+# 2.17.0: a defect with a story file has its status there (specs/<ID>/<ID>.md, its Status/Estado line in the
+# header), unless the column says Released (only a release writes it); otherwise the column (aes-backlog.mjs).
+story_status() {
+  git show "$BASE:specs/$1/$1.md" 2>/dev/null | sed -n '/^## /q; s/^[[:space:]]*[-*]\{0,1\}[[:space:]]*\*\*\(Estado\|Status\|State\)\(\*\*:\|:\*\*\)[[:space:]]*//p' \
+    | head -n1 | tr -d '`*' | sed 's/[[:space:]]*[(,;—–].*//; s/[[:space:]]*$//'
+}
 while IFS=$'\t' read -r id sev st; do
   [[ -z "$id" ]] && continue
+  case "$(norm "$st")" in released|liberado|liberada) ;; *) s=$(story_status "$id" || true); [[ -n "$s" ]] && st=$s ;; esac
   case "$(norm "$st")" in accepted|rejected|released) continue ;; esac
   case "$(norm "$sev")" in
     critica|critical) crit+=("$id") ;;
