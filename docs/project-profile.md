@@ -23,9 +23,9 @@ Vinculación en `.claude/aes.env` (`AES_BIND_*`); el esfuerzo bajo está en `.co
 | Nivel | Cuándo se usa | Programador | Verificador | Proveedor |
 |---|---|---|---|---|
 | estándar | Por defecto | `codex:gpt-6.3-astra` (low) | `claude` (Sonnet) | OpenAI / Anthropic |
-| alto | Contexto muy grande, razonamiento entre muchas piezas, dos ciclos FAIL por defectos de código | `claude:sonnet` | `claude:opus` | Anthropic / Anthropic |
+| alto | Contexto muy grande, razonamiento entre muchas piezas, dos ciclos FAIL por defectos de código | `codex:gpt-6.3-astra` | `claude:opus` | OpenAI / Anthropic |
 
-Brecha: en el nivel alto programador y verificador son de la misma familia (Anthropic). Se acepta porque solo se usa por excepción, aprobada en el PR `qa/<ID>`; el dueño puede cambiar `AES_BIND_PROGRAMMER_HIGH` a Codex con más esfuerzo.
+Sin brecha de familias: en ambos niveles el programador es OpenAI y el verificador Anthropic. Brecha conocida: `aes-codex.sh` no elige el esfuerzo por nivel, así que el nivel alto del programador usa el mismo modelo y el esfuerzo de `.codex/config.toml` (low); lo que cambia en el nivel alto es el verificador (Opus).
 
 Brechas de control de los roles en Codex (06 §12, punto 3): los hooks de AES corren por `.codex/hooks.json` → `codex-guard.sh`; `aes-codex.sh` comprueba después que corrieron y, si no, trata la ejecución como compuerta fallida.
 
@@ -175,4 +175,3 @@ Los de la instalación de AES 2.15.0 sin cambios (hooks de `.claude/hooks/`, `co
 ## Excepciones a AES
 | Regla | Razón | Riesgo | Mitigación | Aprobador | Revisión/vencimiento |
 |---|---|---|---|---|---|
-| 06 §12: familias distintas en el nivel alto | El nivel alto usa Claude para programar y verificar | Sesgo compartido | Solo por excepción aprobada en el PR `qa/<ID>` | dueño | Al cierre de REL-001 |
