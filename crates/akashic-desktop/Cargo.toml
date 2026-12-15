@@ -1,0 +1,8 @@
+[package]
+name = "akashic-desktop"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+finanzas-ui = { path = "../finanzas-ui" }
+gpui-kit.workspace = true
