@@ -4,8 +4,12 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+akashic-ui = { path = "../akashic-ui" }
+gpui-kit.workspace = true
 finanzas-contract = { path = "../finanzas-contract" }
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls"] }
 
 [dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }
 proptest.workspace = true
+

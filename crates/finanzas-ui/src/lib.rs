@@ -4,4 +4,6 @@ mod api {
 pub mod config;
 pub mod inicio {
     mod state;
+    mod texts;
+    pub mod view;
 }
