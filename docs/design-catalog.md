@@ -28,6 +28,7 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 - **Datos:** el único acceso a la base es `finanzas-store`; las migraciones corren al estar listo el servicio, nunca en la imagen.
 - **E/S en el cliente:** la llamada HTTP (`fetch_health`) se lanza en el ejecutor de fondo de GPUI; su resultado entra por una función pura.
 - **Versión:** la pone el binario (`env!("CARGO_PKG_VERSION")`) en el estado; la API no la conoce.
+- **Errores que envuelven otro error:** su `Display` incluye la causa (`#[error("…: {0}")]`); la causa va al registro (`%error`), nunca al cuerpo HTTP, que sigue siendo el Problem Details estático (BUG-001).
 - **Pruebas con base real:** un Postgres compartido en `127.0.0.1:55432` (contenedor `akashic-finanzas-acceptance-pg`) y una base de nombre único por prueba; nadie lo detiene al terminar.
 
 ## Reglas de nivel 1 que cubre la CI

@@ -6,6 +6,7 @@ Lo que el usuario puede hacer en el producto, **con sus palabras** (AES 03 §6).
 |---|---|---|---|---|
 | Abrir el cliente y ver que el servicio responde | Cliente de escritorio, pantalla `inicio` (tarjeta de estado) | EN-001 | `@EN-001-AC-05`, `@EN-001-AC-06` | Botón "Reintentar"; sin reintento automático |
 | Saber si el servicio está vivo y listo | `GET /api/health`, `GET /api/ready` | EN-001 | `@EN-001-AC-01`, `@EN-001-AC-02`, `@EN-001-AC-03` | Sin base: vivo, no listo; se recupera solo |
+| Saber en el registro por qué el servicio no llega a la base | Registro de `finanzas-server` ("Base de datos no disponible", campo `error`) | BUG-001 | `@BUG-001` | Nunca la contraseña; el 503 no cambia |
 | Consultar el contrato de la API | `GET /api/openapi.json` | EN-001 | `@EN-001-AC-04` | OpenAPI 3.1 |
 | Levantar el servicio con su base en Docker | `docker compose up -d --build --wait` | EN-001, BUG-003 | workflow `aes-image` (AC-07), `specs/BUG-003/BUG-003.verify` | Imagen sin root: usuario y grupo 10001; versión en etiqueta |
 | Que solo mi cliente pueda usar la API | | US-001 | | |
