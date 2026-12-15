@@ -63,12 +63,12 @@ Brechas de control de los roles en Codex (06 §12, punto 3): los hooks de AES co
 |---|---|---|---|---|---|
 | aes-debugging | Técnica | AES 2.15.0 | MIT | dueño | Programador, mecánico |
 | aes-inception | Técnica | AES 2.15.0 | MIT | dueño | Orquestador |
-| impeccable | Técnica + herramienta | 4.13.14 (`docs/aes/skills.lock`) | Apache-2.0 | dueño | No se usa en la incepción: la dirección visual ya está aprobada (`DESIGN.md`); disponible para pulir pantallas |
-| archify | Herramienta | 3.3.5 (`docs/aes/skills.lock`) | MIT | dueño | Orquestador |
+| impeccable | Técnica + herramienta | 4.13.14 (`docs/aes/skills.lock`), **solo local** (fuera de git) | Apache-2.0 | dueño | Orquestador, en la máquina del dueño. Los worktrees de los roles y la CI no la tienen: el detector de interfaz de la CI no corre (tampoco entiende GPUI) |
+| archify | Herramienta | 3.3.5 (`docs/aes/skills.lock`), **solo local** (fuera de git) | MIT | dueño | Orquestador: genera `.aes/diagrams/*.html` desde `docs/diagrams/*.json` |
 | Open Code Review | Herramienta | 1.14.4 (`AES_OCR_VERSION`) | Apache-2.0 | dueño | Programador, verificador, CI |
 
 - Análisis estático de seguridad en CI (05 §7): Semgrep 1.187.0 (`aes-semgrep.sh`), reglas fijas del proyecto; bloquea severidad ERROR.
-- Detector de interfaz en CI: no aplica (no hay web); la fidelidad visual la revisa el verificador contra las capturas.
+- Detector de interfaz en CI: no aplica (impeccable es local y no entiende GPUI); la fidelidad visual la revisa el verificador contra `docs/design/` y las capturas.
 - Llamadas de red que una skill no permite apagar: ninguna en uso.
 
 ## Adaptador de stack (05 §14)
