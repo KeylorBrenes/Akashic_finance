@@ -6,7 +6,7 @@
   `Falló la migración: <causa>`.
 - Los puntos de registro existentes (`finanzas-api/src/health.rs`, `finanzas-server/src/main.rs`) no
   cambian de nivel ni de mensaje; el campo `error` lleva ya la causa.
-- La respuesta HTTP de `/health/ready` (Problem Details 503) **no** cambia: la causa va solo al registro,
+- La respuesta HTTP de `/api/ready` (Problem Details 503) **no** cambia: la causa va solo al registro,
   nunca al cliente.
 
 ## Corte vertical
