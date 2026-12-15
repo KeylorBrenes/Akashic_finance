@@ -1,0 +1,11 @@
+[package]
+name = "finanzas-ui"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+finanzas-contract = { path = "../finanzas-contract" }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls"] }
+
+[dev-dependencies]
+proptest.workspace = true
