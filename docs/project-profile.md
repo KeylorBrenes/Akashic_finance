@@ -63,11 +63,11 @@ Brechas de control de los roles en Codex (06 §12, punto 3): los hooks de AES co
 |---|---|---|---|---|---|
 | aes-debugging | Técnica | AES 2.15.0 | MIT | dueño | Programador, mecánico |
 | aes-inception | Técnica | AES 2.15.0 | MIT | dueño | Orquestador |
-| impeccable | Técnica + herramienta | 4.13.14 (`docs/aes/skills.lock`), **solo local** (fuera de git) | Apache-2.0 | dueño | Orquestador, en la máquina del dueño. Los worktrees de los roles y la CI no la tienen: el detector de interfaz de la CI no corre (tampoco entiende GPUI) |
-| archify | Herramienta | 3.3.5 (`docs/aes/skills.lock`), **solo local** (fuera de git) | MIT | dueño | Orquestador: genera `.aes/diagrams/*.html` desde `docs/diagrams/*.json` |
+| impeccable | Técnica + herramienta | 4.13.14 (`docs/aes/skills.lock`), a nivel de usuario | Apache-2.0 | dueño | Orquestador, programador y verificador (su detector solo revisa archivos web: en GPUI no reporta nada). La CI no la tiene |
+| archify | Herramienta | 3.3.5 (`docs/aes/skills.lock`), a nivel de usuario | MIT | dueño | Orquestador: genera `.aes/diagrams/*.html` desde `docs/diagrams/*.json` |
 | Open Code Review | Herramienta | 1.14.4 (`AES_OCR_VERSION`) | Apache-2.0 | dueño | Programador, verificador, CI |
 
-- **Dónde viven las skills de terceros:** nunca en el repo. Se instalan a nivel de usuario: `~/.claude/skills/<nombre>/` (orquestador y verificador) y `~/.codex/skills/<nombre>/` (QA, programador y mecánico), con la versión anotada en `docs/aes/skills.lock` y los roles en esta tabla. Así las ven todos los worktrees sin contaminar el repo; en otra máquina se reinstalan desde el lock. Hoy: archify e impeccable 4.13.14 en `~/.claude/skills/`; ninguna en Codex (impeccable obligaría al programador a correr un detector web sobre Rust).
+- **Dónde viven las skills de terceros:** nunca en el repo. Se instalan a nivel de usuario: `~/.claude/skills/<nombre>/` (orquestador y verificador) y `~/.agents/skills/<nombre>/` (QA, programador y mecánico en Codex), con la versión y su suma en `docs/aes/skills.lock` y los roles en esta tabla (AES 2.16.0). Así las ven todos los worktrees sin contaminar el repo. En otra máquina: `bash .claude/scripts/aes-skills.sh sync` (o `install <carpeta>`); `aes-skills.sh check` (lo corre `aes-doctor`) comprueba la versión.
 - Análisis estático de seguridad en CI (05 §7): Semgrep 1.187.0 (`aes-semgrep.sh`), reglas fijas del proyecto; bloquea severidad ERROR.
 - Detector de interfaz en CI: no aplica (impeccable es local y no entiende GPUI); la fidelidad visual la revisa el verificador contra `docs/design/` y las capturas.
 - Llamadas de red que una skill no permite apagar: ninguna en uso.
