@@ -21,7 +21,7 @@ This file is the normal path of a story or enabler. Read the others **only when 
 - **Delegating:** resolve the binding first, `bash .claude/scripts/aes-bind.sh <role> <branch>`.
   - `claude` or `claude:<model>`: `aes-wt.sh delegate <branch>`, then the subagent with `isolation: "worktree"` (and the `model` parameter with `claude:<model>`).
   - `opencode:…`: read `references/opencode.md`.
-  - `codex` or `codex:<model>` (2.15.0): read `references/codex.md`.
+  - `codex`, `codex:<model>`, `codex@<effort>` or `codex:<model>@<effort>` (2.15.0): read `references/codex.md`.
   - Give each role **only** what its template says. Nothing of your reasoning or of another role's report.
 - **Evidence** is command and CI output. Confirm in the log **what** ran (kind, item, tags, number of tests, verification commands); a green check is not enough.
 - **Approvals** (06 §8): `aes:deps-approved`, `aes:markers-approved`, `aes:budget-approved` and `aes:review-dismissed` are put on by the human; a new commit removes them (except `aes:deps-approved` if it does not touch dependencies, and `aes:budget-approved` if it adds little production: CI says which it kept). A verified task is approved by the human **merging it**, after you publish the verifier's report on the PR. Never ask to merge a task without that report.

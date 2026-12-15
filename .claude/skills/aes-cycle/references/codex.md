@@ -1,6 +1,6 @@
 # Roles in Codex CLI (06 §12, 2.15.0)
 
-Read this when `aes-bind.sh <role> <branch>` prints `codex` or `codex:<model>`.
+Read this when `aes-bind.sh <role> <branch>` prints a Codex binding: `codex`, `codex:<model>`, `codex@<effort>` or `codex:<model>@<effort>`. The effort is Codex's reasoning effort (`minimal`, `low`, `medium`, `high`, `xhigh`): a task's high level can raise it with the same model (`AES_BIND_PROGRAMMER_HIGH="codex:<model>@high"`) or change the model, and a task can name it in its **Model level:** field (2.15.1).
 
 - **Do not use the subagent or `aes-wt.sh delegate`.** Run, **in the background**, and wait for its notification:
   `bash .claude/scripts/aes-codex.sh run <role> <branch> -- "<template Q1/P1/R2 with its data>"`
