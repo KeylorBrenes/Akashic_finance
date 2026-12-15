@@ -458,8 +458,10 @@ jobs:
           for tag in $(tr '|' ' ' <<< "$WANTED"); do
             n=$(count "$tag"); n=${n:-0}
             if [[ "$n" == "0" ]]; then
-              # <ID>-AC-NN.verify, AC-NN.verify or BUG-NNN.verify (05 §12).
-              if [[ " $VERIFY " == *"/$tag.verify "* || " $VERIFY " == *"/${tag#"$ITEM"-}.verify "* ]]; then
+              # <ID>-AC-NN.verify, AC-NN.verify or BUG-NNN.verify (05 §12). The whole item (last task,
+              # close) may be checked criterion by criterion: <ID>-AC-NN.verify (BUG-004).
+              if [[ " $VERIFY " == *"/$tag.verify "* || " $VERIFY " == *"/${tag#"$ITEM"-}.verify "* \
+                    || ( "$tag" == "$ITEM" && " $VERIFY " == *"/$tag-AC-"[0-9]*".verify "* ) ]]; then
                 echo "@$tag is checked by verification command (no Playwright tests)."
               else
                 echo "::error::There are no acceptance tests for @$tag. Check the tags or the .criteria file."
