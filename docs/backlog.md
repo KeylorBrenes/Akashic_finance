@@ -94,4 +94,5 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 - US-010: quincenas fijas 1–15 y 16–fin de mes, configurables. "De pago a pago" queda para después.
 - US-025: T3 (toca datos). Va después de que el modelo de movimientos esté completo (US-024).
 - US-037: el método de gasto sostenible está por definir (brief §14) y se decide en su refinamiento.
+- EN-003: empieza con un ADR que compara `docker compose` y k3s (Kubernetes ligero) para el VPS; el dueño quiere aprender Kubernetes y eso cuenta como criterio. Requiere confirmar la memoria del VPS.
 - CH-001: se activa cuando empiece el servicio de Salud; sin release hasta entonces.

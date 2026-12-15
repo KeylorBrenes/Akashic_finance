@@ -75,7 +75,15 @@ flowchart LR
 
 - **REL-001: solo local.** `compose.yaml` de desarrollo con el servicio y su Postgres; Docker Desktop en Windows. Proton Bridge corre en la laptop.
 - La imagen (`Dockerfile` multi-etapa) existe desde EN-001 y la CI la construye.
-- REL-002 (EN-003): VPS por Tailscale, respaldo de base y adjuntos (por ejemplo restic). Más adelante, un repo `akashic-infra` con el compose de los tres servicios.
+- REL-002 (EN-003): VPS por Tailscale, respaldo de base y adjuntos (por ejemplo restic). Más adelante, un repo `akashic-infra` con la definición de despliegue de los tres servicios.
+- **Orquestador en el VPS: por definir** entre `docker compose` y **k3s** (Kubernetes ligero), con un ADR en EN-003. Aprender Kubernetes es un objetivo del dueño y cuenta como criterio.
+- **Listo para cualquier orquestador** (vale desde EN-001, para que esa decisión salga barata):
+  - configuración solo por variables de entorno; nada de configuración dentro de la imagen;
+  - `/api/health` (vivo: el proceso responde) y `/api/ready` (listo: hay conexión a la base y las migraciones están aplicadas);
+  - apagado limpio al recibir SIGTERM: deja de aceptar peticiones, termina el correo en curso y suelta el bloqueo del buzón;
+  - registros a la salida estándar (tracing, formato estructurado);
+  - sin estado en el proceso: todo vive en Postgres o en el almacén de adjuntos, de modo que el servicio puede correr en varias réplicas; el bloqueo en base garantiza un solo worker activo por buzón;
+  - imagen sin privilegios de root, con la versión en una etiqueta (no `latest`).
 
 ## Calidad no funcional
 

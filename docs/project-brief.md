@@ -59,6 +59,7 @@ El detalle está en `docs/backlog.md`.
 | Calidad de extracción de texto libre en español tico | Incertidumbre | Medio: REL-002 | Refinamiento de US-027 |
 | La plataforma de prueba de GPUI alcanza para el driver de interfaz | Supuesto | Alto: aceptación de la interfaz | EN-001 (si no, se vuelve a ADR-001) |
 | Infraestructura del VPS y respaldo | Por definir | Bajo en REL-001 | EN-003 |
+| Orquestador en el VPS: `docker compose` o k3s (Kubernetes) | Por definir | Bajo en REL-001; el servicio se construye listo para ambos (`docs/architecture.md`) | ADR en EN-003; aprender Kubernetes cuenta como criterio |
 
 ## Riesgos iniciales
 | Riesgo | Probabilidad/impacto | Mitigación o investigación |
