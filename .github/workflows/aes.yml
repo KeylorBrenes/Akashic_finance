@@ -376,7 +376,7 @@ jobs:
         working-directory: tests/acceptance
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          # No browsers (ADR-001): the API through Playwright's request, the interface through finanzas-ui-driver.
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
       # ---------- Verification commands (05 §12) ----------
@@ -412,7 +412,7 @@ jobs:
           echo "The tests of @$ITEM must RUN and FAIL against the current code (AES 05 §2.2)."
           # "Bootstrap RED" only if the base has no application code yet (adjust the path to your stack).
           bootstrap=0
-          git cat-file -e "$AES_BASE:src" 2>/dev/null || bootstrap=1
+          git cat-file -e "$AES_BASE:Cargo.toml" 2>/dev/null || bootstrap=1
           spec="../../specs/$ITEM/$ITEM.md"
           n=$(npx playwright test --list --grep "@$ITEM(?![\\w-])" 2>/dev/null | sed -n 's/^Total: \([0-9]*\) test.*/\1/p')
           if [[ "${n:-0}" == "0" ]]; then
