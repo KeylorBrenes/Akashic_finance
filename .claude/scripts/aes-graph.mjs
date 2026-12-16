@@ -127,6 +127,22 @@ for (const t of tasks) {
 const owners = {};
 for (const t of tasks) for (const c of info[t].criteria.filter((x) => /^(AC|BUG)-\d+$/i.test(x))) (owners[c] ||= []).push(t);
 for (const [c, ts] of Object.entries(owners)) if (ts.length > 1) warnings.push(`${c} is in the .criteria of ${ts.join(' and ')}: a criterion that only turns green with several tasks belongs to the last one.`);
+// A criterion in a .criteria with nothing that checks it stops CI ("There are no acceptance tests for @…", 2.19.2,
+// Akashic_finance FL-US-001-2: AC-04 had no test of its own by a design decision). Once QA's tests exist (some
+// criterion of the item is tagged), every listed one needs its tag in tests/acceptance/ or a .verify of its own.
+const tagged = (() => {
+  const g = ref ? git('grep', '-ho', '-E', `@${id}-(AC|BUG)-[0-9]+`, ref, '--', 'tests/acceptance')
+    : git('grep', '-ho', '--untracked', '-E', `@${id}-(AC|BUG)-[0-9]+`, '--', 'tests/acceptance');
+  return new Set(g.split('\n').filter(Boolean).map((l) => l.replace(/^[^@]*@/, '').replace(`${id}-`, '').toUpperCase()));
+})();
+const verifies = new Set(list.filter((f) => f.endsWith('.verify')).map((f) => f.replace(/\.verify$/, '').replace(`${id}-`, '').toUpperCase()));
+if (tagged.size) {
+  for (const [c, ts] of Object.entries(owners)) {
+    if (!tagged.has(c.toUpperCase()) && !verifies.has(c.toUpperCase())) {
+      warnings.push(`${c} is in the .criteria of ${ts.join(', ')}, but no acceptance test carries @${id}-${c} and there is no ${c}.verify: CI will stop on it. Take it out of the .criteria (and say which task's tests cover it) or have QA tag it.`);
+    }
+  }
+}
 
 if (asJson) {
   console.log(JSON.stringify({ id, base, tasks: tasks.map((t) => ({ task: t, state: state[t], deps: info[t].deps, prWaitsFor: prBlockedBy(t) })), conflicts, warnings }, null, 2));

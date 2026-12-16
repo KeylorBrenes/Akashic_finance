@@ -8,8 +8,8 @@
 #
 # Usage (the human's, from the main checkout on dev; no agent and no model tokens):
 #   bash .claude/scripts/aes-record.sh            the mode, the closes since the last failure, and a suggestion
-#   bash .claude/scripts/aes-record.sh lean|full  changes it in one go: a T0 chore (04 §10) with its backlog
-#        row, the agents' app opens the PR, YOUR gh approves it, auto-merge merges it when CI is green, and
+#   bash .claude/scripts/aes-record.sh lean|full  changes it in one go: a T0 chore (04 §10) with no backlog row
+#        (the backlog is the project's), the agents' app opens the PR, YOUR gh approves it, auto-merge merges it when CI is green, and
 #        this checkout pulls dev. If CI fails or 20 minutes pass, it stops and says where.
 #
 # The suggestion: lean after AES_RECORD_LEAN_AFTER (10) closes in a row with no new failure in
@@ -53,55 +53,25 @@ status() {
 }
 
 set_mode() {
-  local to=$1 id branch wt pr url state i rc
+  local to=$1 branch wt pr url state i rc
   [[ "$to" == "$mode" ]] && { echo "AES_RECORD is already $to."; return 0; }
   if ! { command -v gh >/dev/null && gh auth status >/dev/null 2>&1; }; then echo "✗ Your gh is not signed in (gh auth login): it approves the PR." >&2; return 1; fi
   [[ "$(git rev-parse --abbrev-ref HEAD)" == dev ]] || { echo "✗ The main checkout is not on dev." >&2; return 1; }
-  # The next CH number, from dev's backlog; the branch and a worktree of its own (this checkout is not touched).
-  id=$(git show "$base:docs/backlog.md" 2>/dev/null | grep -oE '\bCH-[0-9]+\b' | sed 's/CH-//' | sort -n | tail -n1)
-  id=$(printf 'CH-%03d' $((10#${id:-0} + 1)))
-  branch="chore/$id-aes-record-$to"; wt="$root/.aes/worktrees/${branch//\//-}"
+  # The branch and a worktree of its own (this checkout is not touched). No backlog row (2.19.2): the backlog is
+  # the project's, and how much AES records is not product work (04 §10).
+  branch="chore/aes-record-$to"; wt="$root/.aes/worktrees/${branch//\//-}"
   git worktree add -q -b "$branch" "$wt" "$base" || return 1
   trap 'git worktree remove --force "$wt" 2>/dev/null; true' RETURN
   if grep -qE '^#?[[:space:]]*AES_RECORD=' "$wt/$env_file"; then sed -i -E "s/^#?[[:space:]]*AES_RECORD=.*/AES_RECORD=\"$to\"/" "$wt/$env_file"
   else printf '\n# How much the cycle records about itself (2.9.0): full or lean (bash .claude/scripts/aes-record.sh).\nAES_RECORD="%s"\n' "$to" >> "$wt/$env_file"; fi
-  node - "$wt/docs/backlog.md" "$id" "$to" "$lang" <<'JS' || { echo "✗ The backlog row could not be added." >&2; return 1; }
-const fs = require('fs'); const [file, id, to, lang] = process.argv.slice(2);
-const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
-const norm = (h) => h.trim().replace(/[`*]/g, '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-const cells = (l) => l.split('|').slice(1, -1).map((c) => c.trim());
-for (let i = 0; i < lines.length - 1; i++) {
-  if (!lines[i].trim().startsWith('|') || !/^\s*\|?\s*:?-{3,}/.test(lines[i + 1])) continue;
-  const h = cells(lines[i]).map(norm);
-  if (!h.includes('id') || !h.some((x) => ['estado', 'status', 'state'].includes(x))) continue;
-  let end = i + 2; while (end < lines.length && lines[end].trim().startsWith('|')) end++;
-  const rows = lines.slice(i + 2, end).map(cells);
-  const col = (...n) => h.findIndex((x) => n.includes(x));
-  const st = col('estado', 'status', 'state'), rel = col('release'), ty = col('tipo', 'type');
-  const count = {}; for (const r of rows) { const v = r[st] || ''; if (/^(accepted|aceptad[ao])$/i.test(v)) count[v] = (count[v] || 0) + 1; }
-  const accepted = Object.keys(count).sort((a, b) => count[b] - count[a])[0] || (lang === 'es' ? 'Aceptada' : 'Accepted');
-  const lastChore = [...rows].reverse().find((r) => /^chore$/i.test(r[ty] || '') || /^CH-/.test(r[0] || ''));
-  const es = { full: 'completo', lean: 'por excepción' }[to];
-  const val = (k) => ({
-    id, tipo: 'Chore', type: 'Chore', carril: 'T0', track: 'T0',
-    titulo: `Para gastar lo justo en registros, necesitamos el registro ${es} del ciclo (\`AES_RECORD=${to}\`)`,
-    title: `To spend only what the records are worth, we need the cycle's ${to} record (\`AES_RECORD=${to}\`)`,
-    puntos: '1', points: '1', prioridad: 'P2', priority: 'P2', release: rel >= 0 && lastChore ? lastChore[rel] : '—',
-    estado: accepted, status: accepted, state: accepted,
-  })[k] ?? '—';
-  lines.splice(end, 0, '| ' + h.map(val).join(' | ') + ' |');
-  fs.writeFileSync(file, lines.join('\n')); process.exit(0);
-}
-process.exit(1);
-JS
-  git -C "$wt" add "$env_file" docs/backlog.md
-  git -C "$wt" commit -q -m "chore($id): AES_RECORD=$to" || return 1
+  git -C "$wt" add "$env_file"
+  git -C "$wt" commit -q -m "chore: AES_RECORD=$to" || return 1
   git -C "$wt" push -q -u origin "$branch" || { echo "✗ git push failed." >&2; return 1; }
   # The agents' app opens it, so your approval counts (nobody approves their own PR); without the app, yours.
   local body="T0 (AES 04 §10): \`AES_RECORD=$to\`, from \`aes-record.sh\`. CI is the check and the approval is the acceptance."
   [[ $lang == es ]] && body="T0 (AES 04 §10): \`AES_RECORD=$to\`, desde \`aes-record.sh\`. La CI es la verificación y la aprobación es la aceptación."
-  url=$(bash .claude/scripts/agent-gh.sh pr create --base dev --head "$branch" --title "chore($id): AES_RECORD=$to" --body "$body" 2>/dev/null) \
-    || url=$(gh pr create --base dev --head "$branch" --title "chore($id): AES_RECORD=$to" --body "$body") || return 1
+  url=$(bash .claude/scripts/agent-gh.sh pr create --base dev --head "$branch" --title "chore: AES_RECORD=$to" --body "$body" 2>/dev/null) \
+    || url=$(gh pr create --base dev --head "$branch" --title "chore: AES_RECORD=$to" --body "$body") || return 1
   pr=${url##*/}; echo "✓ $url"
   gh pr review "$pr" --approve >/dev/null 2>&1 && echo "✓ approved with your gh" \
     || echo "⚠ Your gh could not approve it (is it your own PR?): approve or merge it on GitHub; this keeps waiting."
