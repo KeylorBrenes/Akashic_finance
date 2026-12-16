@@ -354,21 +354,9 @@ jobs:
       # ---------- end of STACK ----------
 
       # ---------- Maintenance (T0, chore/<ID>-…; 04 §10) ----------
-      # ---------- Autonomy earned with evidence (00 §8, 2.6; off by default) ----------
-      # Only for T0, only if the human turned it on (AES_AUTOMERGE_T0=1) after aes-trust.mjs showed the
-      # track's threshold met. It asks GitHub to merge when every required check is green; the rulesets still
-      # apply (if dev requires an approval, the human removes it for chore/ or the merge waits for it).
-      - name: Automatic merge of T0 (earned)
-        if: ${{ steps.ctx.outputs.kind == 'maintenance' && vars.AES_AUTOMERGE_T0 == '1' && github.event_name == 'pull_request' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
-        run: |
-          gh pr merge "$PR" -R "$REPO" --auto --merge \
-            && echo "::notice::T0 with automatic merging (AES_AUTOMERGE_T0=1): it merges when CI is green. A revert or an escaped defect turns it off (aes-trust.mjs)." \
-            || echo "::warning::Automatic merge could not be enabled (the repository must allow auto-merge)."
-
+      # Autonomy earned with evidence (00 §8): with AES_AUTOMERGE_T0=1, aes-flow.yml approves a T0 with no behaviour
+      # and it merges when this check is green (2.20.0; before, this step only turned auto-merge on, and the PR still
+      # waited for the human's approval).
       - name: Maintenance has no behaviour
         if: ${{ steps.ctx.outputs.kind == 'maintenance' }}
         run: |
