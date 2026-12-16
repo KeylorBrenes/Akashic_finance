@@ -76,7 +76,8 @@ jobs:
         if: steps.has.outputs.image == 'true'
         env:
           FINANZAS_TAG: ci
-        run: docker compose up -d --no-build --wait
+        # US-001: the service does not start without its token; a throwaway one per run.
+        run: FINANZAS_DESKTOP_TOKEN="$(openssl rand -hex 32)" docker compose up -d --no-build --wait
       - name: The service is ready (AC-07)
         if: steps.has.outputs.image == 'true'
         run: |
