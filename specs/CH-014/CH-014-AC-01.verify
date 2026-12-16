@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# aes: no-red el arreglo (setup.ts) es de QA y va en este mismo PR; el RED contra dev está en acceptance-test-plan.md
 set -eu
 
 mapfile -d '' -t archivos < <(git ls-files -z -- 'Dockerfile*' '*/Dockerfile*' \

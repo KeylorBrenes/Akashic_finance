@@ -11,3 +11,17 @@ AC-01 — Ninguna imagen de contenedor viene de Docker Hub.
 OK   [verify] specs/CH-014/CH-014-AC-01.verify (code 1)
 AES verify (red): OK
 ```
+
+## Resultado tras cambiar Postgres al espejo de ECR
+
+Solo queda el BuildKit del workflow, pendiente del cambio de #56 en esta rama.
+
+```text
+── specs/CH-014/CH-014-AC-01.verify (green)
+   │ .github/workflows/aes-image.yml:52:moby/buildkit
+FAIL [verify] specs/CH-014/CH-014-AC-01.verify had to pass and exited with code 1.
+```
+
+## Supuestos que requieren decisión
+
+**Interno** — Se propone verificar YAML en bloques y argumentos de imagen literales en las llamadas de las ayudas. No se evalúan expresiones dinámicas.
