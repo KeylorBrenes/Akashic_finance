@@ -1,0 +1,26 @@
+[workspace]
+
+[package]
+name = "sp001"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1"
+async-imap = { version = "0.11", default-features = false, features = ["runtime-tokio"] }
+chrono = "0.4"
+clap = { version = "4", features = ["derive"] }
+futures = "0.3"
+hex = "0.4"
+lettre = { version = "0.11", default-features = false, features = ["tokio1-rustls", "aws-lc-rs", "webpki-roots", "smtp-transport", "builder"] }
+rustls = "0.23"
+rustls-pki-types = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+tokio-rustls = "0.26"
+
+[dev-dependencies]
+rcgen = "0.14"
+proptest = "1"
