@@ -1,4 +1,5 @@
 use anyhow::{Context, Result, anyhow};
+use async_imap::imap_proto::types::{AttributeValue, Response, Status};
 use async_imap::{Client, Session};
 use futures::TryStreamExt;
 use serde_json::json;
@@ -90,8 +91,33 @@ fn same_second_groups(rows: &[Record]) -> Vec<Vec<u32>> {
     groups.into_values().filter(|g| g.len() > 1).collect()
 }
 
-fn record(f: async_imap::types::Fetch, uid: u32) -> Result<Record> {
-    let raw = String::from_utf8_lossy(f.header().context("faltan encabezados")?)
+fn record(attrs: &[AttributeValue<'_>], uid: u32) -> Result<Record> {
+    let mut row = Record {
+        uid,
+        ..Record::default()
+    };
+    let mut header = None;
+    for attr in attrs {
+        match attr {
+            AttributeValue::BodySection { data: Some(h), .. } => header = Some(h.as_ref()),
+            AttributeValue::Rfc822Size(size) => row.size = Some(*size),
+            AttributeValue::Flags(flags) => {
+                row.flags = flags
+                    .iter()
+                    .map(|flag| match async_imap::types::Flag::from(flag.as_ref()) {
+                        async_imap::types::Flag::Custom(s) => s.into_owned(),
+                        standard => format!("\\{standard:?}"),
+                    })
+                    .collect();
+            }
+            AttributeValue::InternalDate(date) => {
+                row.internaldate =
+                    chrono::DateTime::parse_from_str(date, "%d-%b-%Y %H:%M:%S %z").ok();
+            }
+            _ => {}
+        }
+    }
+    let raw = String::from_utf8_lossy(header.context("faltan encabezados")?)
         .replace("\r\n ", " ")
         .replace("\r\n\t", " ");
     let field = |name: &str| {
@@ -102,26 +128,19 @@ fn record(f: async_imap::types::Fetch, uid: u32) -> Result<Record> {
     };
     let subject = field("Subject");
     Ok(Record {
-        uid,
-        internaldate: f.internal_date(),
         date_header: field("Date").filter(|d| !d.contains('@')).map(String::from),
         from_domain: field("From").and_then(redact_from_domain),
         message_id_sha256: fingerprint(field("Message-ID")),
         subject_sha256: fingerprint(subject),
         subject_len: subject.map(str::len),
-        size: f.size,
-        flags: f
-            .flags()
-            .map(|flag| match flag {
-                async_imap::types::Flag::Custom(s) => s.into_owned(),
-                standard => format!("\\{standard:?}"),
-            })
-            .collect(),
+        ..row
     })
 }
 
 pub async fn list(
-    mut session: Bridge,
+    mut session: Session<
+        impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + std::fmt::Debug,
+    >,
     mailbox: String,
     since: Option<u32>,
     last: Option<usize>,
@@ -142,10 +161,39 @@ pub async fn list(
     let mut rows = Vec::new();
     if !range.is_empty() {
         let query = "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (DATE FROM MESSAGE-ID SUBJECT)])";
-        let mut fetch = session.uid_fetch(range, query).await.context("UID FETCH")?;
-        while let Some(f) = fetch.try_next().await.context("UID FETCH")? {
-            if let Some(&uid) = filter_since(f.uid, n).first() {
-                let row = record(f, uid)?;
+        let id = session
+            .run_command(&format!("UID FETCH {range} {query}"))
+            .await
+            .context("UID FETCH")?;
+        loop {
+            let response = session
+                .read_response()
+                .await
+                .context("UID FETCH")?
+                .context("UID FETCH: conexión cerrada")?;
+            let attrs = match response.parsed() {
+                Response::Done {
+                    tag,
+                    status,
+                    information,
+                    ..
+                } if *tag == id => {
+                    anyhow::ensure!(
+                        *status == Status::Ok,
+                        "UID FETCH: {status:?} {}",
+                        information.as_deref().unwrap_or_default()
+                    );
+                    break;
+                }
+                Response::Fetch(_, attrs) => attrs,
+                _ => continue,
+            };
+            let uid = attrs.iter().find_map(|attr| match attr {
+                AttributeValue::Uid(id) => Some(*id),
+                _ => None,
+            });
+            if let Some(&uid) = filter_since(uid, n).first() {
+                let row = record(attrs, uid)?;
                 println!("{}", json!(row));
                 rows.push(row);
             }
@@ -162,6 +210,20 @@ pub async fn list(
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[tokio::test]
+    async fn propaga_el_rechazo_de_uid_fetch() {
+        use tokio::io::AsyncWriteExt;
+        let (io, mut peer) = tokio::io::duplex(1024);
+        peer.write_all(b"A0001 OK login\r\n* 0 EXISTS\r\nA0002 OK examine\r\nA0003 NO [SERVERBUG] fetch denegado\r\n")
+            .await.unwrap();
+        peer.shutdown().await.unwrap();
+        let session = Client::new(io).login("u", "p").await.unwrap();
+        let error = list(session, "INBOX".into(), Some(9), None)
+            .await
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("fetch denegado"));
+    }
 
     #[test]
     fn conserva_solo_el_primer_dominio() {
@@ -199,6 +261,22 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn conserva_metadatos(uid in 1..u32::MAX, size in any::<u32>()) {
+            let attrs = [
+                AttributeValue::Rfc822Size(size),
+                AttributeValue::Flags(vec!["\\Seen".into()]),
+                AttributeValue::InternalDate("15-Dec-2026 21:28:05 -0600".into()),
+                AttributeValue::BodySection {
+                    section: None, index: None, data: Some(b"Subject: abc\r\n".as_slice().into()),
+                },
+            ];
+            let row = record(&attrs, uid).unwrap();
+            prop_assert_eq!((row.uid, row.size, row.subject_len), (uid, Some(size), Some(3)));
+            prop_assert_eq!(row.flags, vec!["\\Seen"]);
+            prop_assert_eq!(row.internaldate.unwrap().to_rfc3339(), "2026-12-15T21:28:05-06:00");
+        }
+
         #[test]
         fn normaliza_dominio(domain in "[A-Za-z]{1,24}") {
             let from = format!("Uno <a@{domain}>, b@test.net");
