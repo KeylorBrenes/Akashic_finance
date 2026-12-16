@@ -95,18 +95,31 @@ pub async fn pair(
         step(smtp, "QUIT", "221").await
     };
     let (cargo, iva) = tokio::join!(send("cargo"), send("IVA"));
-    cargo.and(iva).map_err(|e| {
-        let mut reason = format!("{e:#}");
-        for secret in [auth.as_str(), pass, user, to] {
+    cargo
+        .and(iva)
+        .map_err(|e| redact_error(e, [&auth, pass, user, to]))
+}
+
+fn redact_error(error: anyhow::Error, secrets: [&str; 4]) -> anyhow::Error {
+    let mut reason = format!("{error:#}");
+    for secret in secrets {
+        if !secret.is_empty() {
             reason = reason.replace(secret, "***");
         }
-        anyhow::anyhow!(reason)
-    })
+    }
+    anyhow::anyhow!(reason)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn conserva_el_motivo_con_clave_vacia() {
+        let error = anyhow::anyhow!("535 denegado token");
+        let result = redact_error(error, ["token", "", "u@a", "t@a"]);
+        assert_eq!(result.to_string(), "535 denegado ***");
+    }
 
     #[tokio::test]
     async fn conserva_el_rechazo_sin_exponer_auth() {
