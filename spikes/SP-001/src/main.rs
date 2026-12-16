@@ -1,4 +1,5 @@
 mod imap;
+mod smtp;
 mod tls;
 use anyhow::Result;
 use clap::Parser;
@@ -46,18 +47,15 @@ async fn main() -> Result<()> {
     let imap = env::var("SP001_IMAP").unwrap_or_else(|_| "127.0.0.1:1143".into());
     let smtp = env::var("SP001_SMTP").unwrap_or_else(|_| "127.0.0.1:1025".into());
     let connect = || imap::connect(&imap, tls::client_config(cert.clone()), &user, password);
-    if let Command::Probe { mailbox } = command {
-        return imap::probe(connect().await?, mailbox).await;
+    match command {
+        Command::Probe { mailbox } => imap::probe(connect().await?, mailbox).await,
+        Command::List {
+            mailbox,
+            since_uid,
+            last,
+        } => imap::list(connect().await?, mailbox, since_uid, last).await,
+        Command::SendPair { to, tag } => smtp::pair(&smtp, &cert, &user, password, &to, tag).await,
     }
-    if let Command::List {
-        mailbox,
-        since_uid,
-        last,
-    } = command
-    {
-        return imap::list(connect().await?, mailbox, since_uid, last).await;
-    }
-    Ok(())
 }
 
 #[cfg(test)]
