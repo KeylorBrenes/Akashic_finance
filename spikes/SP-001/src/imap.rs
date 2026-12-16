@@ -66,8 +66,9 @@ struct Record {
 }
 
 fn redact_from_domain(from: &str) -> Option<String> {
-    let addresses = from.parse::<lettre::message::Mailboxes>().ok()?;
-    Some(addresses.iter().next()?.email.domain().to_lowercase())
+    let first = from.split_once('@')?.1;
+    let domain = first.split(['>', ',', ' ', '\t']).next()?;
+    (!domain.is_empty() && !domain.contains('@')).then(|| domain.to_lowercase())
 }
 
 fn fingerprint(value: Option<&str>) -> Option<String> {
@@ -141,12 +142,8 @@ pub async fn list(
     let mut rows = Vec::new();
     if !range.is_empty() {
         let query = "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (DATE FROM MESSAGE-ID SUBJECT)])";
-        let mut fetch = session.uid_fetch(range, query).await?;
-        while let Some(f) = fetch
-            .try_next()
-            .await
-            .map_err(|_| anyhow!("falló UID FETCH"))?
-        {
+        let mut fetch = session.uid_fetch(range, query).await.context("UID FETCH")?;
+        while let Some(f) = fetch.try_next().await.context("UID FETCH")? {
             if let Some(&uid) = filter_since(f.uid, n).first() {
                 let row = record(f, uid)?;
                 println!("{}", json!(row));
@@ -202,6 +199,12 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn normaliza_dominio(domain in "[A-Za-z]{1,24}") {
+            let from = format!("Uno <a@{domain}>, b@test.net");
+            prop_assert_eq!(redact_from_domain(&from), Some(domain.to_lowercase()));
+        }
+
         #[test]
         fn respeta_limite(ids in prop::collection::vec(any::<u32>(),0..50), n in any::<u32>()) {
             let filtered = filter_since(ids.clone(), n);

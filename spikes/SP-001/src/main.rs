@@ -54,7 +54,9 @@ async fn main() -> Result<()> {
             since_uid,
             last,
         } => imap::list(connect().await?, mailbox, since_uid, last).await,
-        Command::SendPair { to, tag } => smtp::pair(&smtp, &cert, &user, password, &to, tag).await,
+        Command::SendPair { to, tag } => {
+            smtp::pair(&smtp, tls::client_config(cert), &user, password, &to, tag).await
+        }
     }
 }
 
