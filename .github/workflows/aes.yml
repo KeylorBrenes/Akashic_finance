@@ -343,6 +343,7 @@ jobs:
       # that the adapter does not declare, an ecosystem without its audit or a missing tool stops CI here,
       # with the fix, before anything can pass green without having been checked.
       - name: Stack setup (.github/actions/aes-stack)
+        id: stack
         uses: ./.github/actions/aes-stack
 
       - name: Stack contract (ecosystems, languages, audits, tools)
@@ -574,7 +575,10 @@ jobs:
       # release and main. Anywhere else a failure is a warning: the advisory is not this change's, it is fixed
       # as a T0 (chore/<ID>-…, 04 §10), and the weekly audit (aes-audit.yml) opens an issue for it.
       - name: Dependency audit
-        if: ${{ always() && hashFiles('ci/audit.sh') != '' && steps.ctx.outcome == 'success' }}
+        # Only with the stack installed (2.19.2, Akashic_finance #47/#50): when an earlier step failed (the guard
+        # red over [dependencies]), the setup was skipped and the audit ran without its tools ("no such
+        # command: audit"), a misleading red on top of the real one.
+        if: ${{ always() && hashFiles('ci/audit.sh') != '' && steps.ctx.outcome == 'success' && steps.stack.outcome == 'success' }}
         env:
           BLOCKS: ${{ steps.ctx.outputs.audit_blocks }}
           WHY: ${{ steps.ctx.outputs.audit_why }}
