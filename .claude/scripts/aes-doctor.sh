@@ -125,6 +125,18 @@ if section aes "AES tools"; then
   else
     warn "Open Code Review is off (AES_OCR=0): the verifier reviews the diff without per-file rules or coverage"
   fi
+  # The second review IN CI (2.19.0): it needs the AES_OCR_TOKEN secret and the AES_OCR_MODEL variable. Without
+  # them CI only warns in a log nobody reads, and the PR's "AES · second review" comment silently stops
+  # (Akashic_finance: no second review since it started). Variables and secrets are read with the human's gh.
+  if [[ "${AES_OCR_REVIEW_CI:-1}" != 0 ]] && command -v gh >/dev/null; then
+    model=$(gh variable get AES_OCR_MODEL 2>/dev/null || true)
+    if secrets=$(gh secret list 2>/dev/null); then
+      if [[ -n "$model" ]] && grep -q '^AES_OCR_TOKEN' <<< "$secrets"; then ok "second review in CI: $model"
+      else warn "the second review in CI is not configured (secret AES_OCR_TOKEN, variable AES_OCR_MODEL, and AES_OCR_URL if not OpenAI): only the verifier reviews each diff. AES_OCR_REVIEW=0 in the repository's variables turns it off on purpose."; fi
+    else
+      warn "could not read the repository's secrets to check the second review in CI (it needs the human's gh): check that AES_OCR_TOKEN and AES_OCR_MODEL exist"
+    fi
+  fi
   # Semgrep (05 §7), the same fixed version for every role (aes-todo FL-012).
   if [[ "${AES_SAST:-1}" != 0 ]]; then
     if bash .claude/scripts/aes-semgrep.sh install >/dev/null 2>&1; then
@@ -214,6 +226,21 @@ if (( ${#models[@]} > 0 )) && section opencode "OpenCode (${models[*]})"; then
       rm -f "$log"
     done
   fi
+fi
+
+# --- 3a. Families (2.19.0): a recommendation, never a block ---------------------------------------
+family() {  # claude | openai (codex) | <provider> (opencode:<provider>/…)
+  case "$1" in claude|claude:*) echo claude ;; codex|codex:*|codex@*) echo openai ;; opencode:*) b=${1#opencode:}; echo "${b%%/*}" ;; *) echo "$1" ;; esac
+}
+if section aes "Families of the roles"; then
+  fp=$(family "${AES_BIND_PROGRAMMER:-claude}"); fv=$(family "${AES_BIND_VERIFIER:-claude}")
+  fa=$(family "${AES_BIND_AUDITOR:-claude}")
+  for pair in "verifier:$fv:AES_BIND_VERIFIER" "auditor:$fa:AES_BIND_AUDITOR"; do
+    IFS=: read -r who f var <<< "$pair"
+    if [[ "$fp" == "$f" ]]; then
+      warn "the $who and the programmer run on the same family ($fp): allowed, but a model reviewing its own kind of mistakes catches fewer (06 §12). Recommended: $var on another family, if you have one."
+    else ok "programmer on $fp, $who on $f"; fi
+  done
 fi
 
 # --- 3b. Codex CLI (2.15.0) ------------------------------------------------------------------------

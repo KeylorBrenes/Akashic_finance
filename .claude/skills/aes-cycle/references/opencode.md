@@ -5,7 +5,7 @@ Read this when `aes-bind.sh <role> <branch>` prints `opencode:<provider>/<model>
 - **Do not use the subagent or `aes-wt.sh delegate`.** Run, **in the background** (it can take tens of minutes), and wait for its notification:
   `bash .claude/scripts/aes-oc.sh run <role> <branch> -- "<template Q1/P1/R2 with its data>"`
 - The script opens the worktree, runs the role with the same contract and hooks, applies the end-of-role gate (resuming once), records the cost, puts the project language in the prompt and returns the role's report. What follows (checking commits, publishing, PR, CI, verifier) is the same as with a subagent.
-- The verifier is not delegated to OpenCode: a model from another family reviews better (06 §12).
+- The verifier can run in OpenCode too (2.19.0). **Recommended:** a family other than the programmer's, because it reviews better (06 §12). The human decides, and `aes-doctor.sh` only warns.
 
 | Exit code | Meaning | What you do |
 |---|---|---|

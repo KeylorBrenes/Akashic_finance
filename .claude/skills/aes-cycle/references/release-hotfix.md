@@ -1,6 +1,7 @@
 # Release, hotfix and back-merge (07 §8–9)
 
 ## Release (`dev` → `main`)
+0. **The audit of the whole product** (05 §15, 2.19.0): `references/audit.md`, named after the release (`aes-audit.sh run REL-NNN`, the auditor, then `spec/audit-REL-NNN`). Its Critical findings are fixed first, and its Major ones are fixed or kept by an explicit decision of the human. The release goes on with the next step once the audit PR is merged.
 1. `BASE=origin/dev bash ci/defect-gate.sh release ""` gives OK, and `git merge-base --is-ancestor origin/main origin/dev` is true. If not, first the back-merge or the stabilization batch.
    Then `bash .claude/scripts/aes-harness.sh --gaps` (2.8.1): each gap the release would carry is a `CH-NNN` row in the release's backlog change, for the next release, unless one already covers it. Tell the human the gaps in the release PR's body. It does not stop the release.
 2. `p=$(aes-wt.sh open spec/REL-NNN)`: `docs/releases/REL-NNN.md` (AES's `templates/release.md`) and the items that ship marked `Released` in their backlog row (`node .claude/scripts/aes-backlog.mjs set <ID> Released`: `Released` is the one status a release writes in the backlog, not in the story); then `node .claude/scripts/aes-backlog.mjs sync`, which brings the other rows' column up to date from their stories (2.17.0). PR into `dev`; the human merges it.

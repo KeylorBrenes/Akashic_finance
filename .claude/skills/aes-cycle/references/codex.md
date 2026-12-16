@@ -6,7 +6,7 @@ Read this when `aes-bind.sh <role> <branch>` prints a Codex binding: `codex`, `c
   `bash .claude/scripts/aes-codex.sh run <role> <branch> -- "<template Q1/P1/R2 with its data>"`
 - The script opens the worktree, puts the role's contract in the prompt, and runs Codex in its sandbox. AES's hooks are called through `.codex/hooks.json`. It then checks that those hooks really ran, applies the end-of-role gate (resuming once), records the tokens, and returns the role's report. What follows (commits, publishing, PR, CI, verifier) is the same as with a subagent.
 - Codex runs on the human's ChatGPT plan (`codex login`). Its limits are the plan's: a usage limit ends the run with exit 4.
-- The verifier is not delegated to Codex: it stays Claude, a different family from the programmer (06 §12).
+- The verifier can run in Codex too (2.19.0). **Recommended:** a family other than the programmer's, because a model reviewing its own kind of mistakes catches fewer of them. The human decides, and `aes-doctor.sh` only warns.
 
 | Exit code | Meaning | What you do |
 |---|---|---|
