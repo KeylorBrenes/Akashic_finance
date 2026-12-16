@@ -7,7 +7,8 @@ use std::sync::Arc;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let mut args = std::env::args_os().skip(1);
+    let mut args = std::env::args_os();
+    let _program = args.next();
     match (args.next(), args.next()) {
         (None, None) => {
             open_window();
