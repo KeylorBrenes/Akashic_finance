@@ -65,6 +65,8 @@ Every P1 to a Codex role says, besides the template: the guard's `FAIL [dependen
 - Atomic, vertical stories, with the title "As a… I want… so that…"; no provisional code and no "refactor later".
 - Acceptance tests: the item's and the criterion's tag (`{ tag: ['@US-001', '@US-001-AC-03'] }`) and the criterion ID at the start of the title.
 - An item's workflow changes (`.github/workflows/`) go in a single `spec/<ID>-ci` PR, checked against every compose command of the workflow: the GitHub app has no workflows permission, so the owner pushes only that one (US-001 retrospective; a project decision, not an AES rule).
+- Container images never come from Docker Hub: CI pulls without a login, and Docker Hub refuses anonymous pulls at random (`authentication required`, `429 Too Many Requests`). An official image comes from its public ECR mirror with the same tag (`public.ecr.aws/docker/library/postgres:17-alpine`); any other from its own registry (`ghcr.io/…`, `public.ecr.aws/<org>/…`), buildx's BuildKit included (`driver-opts: image=public.ecr.aws/vend/moby/buildkit:buildx-stable-1`). It covers every place that pulls one: `Dockerfile` `FROM`, `compose.yaml`, each `docker run`/`docker create` in a test helper or in `tests/acceptance/support/`, and the workflows' actions. Before using an image or a tag, check it exists there: `docker manifest inspect <image>` (CH-013).
 
 ## Observed failures
-[One entry per real mistake worth recording (AES 09). Starts empty.]
+[One entry per real mistake worth recording (AES 09).]
+- 2026-12-16, CH-013: the CI pulled `postgres:17-alpine`, `rust`, `debian` and buildx's `moby/buildkit` from Docker Hub with no login. Docker Hub answered `authentication required` and `429`, and `listo_con_base` and `aes-image` went red in PRs that did not touch them (#54, #55, #56); a rerun failed the same way. Control: the container-image convention above.

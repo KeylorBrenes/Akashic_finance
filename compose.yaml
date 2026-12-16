@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:17-alpine
+    image: public.ecr.aws/docker/library/postgres:17-alpine
     environment:
       POSTGRES_USER: finanzas
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-finanzas}
