@@ -78,7 +78,10 @@ active=$( { git show "$REG_REF:specs/active-stories.txt" 2>/dev/null || true
 # With "none" (2.1, 04 §3): a single-layer task that only turns technical tests green; acceptance
 # runs only the regression.
 wanted=""; criteria=""; no_criteria=0
-if [[ -n "$item" && ( "$kind" == "task" || "$kind" == "close" ) ]]; then
+# A Spike (SP-NNN, 2.18.2, 01 §7) delivers no behaviour: no acceptance of its own, at its tasks or its close
+# (Akashic_finance SP-001 had to add a .verify only so that its close could pass).
+if [[ "$item" == SP-* ]]; then no_criteria=1
+elif [[ -n "$item" && ( "$kind" == "task" || "$kind" == "close" ) ]]; then
   wanted="$item"
   if [[ "$kind" == "task" ]]; then
     # An integration group (task/<ID>/TASK-001+TASK-002, 04 §5): the union of the tasks' criteria;

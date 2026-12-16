@@ -76,6 +76,7 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 | BUG-002 | Defect | — | Dos pruebas técnicas de `finanzas-ui` (`no_es_json` y `sin_version` en `inicio/state.rs`) son idénticas y no distinguen casos (EN-001/TASK-002, F-1) | — | 1 | P3 | REL-001 | Minor | Accepted |
 | BUG-003 | Defect | — | El proceso de la imagen Docker corre con el usuario 10001 pero con el grupo de root (`gid=0`); `USER` no declara grupo (EN-001/TASK-003, F-1) | — | 1 | P2 | REL-001 | Minor | Accepted |
 | BUG-004 | Defect | — | `ARG VERSION` del `Dockerfile` no tiene valor por defecto: un `docker build` sin `--build-arg` deja vacía la etiqueta de versión de la imagen (EN-001/TASK-003, F-2); también el workflow de la imagen la etiqueta `0.0.0` (D-02) | — | 1 | P3 | REL-001 | Minor | Accepted |
+| CH-010 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.18.2 con `aes-update.sh` | — | 1 | P2 | — | — | Accepted |
 
 ## Epics
 | Épica | Qué hace el usuario |
