@@ -60,7 +60,7 @@ flowchart LR
 
 - API REST JSON con contrato OpenAPI generado (utoipa), publicado en `/api/openapi.json`. Salud en `/api/health`.
 - Errores en formato Problem Details (RFC 9457). Montos como cadena decimal con moneda (`{"amount": "8500.00", "currency": "CRC"}`), fechas ISO 8601.
-- IMAP contra Proton Bridge detrás de un adaptador de buzón (Gmail/Outlook después).
+- IMAP contra Proton Bridge detrás de un adaptador de buzón (Gmail/Outlook después). Cómo se lee: ADR-002 (certificado fijado, una carpeta, cursor UIDVALIDITY + UID, deduplicación por Message-ID, solo lectura).
 - BCCR: servicio web del tipo de cambio, detrás de un trait (fijable en pruebas).
 - MCP (REL-002): rmcp, con permisos por consumidor; sin operaciones de entidades ni cuentas.
 
