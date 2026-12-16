@@ -39,13 +39,9 @@ async fn reply(stream: &mut (impl AsyncBufRead + Unpin), code: &str) -> Result<(
     }
 }
 
-async fn command<S: AsyncBufRead + AsyncWrite + Unpin>(
-    s: &mut S,
-    cmd: &str,
-    code: &str,
-) -> Result<()> {
+async fn step<S: AsyncBufRead + AsyncWrite + Unpin>(s: &mut S, cmd: &str, ok: &str) -> Result<()> {
     s.write_all(format!("{cmd}\r\n").as_bytes()).await?;
-    reply(s, code).await
+    reply(s, ok).await
 }
 
 fn message(now: DateTime<Local>, kind: &str, tag: &str) -> (String, String, String) {
@@ -78,25 +74,25 @@ pub async fn pair(
         let (date, id, subject) = message(now, kind, &tag);
         let mut tcp = BufReader::new(tokio::net::TcpStream::connect(addr).await?);
         reply(&mut tcp, "220").await?;
-        command(&mut tcp, "EHLO localhost", "250").await?;
-        command(&mut tcp, "STARTTLS", "220").await?;
+        step(&mut tcp, "EHLO localhost", "250").await?;
+        step(&mut tcp, "STARTTLS", "220").await?;
         let stream = tls.connect(name.clone(), tcp.into_inner()).await?;
         let smtp = &mut BufReader::new(stream);
-        command(smtp, "EHLO localhost", "250").await?;
-        command(smtp, &format!("AUTH PLAIN {auth}"), "235").await?;
-        command(smtp, &format!("MAIL FROM:<{user}>"), "250").await?;
-        command(smtp, &format!("RCPT TO:<{to}>"), "250").await?;
-        command(smtp, "DATA", "354").await?;
+        step(smtp, "EHLO localhost", "250").await?;
+        step(smtp, &format!("AUTH PLAIN {auth}"), "235").await?;
+        step(smtp, &format!("MAIL FROM:<{user}>"), "250").await?;
+        step(smtp, &format!("RCPT TO:<{to}>"), "250").await?;
+        step(smtp, "DATA", "354").await?;
         let data = format!(
             "From: {user}\r\nTo: {to}\r\nDate: {date}\r\nMessage-ID: {id}\r\nSubject: {subject}\r\n\r\nPrueba de SP-001.\r\n."
         );
-        command(smtp, &data, "250").await?;
+        step(smtp, &data, "250").await?;
         let at = Local::now().to_rfc3339_opts(SecondsFormat::Millis, false);
         println!(
             "{}",
             json!({"event":"sent","subject":subject,"message_id":id,"date":date,"at":at})
         );
-        command(smtp, "QUIT", "221").await
+        step(smtp, "QUIT", "221").await
     };
     let (cargo, iva) = tokio::join!(send("cargo"), send("IVA"));
     cargo.and(iva).map_err(|e| {
