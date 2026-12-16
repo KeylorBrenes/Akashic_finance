@@ -7,6 +7,7 @@ use finanzas_store::Database;
 use std::sync::Arc;
 
 pub struct AppState {
+    pub desktop_token: String,
     pub db: Database,
     pub version: &'static str,
 }

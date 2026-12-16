@@ -11,6 +11,7 @@ use tower::ServiceExt;
 
 async fn request(url: &str, method: &str, path: &str, status: u16) -> Value {
     let app = router(AppState {
+        desktop_token: "x".repeat(32),
         db: Database::new(url.into()),
         version: "2.3.4",
     });

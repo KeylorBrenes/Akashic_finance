@@ -6,8 +6,9 @@ use finanzas_store::Database;
 use std::{io, process::ExitCode};
 use tokio::{net::TcpListener, signal};
 
-fn application(db: Database) -> axum::Router {
+fn application(db: Database, desktop_token: String) -> axum::Router {
     router(AppState {
+        desktop_token,
         db,
         version: env!("CARGO_PKG_VERSION"),
     })
@@ -44,7 +45,7 @@ async fn main() -> io::Result<ExitCode> {
         tracing::warn!(%error, "Base de datos no disponible al iniciar");
     }
     let listener = TcpListener::bind(config.bind).await?;
-    axum::serve(listener, application(db))
+    axum::serve(listener, application(db, config.desktop_token))
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(ExitCode::SUCCESS)
@@ -61,7 +62,8 @@ mod tests {
 
     #[tokio::test]
     async fn vivo_devuelve_la_version_del_servidor() {
-        let app = application(Database::new("postgres://127.0.0.1:1/db".into()));
+        let db = Database::new("postgres://127.0.0.1:1/db".into());
+        let app = application(db, "x".repeat(32));
         let request = Request::get("/api/health").body(Body::empty()).unwrap();
         let response = app.oneshot(request).await.unwrap();
         assert_eq!(response.status(), 200);
