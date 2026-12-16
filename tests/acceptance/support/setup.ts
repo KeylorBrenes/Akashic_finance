@@ -28,7 +28,7 @@ export default async function setup() {
         'POSTGRES_USER=finanzas',
         '-e',
         'POSTGRES_PASSWORD=finanzas',
-        'postgres:17-alpine',
+        'public.ecr.aws/docker/library/postgres:17-alpine',
       );
     } catch (error) {
       // Otra ejecución puede haber creado el contenedor compartido en paralelo.
