@@ -284,17 +284,23 @@ count_lines() {  # count_lines <from> <to> [generated list]
 }
 
 # The sum of one field over the tasks' specifications in the base ("**Production budget:** N").
-budget_sum() {  # budget_sum <regex of the field name>
+# 2.18.2 (Akashic_finance FL-SP-001-3): under a "## Budget" / "## Presupuesto" heading the short names count too
+# ("**Producción:** 260", "**Tests:** 120"); before, such a note had its budget skipped in silence.
+budget_sum() {  # budget_sum <regex of the field name> <regex of its short name under a budget heading>
   local total="" sc n
   for sc in "${SCOPES[@]}"; do
-    n=$( { git show "$BASE:${sc%.scope}.md" 2>/dev/null || true; } \
-      | { grep -E "^[-*[:space:]]*\*\*($1):\*\*[[:space:]]*~?[0-9]" || true; } | head -n1 | sed -E 's/^[^:]*:\*\*[[:space:]]*~?//' | grep -oE '^[0-9]+' || true)
+    n=$( { git show "$BASE:${sc%.scope}.md" 2>/dev/null || true; } | awk -v long="$1" -v short="$2" '
+      /^#+[[:space:]]/ { inb = ($0 ~ /[Bb]udget|[Pp]resupuesto/) }
+      { re = "^[-*[:space:]]*[*][*](" long (inb && short != "" ? "|" short : "") ")[*]?[*]?:[*]?[*]?[[:space:]]*~?[0-9]" }
+      $0 ~ re { sub(/^[^:]*:[*]*[[:space:]]*~?/, ""); match($0, /^[0-9]+/); if (RLENGTH > 0) { print substr($0, 1, RLENGTH); exit } }')
     [[ -n "$n" ]] && total=$(( ${total:-0} + n ))
   done
   echo "$total"
 }
 PROD_FIELD='Production budget|Presupuesto de producci(o|ó)n'
+PROD_SHORT='Production|Producci(o|ó)n'
 TEST_FIELD='Test budget|Presupuesto de pruebas'
+TEST_SHORT='Tests|Pruebas'
 
 if [[ "${1:-}" == --count ]]; then   # --count <from> <to>: "<production> <tests>" lines added
   count_lines "${2:?--count <from> <to>}" "${3:?--count <from> <to>}"
@@ -303,7 +309,7 @@ fi
 
 if [[ "${1:-}" == --keep-budget ]]; then
   from=${2:?--keep-budget <from> <to>}; to=${3:?--keep-budget <from> <to>}
-  budget=$(budget_sum "$PROD_FIELD")
+  budget=$(budget_sum "$PROD_FIELD" "$PROD_SHORT")
   [[ -n "$budget" ]] || exit 0
   # What the PR itself added between the two commits: its own production at <to> minus at <from>, each from
   # its merge base, so the target branch brought in between does not count (2.18.1).
@@ -432,8 +438,8 @@ if [[ -n "$SCOPE_PATH" ]]; then
   # the task worked, a two-dot diff counted the lines dev changed as this task's (5, then 6, of a budget of 3).
   # In CI, HEAD is the PR's merge with the base, so its merge base is the base itself: nothing changes there.
   read -r prod tests < <(count_lines "$(git merge-base "$BASE" HEAD 2>/dev/null || echo "$BASE")" HEAD "${generated%$'\n'}")
-  budget=$(budget_sum "$PROD_FIELD")
-  tbudget=$(budget_sum "$TEST_FIELD")
+  budget=$(budget_sum "$PROD_FIELD" "$PROD_SHORT")
+  tbudget=$(budget_sum "$TEST_FIELD" "$TEST_SHORT")
   if [[ -n "$budget" ]]; then
     limit=$(( budget + budget * TOLERANCE / 100 ))
     if (( prod > limit )); then
@@ -445,6 +451,13 @@ if [[ -n "$SCOPE_PATH" ]]; then
       fi
     else
       report "INFO [budget] $prod production lines of a budget of $budget."
+    fi
+  else
+    # A T2/T3 task must have one (04 §3): without it the limit did not exist and nobody knew (2.18.2).
+    tracks=$(for sc in "${SCOPES[@]}"; do git show "$BASE:${sc%.scope}.md" 2>/dev/null | grep -m1 -oE '\*\*Track:\*\*[[:space:]]*T[0-3]' | grep -oE 'T[0-3]'; done | sort -u | paste -sd' ')
+    if [[ "$tracks" =~ T[23] ]]; then
+      report "FAIL [budget] the task ($tracks) has no production budget the guard can read: \"- **Production budget:** N\" (or \"- **Production:** N\" under a \"## Budget\" heading) in its specification. $prod production lines so far."
+      fail=1
     fi
   fi
   if [[ -n "$tbudget" ]]; then

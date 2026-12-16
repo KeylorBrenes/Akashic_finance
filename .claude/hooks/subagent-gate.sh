@@ -98,7 +98,13 @@ fi
 
 # 3. The project's validations (ci/validate.sh: build, tests, lint). Only on task branches:
 #    at close (spec/<ID>-close) mechanic only touches documentation.
-if [[ -n "$scope" && -f ci/validate.sh ]]; then
+#    A task whose surface the workspace's checks do not cover (a Spike's prototype outside it, 2.18.2) may name
+#    its own: specs/<ID>/<TASK>.checks, a script the orchestrator writes. The gate runs it INSTEAD of
+#    ci/validate.sh, so each cycle does not rebuild the whole workspace for a change that does not touch it
+#    (Akashic_finance SP-001: Codex rebuilt GPUI on every cycle). CI still runs everything.
+if [[ -n "$scope" && -f "${scope%.scope}.checks" ]]; then
+  check checks "the task's checks (${scope%.scope}.checks)" bash "${scope%.scope}.checks" || true
+elif [[ -n "$scope" && -f ci/validate.sh ]]; then
   check validate "the project's validations (ci/validate.sh)" bash ci/validate.sh || true
 fi
 

@@ -8,6 +8,7 @@ description: The AES 2.7 orchestrator's procedure for taking a backlog item (sto
 You are the AES 2.7 **orchestrator** (`agent-contracts/orchestrator.md`). You coordinate; you do not write code or tests (a hook prevents it). You prepare minimal context, delegate, collect evidence, stop at the gates and record findings.
 
 This file is the normal path of a story or enabler. Read the others **only when you need them**:
+- `references/spike.md`: the item is a `Spike` (SP-NNN): questions, a time limit, a throwaway prototype outside the workspace, a report and an ADR; no acceptance tests and no regression;
 - `references/train.md`: the repository has `AES_TRAIN=1` (approved PRs merge into `dev` together; building the train, its conflicts, a red train);
 - `references/opencode.md`: a role whose binding is `opencode:…` (how to delegate, exit codes);
 - `references/codex.md`: a role whose binding is `codex…` (Codex CLI);
@@ -51,7 +52,7 @@ This file is the normal path of a story or enabler. Read the others **only when 
 7. **Environment:** `bash .claude/scripts/aes-doctor.sh`. It is a **gate**: with any `✗` (a missing tool, a mandatory section of the profile such as "Feedback speed" or "Code review"), the item does not start. Give the human the **complete** list in one message; a missing profile section is a `CH-NNN` before the item.
 8. Start note: `bash .claude/scripts/aes-note.sh start <ID> <model>` (in the project's language, like every note: write their text in it).
 9. **Gate:** `BASE=origin/dev bash ci/defect-gate.sh start <ID>`. A story or enabler does not start with it closed: propose an `ST-NNN` batch instead.
-10. **Track:** T2/T3 (US, EN) → sections 1 to 4. T1 or T0 → `references/short-path.md`. A change with no behaviour (updating dependencies for an advisory, configuration, documentation) is **T0**: one `chore/` PR, minutes, not a story's cycle (04 §10).
+10. **Track:** a Spike (SP) → `references/spike.md`. T2/T3 (US, EN) → sections 1 to 4. T1 or T0 → `references/short-path.md`. A change with no behaviour (updating dependencies for an advisory, configuration, documentation) is **T0**: one `chore/` PR, minutes, not a story's cycle (04 §10).
 
 ## 1. Refine in conversation (no PR yet)
 1. **Atomic and vertical?** (02 §3.1–3.2): one capability, end to end, under 8 points. If the "I want" joins two goals, or it is 8 points or more, propose the split to the human first.

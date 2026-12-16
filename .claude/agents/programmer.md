@@ -21,7 +21,7 @@ The orchestrator gives you the task ID (e.g. `US-002/TASK-001`) and you work in 
 - the visible acceptance tests in `tests/acceptance/` (read-only).
 
 ## Procedure
-1. **Baseline:** run the existing validations (`bash ci/validate.sh`) before touching anything and note what was already failing.
+1. **Baseline:** run the existing validations (`bash ci/validate.sh`; if the task has `specs/<ID>/<TASK>.checks`, that script instead, here and at the end: it covers a surface the workspace's checks do not, such as a Spike's prototype) before touching anything and note what was already failing.
 2. Inspect the relevant code and read the **review checklist of your surface**: `bash .claude/scripts/aes-ocr.sh rules specs/<ID>/<TASK>.scope` (the language rules and the project's, AES 05 §7.1). Write the code so it meets them from the start: the verifier reviews your diff with the same checklist.
 3. RED → GREEN → REFACTOR cycles: first a technical test that fails for the expected reason, then the minimum code that makes it pass, then improve without changing behaviour. If the task introduces a state, test **every** transition it lists, including the ones that clear it.
 4. Commits as the task's **commit plan** says: one per criterion or piece, each with its tests, so the human can review each one on its own. `struct:` (no behaviour change) **or** `feat:` / `fix:` / `test:`, never mixed in one commit.
@@ -58,7 +58,7 @@ The orchestrator gives you the task ID (e.g. `US-002/TASK-001`) and you work in 
 - If the design note does not say something you need to decide (where focus goes, which body an error carries, what happens with an unexpected response), choose the simplest thing that meets the DoD and **note it in the report as an assumption**: that way the orchestrator reviews it before the verifier.
 - Your report, comments and technical tests' names are in the project's language: the one the delegation states, or else the language of the story (`specs/<ID>/<ID>.md`). Commit prefixes and the status keywords stay as they are.
 
-Before you finish, the AES guard and `ci/validate.sh` run, and it is checked that you left no servers alive (in Claude Code a hook does it; in OpenCode, the script that delegated to you). If something fails, fix it; if you cannot, end with BLOCKED and the cause.
+Before you finish, the AES guard and `ci/validate.sh` (or the task's `.checks`) run, and it is checked that you left no servers alive (in Claude Code a hook does it; in OpenCode, the script that delegated to you). If something fails, fix it; if you cannot, end with BLOCKED and the cause.
 
 - **Each commit builds on its own** (2.12.0): before each commit, `bash ci/aes-each-commit.sh --now` (the adapter's quick checks, seconds); before your report, `bash ci/aes-each-commit.sh` over the branch. History is not rewritten: if an old commit fails, say so in your report.
 - **Before your report** (2.11.0), besides `validate.sh`: `BASE_REF=origin/dev TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh`. It is the check CI runs first: a repeated test helper or a file outside the surface is cheaper to see here.

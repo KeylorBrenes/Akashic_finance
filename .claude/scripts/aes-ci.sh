@@ -8,6 +8,7 @@
 # At the end it prints the head commit and the link of each check, which the verifier's delegation needs.
 #
 # Usage: bash .claude/scripts/aes-ci.sh <PR number> [--once|--merged] [--interval <s>] [--timeout <min>]
+#   (--merged, exit 5, 2.18.2: the PR is on board of the integration train and no train is open: build it)
 #   --once     report the current state without waiting (exit 3 if something is still running)
 #   --merged   after a green CI, keep waiting until the PR merges (the human's approval and auto-merge):
 #              exit 0 when it is in. Run it in the background after asking for an approval, so the cycle
@@ -92,6 +93,14 @@ while :; do
     if grep -q '^red' <<< "$out"; then echo "CI red (aes/verifier left out: it is the verifier's own result)."; exit 1; fi
     if (( merged )); then
       [[ "$said" == "$sha" ]] || { echo "CI green on ${sha:0:7}; waiting for the approval and the merge…"; said=$sha; }
+      # On board (AES_TRAIN=1, 2.18.2): it merges with a train, and a train is built by someone. Exit 5 so the
+      # orchestrator builds it (aes-train.sh build: with whatever is ready, even this PR alone) instead of
+      # waiting for ever (Akashic_finance SP-001).
+      if gh api "repos/$slug/issues/$pr/labels" --jq '[.[].name] | index("aes:train") != null' 2>/dev/null | grep -qx true \
+         && [[ -z "$(gh pr list --base "$base" --state open --json headRefName --jq '.[] | select(.headRefName | startswith("train/")) | .headRefName' 2>/dev/null)" ]]; then
+        echo "#$pr is on board (aes:train) and no train is open: bash .claude/scripts/aes-train.sh build, then aes-train.sh land."
+        exit 5
+      fi
       sleep "$(( interval > 30 ? interval : 30 ))"; continue
     fi
     echo "CI green (aes/verifier left out: it waits for the verifier)."; exit 0

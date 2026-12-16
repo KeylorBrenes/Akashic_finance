@@ -3,7 +3,7 @@
 Read this when the repository has `AES_TRAIN=1` (a repository variable; `aes-flow-setup.sh --train` sets it). Then an approved PR into `dev` does not merge by itself: it **boards** (label `aes:train`), and nobody brings `dev` into it. Several boarded PRs go into `dev` together, with one CI run and, if they collide, one resolution session.
 
 ## What changes for your item
-- **Your PRs:** you do the same thing up to the approval: CI, verifier, human approval. Then the PR waits on the platform for the train. Do not run `aes-sync.sh` on it, and do not bring `dev` in: the train resolves conflicts with `dev` and with the other cars. `aes-ci.sh <n> --merged` keeps waiting until the train lands; GitHub marks your PR as merged when its commits reach `dev`.
+- **Your PRs:** you do the same thing up to the approval: CI, verifier, human approval. **If no other PR is on board and no train is open, it merges by itself as without the train** (a train of one car is a merge; 2.18.2). Otherwise it waits on the platform for the train, and **you build it** as soon as it is ready: `aes-ci.sh <n> --merged` ends with exit 5 to tell you (`aes-train.sh build`, then `land`), whatever the number of cars. Nobody else will: a boarded PR nobody builds waits for ever (Akashic_finance SP-001). Do not run `aes-sync.sh` on it, and do not bring `dev` in: the train resolves conflicts with `dev` and with the other cars. `aes-ci.sh <n> --merged` keeps waiting until the train lands; GitHub marks your PR as merged when its commits reach `dev`.
 - **A task that needs another one's code** (`Depends on: TASK-NNN`) waits until the train with that task lands, as it waited for the merge before. A `(contract)` dependency does not wait: program it now.
 - **The close PR** boards like any other.
 
