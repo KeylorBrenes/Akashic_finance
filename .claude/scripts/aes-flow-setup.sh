@@ -23,11 +23,15 @@
 #      --no-plan turns it off.
 #   7. with --train (2.18.0): the integration train (07 §10.1). An approved PR into dev boards (aes:train) and merges
 #      with others through aes-train.sh; it sets AES_TRAIN=1 and lets GitHub Actions approve PRs (a train with only
-#      automatic resolutions). --no-train turns it off.
+#      automatic resolutions). --no-train turns it off. Since 2.20.0 the flow builds the trains by itself.
+#   8. with --t0 (2.20.0): a T0 with no behaviour merges by itself. A chore/ PR into dev with no code line, no
+#      manifest, no protected path and no migration (docs, a lockfile within its ranges) is approved by
+#      aes-flow.yml. It sets AES_AUTOMERGE_T0=1 and lets GitHub Actions approve PRs. --no-t0 turns it off.
+#      aes-trust.mjs says when the track record supports it; a revert or an escaped defect is the cue to turn it off.
 #
-# Usage: bash .claude/scripts/aes-flow-setup.sh [--repo owner/name] [--yes] [--no-queue] [--plan|--no-plan] [--train|--no-train] [--dry-run]
+# Usage: bash .claude/scripts/aes-flow-setup.sh [--repo owner/name] [--yes] [--no-queue] [--plan|--no-plan] [--train|--no-train] [--t0|--no-t0] [--dry-run]
 set -uo pipefail
-repo=""; yes=0; no_queue=0; dry=0; plan=""; train=""
+repo=""; yes=0; no_queue=0; dry=0; plan=""; train=""; t0=""
 while (( $# )); do
   case "$1" in
     --repo) repo=$2; shift ;;
@@ -38,6 +42,8 @@ while (( $# )); do
     --no-plan) plan=off ;;
     --train) train=on ;;
     --no-train) train=off ;;
+    --t0) t0=on ;;
+    --no-t0) t0=off ;;
     -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
@@ -187,7 +193,23 @@ elif [[ $train == on ]]; then
     bad "could not let GitHub Actions approve PRs: Settings → Actions → General → \"Allow GitHub Actions to create and approve pull requests\""
   fi
   run gh label create aes:train -R "$repo" --color 0E8A16 --description "Approved: merges into dev with the next train (AES 07 §10.1)" --force >/dev/null && ok "aes:train"
-  run gh variable set AES_TRAIN -R "$repo" --body 1 && ok "AES_TRAIN=1: an approved PR boards; bash .claude/scripts/aes-train.sh build merges the ready ones together"
+  run gh variable set AES_TRAIN -R "$repo" --body 1 && ok "AES_TRAIN=1: approved PRs that overlap board, and the flow builds the train when they are ready"
 else
   [[ $cur == 1 ]] && ok "on (AES_TRAIN=1; --no-train turns it off)" || echo "      off (--train turns it on)"
+fi
+
+step "T0 with no behaviour merges by itself (--t0, 2.20.0, 04 §10)"
+cur=$(gh variable get AES_AUTOMERGE_T0 -R "$repo" 2>/dev/null || echo 0)
+if [[ $t0 == off ]]; then
+  run gh variable set AES_AUTOMERGE_T0 -R "$repo" --body 0 && ok "off: every chore/ PR waits for your approval"
+elif [[ $t0 == on ]]; then
+  if run gh api -X PUT "repos/$repo/actions/permissions/workflow" -F can_approve_pull_request_reviews=true --silent 2>/dev/null; then
+    ok "GitHub Actions may approve PRs"
+  else
+    bad "could not let GitHub Actions approve PRs: Settings → Actions → General → \"Allow GitHub Actions to create and approve pull requests\""
+  fi
+  gh label create aes:human -R "$repo" --color FBCA04 --description "The human approves this PR even if the flow could (AES 04 §10)" --force >/dev/null 2>&1 || true
+  run gh variable set AES_AUTOMERGE_T0 -R "$repo" --body 1 && ok "AES_AUTOMERGE_T0=1: a chore/ PR with no code, manifest, protected path or migration merges when CI is green (label aes:human keeps one for you)"
+else
+  [[ $cur == 1 ]] && ok "on (AES_AUTOMERGE_T0=1; --no-t0 turns it off)" || echo "      off (--t0 turns it on; node .claude/scripts/aes-trust.mjs says whether the track record supports it)"
 fi

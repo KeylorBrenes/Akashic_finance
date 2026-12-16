@@ -216,8 +216,16 @@ case "$cmd" in
   drop)
     n=${1:?usage: aes-train.sh drop <N>}
     gh pr edit "$n" --remove-label "$LABEL" >/dev/null 2>&1 || true
-    gh pr comment "$n" --body "$(say "Taken off the train (AES 07 §10.1): the train's CI failed with this PR on it, or it was dropped. Its orchestrator looks at it with \`dev\` once the train merges, and boards it again." "Bajado del tren (AES 07 §10.1): la CI del tren falló con este PR, o se bajó a mano. Su orquestador lo revisa con \`dev\` cuando el tren se combine, y lo vuelve a subir.")" >/dev/null 2>&1 || true
+    h=$(gh api "repos/$slug/pulls/$n" --jq '.head.sha[0:12]' 2>/dev/null)
+    gh pr comment "$n" --body "<!-- aes-flow:train-dropped-$h -->"$'\n'"$(say "Taken off the train (AES 07 §10.1): the train's CI failed with this PR on it, or it was dropped. Its orchestrator looks at it with \`dev\` once the train merges, and boards it again." "Bajado del tren (AES 07 §10.1): la CI del tren falló con este PR, o se bajó a mano. Su orquestador lo revisa con \`dev\` cuando el tren se combine, y lo vuelve a subir.")" >/dev/null 2>&1 || true
     rest=$(st_cars | awk -v n="$n" '$2 != n {print $2}' | paste -sd,)
+    # A train the flow built (2.20.0) has no state here: closing its PR is enough, and the flow builds the next
+    # one with the rest by itself.
+    if [[ ! -s "$state" ]]; then
+      t=$(open_train); [[ -n $t ]] && gh pr close "${t%%$'\t'*}" --delete-branch >/dev/null 2>&1
+      gh workflow run aes-flow.yml --ref dev >/dev/null 2>&1 || true
+      echo "#$n is off the train; the flow builds the next one with the rest."; exit 0
+    fi
     bash "$0" abandon >/dev/null
     echo "#$n is off the train. Rebuilding with the rest…"
     [[ -n $rest ]] && exec bash "$0" build --exclude "$n" ;;
