@@ -64,6 +64,7 @@ Every P1 to a Codex role says, besides the template: the guard's `FAIL [dependen
 - Commits: `struct:` (no behaviour change) or `feat:` / `fix:` / `test:` / `docs:` / `chore:`. Never mixed.
 - Atomic, vertical stories, with the title "As a… I want… so that…"; no provisional code and no "refactor later".
 - Acceptance tests: the item's and the criterion's tag (`{ tag: ['@US-001', '@US-001-AC-03'] }`) and the criterion ID at the start of the title.
+- An item's workflow changes (`.github/workflows/`) go in a single `spec/<ID>-ci` PR, checked against every compose command of the workflow: the GitHub app has no workflows permission, so the owner pushes only that one (US-001 retrospective; a project decision, not an AES rule).
 
 ## Observed failures
 [One entry per real mistake worth recording (AES 09). Starts empty.]
