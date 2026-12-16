@@ -18,12 +18,12 @@ Un binario desechable, fuera del workspace de Cargo y de la CI de `validate.sh` 
 
 | ID | Resultado | Criterios | Depende de | Presupuesto de producción | Superficie | Agente |
 |---|---|---|---|---|---|---|
-| TASK-001 | El prototipo `sp001` con probe, list y send-pair | `none` (pruebas técnicas de la nota) | ninguna | 260 | `TASK-001.scope` | programador |
+| TASK-001 | El prototipo `sp001` con probe, list y send-pair | `none` (pruebas técnicas de la nota) | ninguna | 360 | `TASK-001.scope` | programador |
 
 La corrida contra Bridge, el informe y el ADR-002 son del orquestador en el cierre (D-01): el programador no tiene Bridge ni credenciales.
 
 ## Riesgos técnicos y preguntas abiertas
-- El certificado de Bridge es autofirmado: la nota fija el certificado exportado (D-06). Si `lettre` no acepta un verificador propio, usa el certificado como raíz y lo anota.
+- El certificado de Bridge es autofirmado: la nota fija el certificado exportado (D-06). Es `CA:TRUE`: como raíz, webpki lo rechaza; SMTP usa también el verificador fijado, a mano si `lettre` no lo acepta (D-08).
 - `UID FETCH n:*` devuelve el último mensaje aunque n sea mayor que el UID más alto (RFC 3501): `list --since-uid` filtra los UID menores que n.
 - El prototipo no se compila en la CI (está fuera del workspace): el programador corre sus comandos de validación y el verificador los repite.
 
