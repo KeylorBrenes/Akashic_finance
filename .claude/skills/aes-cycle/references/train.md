@@ -1,13 +1,14 @@
 # The integration train (07 §10.1, 2.18.0)
 
-Read this when the repository has `AES_TRAIN=1` (a repository variable; `aes-flow-setup.sh --train` sets it). Then an approved PR into `dev` does not merge by itself: it **boards** (label `aes:train`), and nobody brings `dev` into it. Several boarded PRs go into `dev` together, with one CI run and, if they collide, one resolution session.
+Read this when the repository has `AES_TRAIN=1` (a repository variable; `aes-flow-setup.sh --train` sets it). Then approved PRs that touch the same files **board** together (label `aes:train`) instead of merging one by one, and nobody brings `dev` into them. They go into `dev` together, with one CI run and, if they collide, one resolution. A PR that overlaps no other waiting PR merges by itself, as without the train (2.20.0). **The flow builds the train by itself** (`aes-flow.yml`, 2.20.0): when the cars are ready, after a landing, and every hour.
 
 ## What changes for your item
-- **Your PRs:** you do the same thing up to the approval: CI, verifier, human approval. **If no other PR is on board and no train is open, it merges by itself as without the train** (a train of one car is a merge; 2.18.2). Otherwise it waits on the platform for the train, and **you build it** as soon as it is ready: `aes-ci.sh <n> --merged` ends with exit 5 to tell you (`aes-train.sh build`, then `land`), whatever the number of cars. Nobody else will: a boarded PR nobody builds waits for ever (Akashic_finance SP-001). Do not run `aes-sync.sh` on it, and do not bring `dev` in: the train resolves conflicts with `dev` and with the other cars. `aes-ci.sh <n> --merged` keeps waiting until the train lands; GitHub marks your PR as merged when its commits reach `dev`.
+- **Your PRs:** you do the same thing up to the approval: CI, verifier, human approval. **If it overlaps no other approved PR waiting to merge, no PR is on board and no train is open, it merges by itself as without the train.** Otherwise it boards, and the flow builds the train: you only wait (`aes-ci.sh <n> --merged`). If no train appears after 15 minutes (no app in CI, an older `dev`), `aes-ci.sh` ends with exit 5: build it yourself (`aes-train.sh build`, then `land`). Do not run `aes-sync.sh` on it, and do not bring `dev` in: the train resolves conflicts with `dev` and with the other cars. `aes-ci.sh <n> --merged` keeps waiting until the train lands; GitHub marks your PR as merged when its commits reach `dev`.
 - **A task that needs another one's code** (`Depends on: TASK-NNN`) waits until the train with that task lands, as it waited for the merge before. A `(contract)` dependency does not wait: program it now.
 - **The close PR** boards like any other.
 
-## Running the train (any orchestrator, or the human; one train at a time)
+## Running the train by hand (when the flow cannot: no app in CI; one train at a time)
+The flow does all of this by itself. A car whose conflict no tool resolves, or that changes workflows (the app may not push them), is set aside with a comment and `aes:conflict`; the train leaves without it. It goes on by itself after a new commit on it (its orchestrator brings `dev` in with `aes-sync.sh` once the train lands), with its approval kept; a car with workflows is merged by the human. By hand:
 1. `bash .claude/scripts/aes-train.sh status` lists the boarded PRs and whether each one is ready: approved, its CI green, and for a task, the verifier's PASS on its head.
 2. `bash .claude/scripts/aes-train.sh build` (`--max 4` by default; `--exclude N,…` leaves a PR out) makes `train/<stamp>` from `dev` and merges the ready cars in order, each one a merge commit `aes-train: <branch> (#N)`. Some conflicts resolve themselves:
    - the backlog, row by row;
@@ -26,7 +27,7 @@ Read this when the repository has `AES_TRAIN=1` (a repository variable; `aes-flo
 5. `bash .claude/scripts/aes-train.sh land` waits for the merge. It then removes the label, deletes the cars' branches, and cleans up the worktree.
 
 ## Red train
-The failing acceptance tests carry their item's tag (`@US-007-AC-02`), and the tag names the car. `bash .claude/scripts/aes-train.sh drop <N>` takes that car off and rebuilds the train with the rest. The PR you dropped goes back to its orchestrator, who looks at it against `dev` once the train lands (a FAIL cycle if the cause is in its code), and it boards again when it is fixed. If the failure has no tag (a build error), read which car's files it points to.
+The failing acceptance tests carry their item's tag (`@US-007-AC-02`), and the tag names the car. `bash .claude/scripts/aes-train.sh drop <N>` takes that car off and closes the train; the flow builds the next one with the rest (by hand, without the flow, it rebuilds it itself). The flow says on the train's PR when its CI is red. The PR you dropped goes back to its orchestrator, who looks at it against `dev` once the train lands (a FAIL cycle if the cause is in its code), and it boards again by itself when a new commit fixes it. If the failure has no tag (a build error), read which car's files it points to.
 
 ## Size
 Run 2 to 4 cars per train, often. A train is worth building as soon as two cars are ready, or one has waited half a day. A huge train piles up conflicts that nobody understands, which is the integration hell that CI exists to avoid.

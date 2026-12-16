@@ -8,6 +8,8 @@ root=$(git rev-parse --show-toplevel)
 # shellcheck source=/dev/null
 [[ -f "$root/.claude/aes.env" ]] && source "$root/.claude/aes.env"
 if [[ "${AES_IDENTITY:-app}" == personal ]]; then exec gh "$@"; fi
+# In GitHub Actions the workflow already gives the app's token (aes-flow.yml builds the train with it, 2.20.0).
+if [[ -n "${GITHUB_ACTIONS:-}" && -n "${GH_TOKEN:-}" ]]; then exec gh "$@"; fi
 GH_TOKEN=$(bash "$(dirname "$0")/gh-app-token.sh")
 export GH_TOKEN
 exec gh "$@"

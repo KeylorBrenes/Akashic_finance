@@ -78,7 +78,7 @@ if (args.includes('--json')) {
   console.log('  track                      merges  reverts  escaped  streak');
   for (const [t, r] of Object.entries(tracks)) console.log(`  ${t.padEnd(26)} ${String(r.merges).padStart(6)} ${String(r.reverts).padStart(8)} ${String(r.escaped).padStart(8)} ${String(r.streak).padStart(7)}`);
   console.log(ready
-    ? `T0 meets the threshold (${t0.streak} consecutive merges ≥ ${min}): the human MAY turn on automatic merging of T0 (repository variable AES_AUTOMERGE_T0=1, 00 §8).`
+    ? `T0 meets the threshold (${t0.streak} consecutive merges ≥ ${min}): the human MAY turn on automatic merging of T0 (bash .claude/scripts/aes-flow-setup.sh --t0, 00 §8).`
     : `T0 does not meet the threshold yet (${t0.streak} of ${min} consecutive merges without a revert or an escaped defect): T0 stays merged by the human.`);
-  if (!ready && t0.reverts + t0.escaped > 0) console.log('If automatic merging of T0 is on, turn it off: gh variable set AES_AUTOMERGE_T0 --body 0');
+  if (!ready && t0.reverts + t0.escaped > 0) console.log('If automatic merging of T0 is on, turn it off: bash .claude/scripts/aes-flow-setup.sh --no-t0');
 }

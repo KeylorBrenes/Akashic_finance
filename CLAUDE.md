@@ -1,6 +1,6 @@
 # Akashic Finanzas — project instructions
 
-Project managed with **AES 2.19.2** (https://github.com/KeylorBrenes/AES---Agent-Method).
+Project managed with **AES 2.20.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
 
 ## At the start of each session
 - **If `docs/backlog.md` does not exist, the project has no planning yet:** before anything else, use the `aes-inception` skill and ask the human for the idea (in blocks of concrete questions). Do not write code or create stories without it.
@@ -41,7 +41,7 @@ Every P1 to a Codex role says, besides the template: the guard's `FAIL [dependen
 - A PR's CI: `bash .claude/scripts/aes-ci.sh <n>` (it waits and says green or red; it leaves out `aes/verifier`, the verifier's own result. Not `gh pr checks --watch`, which waits for it forever). `--merged` keeps waiting until it merges (in the background after asking for an approval). Exit 4: the PR conflicts, and GitHub runs no CI on it: `bash .claude/scripts/aes-sync.sh <branch>` (it keeps both sides' rows in the lists every item appends to; the rest goes to its owner)
 - The audit of the whole product (before each release, or every `AES_AUDIT_EVERY` items: security, architecture and catalogue, duplication, performance, dead code): `bash .claude/scripts/aes-audit.sh run <name>`, then the auditor (aes-cycle `references/audit.md`)
 - The harness checklist (CI speed, local checks, flaky tests, collisions): `bash .claude/scripts/aes-harness.sh` (it also runs on each upgrade, release and over-budget close; the `aes-harness` skill for the rest)
-- The integration train (`AES_TRAIN=1`: approved PRs board, and merge into `dev` together with one CI): `bash .claude/scripts/aes-train.sh status|build|continue|drop <N>|land` (aes-cycle `references/train.md`)
+- The integration train (`AES_TRAIN=1`: approved PRs that overlap board, and merge into `dev` together with one CI; the flow builds it by itself): `bash .claude/scripts/aes-train.sh status|drop <N>`, and by hand `build|continue|land` (aes-cycle `references/train.md`)
 - An item's tasks together before the last PR: `bash .claude/scripts/aes-integrate.sh <ID>` · each commit builds on its own: `bash ci/aes-each-commit.sh [--now]`
 - Task graph: `node .claude/scripts/aes-graph.mjs <ID>` · review checklist: `bash .claude/scripts/aes-ocr.sh rules|plan …`
 - Guard: `BASE_REF=origin/dev TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh` (an integration group: several `.scope` separated by spaces)
