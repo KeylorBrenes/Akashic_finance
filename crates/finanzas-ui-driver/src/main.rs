@@ -1,3 +1,4 @@
+mod file_token;
 mod runner;
 
 use finanzas_ui::config::api_url_from;
@@ -33,12 +34,14 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let url = api_url_from(|k| env::var(k).ok());
+    let lookup = |k: &str| env::var(k).ok();
+    let url = api_url_from(lookup);
+    let path = lookup("FINANZAS_UI_TOKEN_FILE").map(Into::into);
     let timeout = env::var("AES_EXPECT_TIMEOUT")
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(5000);
-    let mut runner = Runner::new(url, cli.width, timeout);
+    let mut runner = Runner::new(url, cli.width, timeout, path);
     let mut failed = false;
     if cli.steps.is_empty() {
         for line in io::stdin().lines() {
