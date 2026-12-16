@@ -12,6 +12,9 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Textos por pantalla (`<pantalla>/texts.rs`) | `finanzas-ui` | Evitar el archivo de traducciones compartido que choca entre ítems (aes-harness 14) | EN-001 |
 | Driver de interfaz por pasos, con un mapa de pantallas (`match`) que crece con cada pantalla | `finanzas-ui-driver` | `AES_UI_DRIVER` (ADR-001): aceptación y prueba manual sin ventana | EN-001 |
 | Imagen multi-etapa sin root, con la versión en una etiqueta y la configuración solo por entorno | `Dockerfile`, `compose.yaml` | Lista para cualquier orquestador (arquitectura, despliegue) | EN-001 |
+| Autenticación por una capa sobre **todo** el router (`Router::layer` después de los fallbacks) con una lista explícita de rutas abiertas (`OPEN`, comparación exacta de la ruta, cualquier método); el consumidor viaja como extensión de la petición | `finanzas-api/src/auth.rs` | Toda ruta futura nace protegida (US-001 D-01); una ruta inexistente sin token da 401, no revela qué rutas existen | US-001 |
+| Origen del token del cliente por trait (`TokenSource`): llavero en el escritorio, archivo en el driver de pruebas; se lee de nuevo en cada comprobación | `finanzas-ui/src/token.rs`, `akashic-desktop/src/keyring.rs`, `finanzas-ui-driver/src/file_token.rs` | Dos implementaciones reales (la CI de Linux no tiene llavero) y `finanzas-ui` no depende de `keyring` | US-001 |
+| Un subcomando del escritorio es una función pura `run(entrada) -> (código, mensaje)`; la E/S de consola (sin eco) queda en `main` | `akashic-desktop/src/save_token.rs` | Probar el comando sin consola real (el llavero, con `keyring::mock` por `Entry::new_with_credential`) | US-001 |
 
 ## Decidido no usar
 | Patrón o abstracción | Razón | Señal que haría reconsiderarlo | Desde |
@@ -21,6 +24,10 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Trait de "backend de UI" en el driver | Una sola plataforma (la de prueba de GPUI) | Necesitar el driver sobre la accesibilidad de la plataforma (alternativa del ADR-001) | EN-001 |
 | Reintento automático en el cliente | D-02 de EN-001 (botón Reintentar) | El dueño lo pide | EN-001 |
 | Registro de módulos en el shell de escritorio | Hay una sola pantalla | La segunda pantalla o CH-001 | EN-001 |
+| `route_layer` para la autenticación | Deja sin proteger el fallback (404 sin token revela rutas) | — | US-001 |
+| Tabla o lista de consumidores con permisos | Un solo consumidor (`escritorio`) en REL-001 | EN-002 (el asistente) | US-001 |
+| Que el escritorio lea su token de variables de entorno o de archivos | D-02 de US-001: solo el llavero del sistema; sin llavero, el cliente lo dice | El dueño lo pide | US-001 |
+| `keyring::set_default_credential_builder` en pruebas | Estado global entre pruebas en paralelo | — | US-001 |
 | `HEALTHCHECK` en la imagen | La imagen final no trae curl; el orquestador consulta `/api/ready` | Un orquestador que solo lea el estado de Docker | EN-001 |
 
 ## Cómo se aplica el nivel 1 en este proyecto
@@ -29,6 +36,8 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 - **E/S en el cliente:** la llamada HTTP (`fetch_health`) se lanza en el ejecutor de fondo de GPUI; su resultado entra por una función pura.
 - **Versión:** la pone el binario (`env!("CARGO_PKG_VERSION")`) en el estado; la API no la conoce.
 - **Errores que envuelven otro error:** su `Display` incluye la causa (`#[error("…: {0}")]`); la causa va al registro (`%error`), nunca al cuerpo HTTP, que sigue siendo el Problem Details estático (BUG-001).
+- **Secretos:** el token se compara en tiempo constante (`subtle::ConstantTimeEq`), byte a byte y sin normalizar; nunca aparece en el registro ni en el `Display` de un error; el registro del rechazo lleva solo la ruta (US-001).
+- **Dependencias de una tarea:** las dev-dependencias que ya están en `[workspace.dependencies]` y que la nota pide para sus pruebas (`proptest`, `tracing-subscriber`) cuentan como autorizadas; toda dependencia directa nueva en un `Cargo.toml` se lista en la nota, aunque ya esté en `Cargo.lock` como transitiva (US-001, D-08 y D-09).
 - **Pruebas con base real:** un Postgres compartido en `127.0.0.1:55432` (contenedor `akashic-finanzas-acceptance-pg`) y una base de nombre único por prueba; nadie lo detiene al terminar.
 
 ## Reglas de nivel 1 que cubre la CI
