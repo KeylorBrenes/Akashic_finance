@@ -78,6 +78,7 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 | BUG-004 | Defect | — | `ARG VERSION` del `Dockerfile` no tiene valor por defecto: un `docker build` sin `--build-arg` deja vacía la etiqueta de versión de la imagen (EN-001/TASK-003, F-2); también el workflow de la imagen la etiqueta `0.0.0` (D-02) | — | 1 | P3 | REL-001 | Minor | Accepted |
 | CH-010 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.18.2 con `aes-update.sh` | — | 1 | P2 | — | — | Accepted |
 | CH-011 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.19.0 con `aes-update.sh` | — | 1 | P2 | — | — | Accepted |
+| CH-012 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.19.1 con `aes-update.sh` | — | 1 | P2 | — | — | Accepted |
 
 ## Epics
 | Épica | Qué hace el usuario |

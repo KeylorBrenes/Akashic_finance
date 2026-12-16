@@ -68,7 +68,10 @@ else
 fi
 
 # 5. Playwright's browsers cached in CI.
+# 2.19.1 (Akashic_finance): a suite that only uses Playwright's API client (request) installs no browsers:
+# nothing to cache. Before, only the "ms-playwright" text in the workflow counted, and that was a false gap.
 if (( ! pw )); then say n/a 5 "browsers cached" "no Playwright"
+elif ! grep -rqsE 'playwright[^#]*install' "$action" .github/workflows/; then say n/a 5 "browsers cached" "CI installs no browsers (API-only suite)"
 elif grep -rqs 'ms-playwright' "$action" .github/workflows/aes.yml; then say ok 5 "browsers cached" "ms-playwright cached"
 else say gap 5 "browsers cached" "CI downloads Playwright's browsers on every run (cache ~/.cache/ms-playwright by Playwright's version)"; fi
 
@@ -127,7 +130,11 @@ elif [[ -n "$hot" ]]; then say gap 14 "shared files split" "touched by 5 or more
 else say ok 14 "shared files split" "no file in 5 or more of the last task PRs"; fi
 
 # 15. Migrations with a timestamp version: the last one added.
-last_mig=$(git log --diff-filter=A --name-only --format= -- '*/migrations/*' 'migrations/*' 2>/dev/null | grep -v '^$' | head -n1)
+# Only migration files: not a README, .gitkeep or another note in the folder (2.19.1, Akashic_finance: an empty
+# migrations/ with a README was "the last migration, numbered by hand").
+last_mig=$(git log --diff-filter=A --name-only --format= -- '*/migrations/*' 'migrations/*' 2>/dev/null | grep -v '^$' \
+  | grep -vE '(^|/)(README[^/]*|\.gitkeep|\.keep|[^/]*\.(md|txt))$' | grep -vE '^(\.[^/]+|node_modules|vendor)/' \
+  | while IFS= read -r m; do [[ -e "$m" ]] && { echo "$m"; break; }; done)   # still there, and not a tool's (.claude/…)
 if [[ -z "$last_mig" ]]; then say n/a 15 "timestamp migrations" "no migrations"
 elif [[ "$(basename "$last_mig")" =~ ^[0-9]{14}_ ]]; then say ok 15 "timestamp migrations" "last: $(basename "$last_mig")"
 else say gap 15 "timestamp migrations" "the last one added is numbered by hand: $last_mig"; fi
