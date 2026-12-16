@@ -42,6 +42,23 @@ if [[ "$AES_ROLE" == verifier && "$cmd" =~ $gh_read_re && ! "$cmd" =~ $gh_write_
 merge_base_re='^[[:space:]]*git[[:space:]]+merge([[:space:]]+--no-edit|[[:space:]]+--no-ff)*[[:space:]]+origin/(dev|main)[[:space:]]*$|^[[:space:]]*git[[:space:]]+merge[[:space:]]+--abort[[:space:]]*$'
 role_merges_base=0
 if [[ "$AES_ROLE" =~ ^(programmer|qa|mechanic)$ && "$cmd" =~ $merge_base_re ]]; then role_merges_base=1; fi
+# A push the agents' app cannot make (2.19.2, Akashic_finance US-001): a new branch created before a workflow change
+# reached dev differs from dev in .github/workflows, GitHub reads that as a change to the workflows, and an app without the Workflows permission is
+# refused at the push. Bring dev in first (aes-sync.sh <branch>), when the branch itself does not touch workflows.
+if [[ -z "$AES_ROLE" && "$cmd" =~ (^|[;&|[:space:]])git([[:space:]]+-C[[:space:]]+([^[:space:]]+))?[[:space:]]+push([[:space:]]|$) ]]; then
+  pdir=${BASH_REMATCH[3]:-$(aes_get '.cwd')}; pdir=${pdir//\"/}; pdir=${pdir:-.}
+  if git -C "$pdir" rev-parse -q --verify origin/dev >/dev/null 2>&1; then
+    pmb=$(git -C "$pdir" merge-base origin/dev HEAD 2>/dev/null || true)
+    pbr=$(git -C "$pdir" rev-parse --abbrev-ref HEAD 2>/dev/null || true)
+    # Only a branch's first push: once it is on origin, GitHub compares a push with the branch's own tip.
+    if [[ -n "$pmb" && "$pbr" != dev && "$pbr" != main ]] && ! git -C "$pdir" rev-parse -q --verify "origin/$pbr" >/dev/null 2>&1 \
+       && ! git -C "$pdir" diff --quiet "$pmb" origin/dev -- .github/workflows 2>/dev/null \
+       && git -C "$pdir" diff --quiet "$pmb" HEAD -- .github/workflows 2>/dev/null; then
+      aes_block "the branch '$pbr' predates a workflow change in dev: GitHub sees the push as changing .github/workflows, and the agents' app may not. Bring dev in first: bash .claude/scripts/aes-sync.sh $pbr (then push). Command: $cmd"
+    fi
+  fi
+fi
+
 # The verifier's reads are one command per call (2.18.1, Akashic_finance FL-BUG-001-4: "gh pr checks 24; gh pr view …"
 # was refused as "publishing", and the verifier re-ran everything instead of reading CI).
 if [[ "$AES_ROLE" == verifier && $verifier_reads_ci -eq 0 && "$cmd" =~ (^|[;&|[:space:]])gh[[:space:]]+(run[[:space:]]+(view|list)|pr[[:space:]]+(view|checks|diff)) && ! "$cmd" =~ $gh_write_re ]]; then

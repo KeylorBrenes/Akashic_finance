@@ -391,6 +391,13 @@ deps_hits=$(grep -E "$DEPS_RE" <<< "$changed" || true)
 if [[ -n "$deps_hits" && "$ALLOW_DEPS" != "1" ]]; then
   report "FAIL [dependencies] Changes in manifests/lockfiles without approval:"
   report "$deps_hits"
+  # What each manifest changes, line by line (2.19.2, Akashic_finance US-001: a new direct dependency already
+  # in Cargo.lock as a transitive one left the lockfile as it was, and the approval did not see it).
+  while IFS= read -r mf; do
+    [[ "$mf" =~ (\.lock|lock\.json|lock\.yaml|\.sum)$ ]] && continue
+    lines=$(git diff -U0 "$BASE"...HEAD -- "$mf" | grep -E '^[+-][^+-]' | head -n 20)
+    [[ -n "$lines" ]] && { report "  $mf:"; while IFS= read -r l; do report "    $l"; done <<< "$lines"; }
+  done <<< "$deps_hits"
   fail=1
 fi
 
