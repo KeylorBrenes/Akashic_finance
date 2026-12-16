@@ -61,7 +61,7 @@ Si falta una obligatoria: salida 2 y en stderr `falta la variable SP001_…`.
 4. **`list`, ~60 líneas.** `EXAMINE <M>`. Rango de UID: `--since-uid N` → `UID FETCH N:*` y se **descartan** los UID < N (RFC 3501: `N:*` siempre trae el último); `--last K` → `UID SEARCH ALL`, los K mayores; sin ninguna → todos. Fetch: `(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (DATE FROM MESSAGE-ID SUBJECT)])`. Una línea por correo:
    `{"uid":123,"internaldate":"2026-12-15T21:28:05-06:00","date_header":"<texto del encabezado Date>","from_domain":"bncr.fi.cr","message_id_sha256":"<16 hex>","subject_sha256":"<16 hex>","subject_len":42,"size":5120,"flags":["\\Seen"]}`
    `from_domain`: solo la parte después de `@` de la primera dirección del From, en minúsculas. Las huellas: los primeros 16 hex del SHA-256 del valor del encabezado sin espacios a los lados (`null` si falta). Al final, `{"event":"summary","mailbox","uidvalidity","count","same_second":[[uid,uid,…],…]}`: grupos de 2 o más correos con el **mismo `from_domain` y el mismo INTERNALDATE al segundo**.
-5. **`send-pair`, ~45 líneas.** Dos mensajes de `SP001_USER` a `--to`, con el **mismo** encabezado `Date` (el segundo actual), asuntos `SP-001 <tag> cargo` y `SP-001 <tag> IVA` (`tag` por defecto: la hora `HHMMSS`), cuerpo de texto fijo `Prueba de SP-001.`. Se envían a la vez, cada uno por su propia conexión SMTP (`tokio::join!`), con STARTTLS y el certificado de `SP001_CERT` (el verificador de la pieza 1 si lettre acepta una `ClientConfig` propia; si no, el certificado como raíz con `add_root_certificate`: anotar cuál) y autenticación con usuario y contraseña. Por cada uno: `{"event":"sent","subject","message_id","date","at":"<RFC 3339 con milisegundos>"}`. Aquí sí se imprimen asunto y Message-ID: son los correos de prueba.
+5. **`send-pair`, ~45 líneas.** Dos mensajes de `SP001_USER` a `--to`, con el **mismo** encabezado `Date` (el segundo actual), asuntos `SP-001 <tag> cargo` y `SP-001 <tag> IVA` (`tag` por defecto: la hora `HHMMSS`), cuerpo de texto fijo `Prueba de SP-001.`. Se envían a la vez, cada uno por su propia conexión SMTP (`tokio::join!`), con STARTTLS y **el verificador fijado de la pieza 1** (D-08: el certificado de Bridge es autofirmado con `CA:TRUE`, y como raíz con `add_root_certificate` webpki lo rechaza como `CaUsedAsEndEntity`; esa alternativa queda prohibida) y autenticación con usuario y contraseña. Si lettre no acepta una `rustls::ClientConfig` propia, el intercambio SMTP se hace a mano sobre tokio + tokio-rustls (EHLO, STARTTLS, EHLO, AUTH PLAIN, MAIL FROM, RCPT TO, DATA, QUIT, comprobando cada código de respuesta), ~60 líneas, y lettre sale de `Cargo.toml` (lo que `imap.rs` usaba de él, también). Los errores de SMTP y de `UID FETCH` conservan su causa (error de la biblioteca o respuesta del servidor), nunca la contraseña ni la línea AUTH/LOGIN. Por cada uno: `{"event":"sent","subject","message_id","date","at":"<RFC 3339 con milisegundos>"}`. Aquí sí se imprimen asunto y Message-ID: son los correos de prueba.
 6. **`main` / CLI, ~15 líneas.** clap con los tres subcomandos; `anyhow` para errores; salida 1 con el error en stderr.
 
 ### Funciones puras con prueba
@@ -88,8 +88,10 @@ cargo run --manifest-path spikes/SP-001/Cargo.toml --locked -- --help
 | todas las de `crates/` y `tests/acceptance/` | No | El prototipo está fuera del workspace |
 
 ## Presupuesto
-- **Producción:** 260
-- **Pruebas:** 120
+- **Presupuesto de producción:** 360
+- **Presupuesto de pruebas:** 180
+
+(Enmienda del ciclo FAIL 1: la entrega inicial tiene 316 líneas; D-08 agrega el SMTP a mano y la causa de los errores, y quita el uso de lettre.)
 
 ## Plan de commits
 1. `feat(SP-001): prototype skeleton, configuration and pinned TLS` — pieza 1, 6 y la configuración + sus pruebas
@@ -97,4 +99,4 @@ cargo run --manifest-path spikes/SP-001/Cargo.toml --locked -- --help
 3. `feat(SP-001): send-pair over SMTP` — pieza 5
 
 ## Condición de terminado
-Los comandos de validación en verde (salida capturada), `--help` de los tres subcomandos, y el informe con la elección de STARTTLS en IMAP y de TLS en lettre.
+Los comandos de validación en verde (salida capturada), `--help` de los tres subcomandos, y el informe con la elección de STARTTLS en IMAP y de cómo se hizo el SMTP (lettre con la config fijada o a mano).
