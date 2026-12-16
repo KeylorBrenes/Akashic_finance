@@ -1,6 +1,0 @@
-Cargo.toml
-Cargo.lock
-compose.yaml
-crates/finanzas-contract/**
-crates/finanzas-api/**
-crates/finanzas-server/**
