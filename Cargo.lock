@@ -1989,11 +1989,14 @@ dependencies = [
  "axum",
  "finanzas-contract",
  "finanzas-store",
+ "proptest",
  "serde_json",
  "sqlx",
+ "subtle",
  "tokio",
  "tower",
  "tracing",
+ "tracing-subscriber",
  "utoipa",
 ]
 

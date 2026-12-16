@@ -20,6 +20,20 @@ pub(super) fn response(status: StatusCode, kind: &str, title: &str, detail: &str
         .into_response()
 }
 
+pub(super) fn unauthorized() -> Response {
+    let mut result = response(
+        StatusCode::UNAUTHORIZED,
+        "https://akashic.local/problems/unauthorized",
+        "No autorizado",
+        "Falta el token o no es válido.",
+    );
+    result.headers_mut().insert(
+        header::WWW_AUTHENTICATE,
+        axum::http::HeaderValue::from_static("Bearer"),
+    );
+    result
+}
+
 pub(super) async fn not_found() -> Response {
     response(
         StatusCode::NOT_FOUND,

@@ -22,6 +22,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://finanzas:${POSTGRES_PASSWORD:-finanzas}@db:5432/finanzas
+      FINANZAS_DESKTOP_TOKEN: ${FINANZAS_DESKTOP_TOKEN:?Falta FINANZAS_DESKTOP_TOKEN en .env}
     ports:
       - "5080:5080"
 
