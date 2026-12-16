@@ -1,11 +1,11 @@
-FROM rust:1.100.1-bookworm AS builder
+FROM public.ecr.aws/docker/library/rust:1.100.1-bookworm AS builder
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY migrations migrations
 RUN cargo build -p finanzas-server --release --locked
 
-FROM debian:bookworm-slim
+FROM public.ecr.aws/docker/library/debian:bookworm-slim
 ARG VERSION
 RUN test -n "$VERSION" || { \
     echo "Falta la versión de la imagen: construye con --build-arg VERSION=<versión> (docker compose build la pone)." >&2; \
