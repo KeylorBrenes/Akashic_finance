@@ -5,6 +5,10 @@ pub fn entry() -> keyring::Result<Entry> {
     Entry::new("akashic-finanzas", "escritorio")
 }
 
+pub fn save(entry: &Entry, token: &str) -> keyring::Result<()> {
+    entry.set_password(token)
+}
+
 pub struct KeyringToken {
     pub entry: keyring::Result<Entry>,
 }
@@ -31,6 +35,15 @@ pub(crate) mod tests {
 
     pub(crate) fn mock() -> Entry {
         Entry::new_with_credential(Box::new(MockCredential::default()))
+    }
+
+    #[test]
+    fn lee_el_ultimo_token_guardado() {
+        let source = KeyringToken { entry: Ok(mock()) };
+        for value in ["primero", "segundo"] {
+            save(source.entry.as_ref().unwrap(), value).unwrap();
+            assert_eq!(source.read(), Ok(Some(value.into())));
+        }
     }
 
     #[test]

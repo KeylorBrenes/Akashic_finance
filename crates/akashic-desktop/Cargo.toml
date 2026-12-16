@@ -6,4 +6,8 @@ edition.workspace = true
 [dependencies]
 finanzas-ui = { path = "../finanzas-ui" }
 gpui-kit.workspace = true
+rpassword = "7"
 keyring = { version = "3", features = ["windows-native", "async-secret-service", "tokio", "crypto-rust"] }
+
+[dev-dependencies]
+proptest.workspace = true
