@@ -9,17 +9,19 @@ use finanzas_store::Database;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-async fn request(url: &str, method: &str, path: &str, status: u16) -> Value {
+const TOKEN: &str = "0123456789abcdef0123456789abcdef";
+
+async fn request(url: &str, method: &str, path: &str, auth: &[&[u8]], status: u16) -> Value {
     let app = router(AppState {
-        desktop_token: "x".repeat(32),
+        desktop_token: TOKEN.into(),
         db: Database::new(url.into()),
         version: "2.3.4",
     });
-    let req = Request::builder()
-        .method(method)
-        .uri(path)
-        .body(Body::empty())
-        .unwrap();
+    let mut builder = Request::builder().method(method).uri(path);
+    for value in auth {
+        builder = builder.header("authorization", *value);
+    }
+    let req = builder.body(Body::empty()).unwrap();
     let res = app.oneshot(req).await.unwrap();
     assert_eq!(res.status(), status);
     let mime = if status == 200 {
@@ -31,16 +33,85 @@ async fn request(url: &str, method: &str, path: &str, status: u16) -> Value {
     if status == 405 {
         assert!(res.headers()["allow"].to_str().unwrap().contains("GET"));
     }
-    serde_json::from_slice(&to_bytes(res.into_body(), 65536).await.unwrap()).unwrap()
+    if status == 401 {
+        assert_eq!(res.headers()["www-authenticate"], "Bearer");
+    }
+    let body: Value =
+        serde_json::from_slice(&to_bytes(res.into_body(), 65536).await.unwrap()).unwrap();
+    if status == 401 {
+        assert_eq!(
+            body,
+            json!({
+                "type":"https://akashic.local/problems/unauthorized",
+                "title":"No autorizado","status":401,
+                "detail":"Falta el token o no es válido."
+            })
+        );
+    }
+    body
+}
+
+#[tokio::test]
+async fn protege_rutas_y_errores() {
+    let basic = format!("Basic {TOKEN}");
+    let lower = format!("bearer {TOKEN}");
+    let valid = format!("Bearer {TOKEN}");
+    let bearer = valid.as_bytes();
+    let cases: &[&[&[u8]]] = &[
+        &[],
+        &[b"Bearer malo"],
+        &[basic.as_bytes()],
+        &[lower.as_bytes()],
+        &[bearer, bearer],
+        &[b"Bearer \xff"],
+    ];
+    for path in [
+        "/api/openapi.json",
+        "/api/session",
+        "/nada",
+        "/api/health/",
+        "/api/session/",
+    ] {
+        for headers in cases {
+            request(DOWN, "GET", path, headers, 401).await;
+        }
+    }
+    request(DOWN, "POST", "/api/openapi.json", &[], 401).await;
+    request(DOWN, "POST", "/api/openapi.json", &[bearer], 405).await;
+}
+
+#[tokio::test]
+async fn registra_rechazo_sin_token() {
+    #[derive(Clone, Default)]
+    struct Log(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Log {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().write(bytes)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let output = Log::default();
+    let writer = output.clone();
+    let collector = tracing_subscriber::fmt()
+        .with_writer(move || writer.clone())
+        .finish();
+    let guard = tracing::subscriber::set_default(collector);
+    request(DOWN, "GET", "/nada", &[b"Bearer secreto"], 401).await;
+    drop(guard);
+    let log = String::from_utf8(output.0.lock().unwrap().clone()).unwrap();
+    assert!(log.contains("token rechazado"));
+    assert!(!log.contains("secreto"));
 }
 
 const DOWN: &str = "postgres://127.0.0.1:1/db";
 
 #[tokio::test]
 async fn vivo_sin_base_pero_no_listo() {
-    let health = request(DOWN, "GET", "/api/health", 200).await;
+    let health = request(DOWN, "GET", "/api/health", &[], 200).await;
     assert_eq!(health, json!({"status":"ok","version":"2.3.4"}));
-    let ready = request(DOWN, "GET", "/api/ready", 503).await;
+    let ready = request(DOWN, "GET", "/api/ready", &[], 503).await;
     assert_eq!(
         ready,
         json!({
@@ -55,13 +126,14 @@ async fn vivo_sin_base_pero_no_listo() {
 async fn listo_con_base() {
     let base = common::TestDb::new().await;
     base.create().await;
-    let ready = request(&base.url(), "GET", "/api/ready", 200).await;
+    let ready = request(&base.url(), "GET", "/api/ready", &[], 200).await;
     assert_eq!(ready, json!({"status":"ready"}));
 }
 
 #[tokio::test]
 async fn publica_ambas_consultas() {
-    let doc = request(DOWN, "GET", "/api/openapi.json", 200).await;
+    let valid = format!("Bearer {TOKEN}");
+    let doc = request(DOWN, "GET", "/api/openapi.json", &[valid.as_bytes()], 200).await;
     assert!(doc["openapi"].as_str().unwrap().starts_with("3.1."));
     for path in ["/api/health", "/api/ready"] {
         assert!(doc["paths"][path]["get"].is_object());
@@ -75,7 +147,13 @@ async fn errores_de_ruta_y_metodo() {
         ("GET", "/nada", 404, "No encontrado"),
         ("POST", "/api/health", 405, "Método no permitido"),
     ] {
-        let problem = request(DOWN, method, path, status).await;
+        let valid = format!("Bearer {TOKEN}");
+        let auth: &[&[u8]] = if status == 404 {
+            &[valid.as_bytes()]
+        } else {
+            &[]
+        };
+        let problem = request(DOWN, method, path, auth, status).await;
         assert_eq!(problem["status"], status);
         assert_eq!(problem["title"], title);
         assert_eq!(problem["type"], "about:blank");

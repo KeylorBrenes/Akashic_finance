@@ -8,9 +8,11 @@ finanzas-contract = { path = "../finanzas-contract", features = ["openapi"] }
 finanzas-store = { path = "../finanzas-store" }
 axum.workspace = true
 utoipa.workspace = true
+subtle.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+tracing-subscriber.workspace = true
 tower.workspace = true
 tokio.workspace = true
 serde_json.workspace = true

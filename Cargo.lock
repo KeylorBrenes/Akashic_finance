@@ -1991,9 +1991,11 @@ dependencies = [
  "finanzas-store",
  "serde_json",
  "sqlx",
+ "subtle",
  "tokio",
  "tower",
  "tracing",
+ "tracing-subscriber",
  "utoipa",
 ]
 
