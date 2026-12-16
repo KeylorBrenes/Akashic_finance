@@ -72,12 +72,19 @@ jobs:
           build-args: VERSION=${{ steps.v.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # US-001: compose requires the service's token in every command (up, logs, down); a throwaway one
+      # per run, for the whole job.
+      - name: Throwaway token
+        if: steps.has.outputs.image == 'true'
+        run: |
+          token="$(openssl rand -hex 32)"
+          echo "::add-mask::$token"
+          echo "FINANZAS_DESKTOP_TOKEN=$token" >> "$GITHUB_ENV"
       - name: Start with its Postgres
         if: steps.has.outputs.image == 'true'
         env:
           FINANZAS_TAG: ci
-        # US-001: the service does not start without its token; a throwaway one per run.
-        run: FINANZAS_DESKTOP_TOKEN="$(openssl rand -hex 32)" docker compose up -d --no-build --wait
+        run: docker compose up -d --no-build --wait
       - name: The service is ready (AC-07)
         if: steps.has.outputs.image == 'true'
         run: |
