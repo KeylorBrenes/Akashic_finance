@@ -12,6 +12,7 @@ use tower::ServiceExt;
 const TOKEN: &str = "0123456789abcdef0123456789abcdef";
 
 async fn request(url: &str, method: &str, path: &str, auth: &[&[u8]], status: u16) -> Value {
+    let _log = rejection_log();
     let app = router(AppState {
         desktop_token: TOKEN.into(),
         db: Database::new(url.into()),
@@ -80,8 +81,7 @@ async fn protege_rutas_y_errores() {
     request(DOWN, "POST", "/api/openapi.json", &[bearer], 405).await;
 }
 
-#[tokio::test]
-async fn registra_rechazo_sin_token() {
+fn rejection_log() -> &'static std::sync::Mutex<Vec<u8>> {
     #[derive(Clone, Default)]
     struct Log(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
     impl std::io::Write for Log {
@@ -92,17 +92,47 @@ async fn registra_rechazo_sin_token() {
             Ok(())
         }
     }
-    let output = Log::default();
-    let writer = output.clone();
-    let collector = tracing_subscriber::fmt()
-        .with_writer(move || writer.clone())
-        .finish();
-    let guard = tracing::subscriber::set_default(collector);
-    request(DOWN, "GET", "/nada", &[b"Bearer secreto"], 401).await;
-    drop(guard);
-    let log = String::from_utf8(output.0.lock().unwrap().clone()).unwrap();
-    assert!(log.contains("token rechazado"));
+    static OUTPUT: std::sync::OnceLock<Log> = std::sync::OnceLock::new();
+    &OUTPUT
+        .get_or_init(|| {
+            let output = Log::default();
+            let writer = output.clone();
+            tracing_subscriber::fmt()
+                .with_writer(move || writer.clone())
+                .init();
+            output
+        })
+        .0
+}
+
+#[tokio::test]
+async fn registra_rechazo_sin_token() {
+    request(DOWN, "GET", "/registro", &[b"Bearer secreto"], 401).await;
+    let log = String::from_utf8(rejection_log().lock().unwrap().clone()).unwrap();
+    assert!(
+        log.lines()
+            .any(|line| line.contains("token rechazado") && line.contains("/registro"))
+    );
     assert!(!log.contains("secreto"));
+}
+
+#[tokio::test]
+async fn sesion_identifica_al_consumidor() {
+    let valid = format!("Bearer {TOKEN}");
+    let auth = &[valid.as_bytes()];
+    let body = request(DOWN, "GET", "/api/session", auth, 200).await;
+    assert_eq!(body, json!({"consumer":"escritorio"}));
+    request(DOWN, "POST", "/api/session", auth, 405).await;
+    request(DOWN, "GET", "/api/session/", auth, 404).await;
+}
+
+proptest::proptest! {
+    #[test]
+    fn sesion_rechaza_cualquier_otra_cabecera(raw in "(Bearer )?[ -~]{0,64}") {
+        proptest::prop_assume!(raw != format!("Bearer {TOKEN}"));
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
+            .block_on(request(DOWN, "GET", "/api/session", &[raw.as_bytes()], 401));
+    }
 }
 
 const DOWN: &str = "postgres://127.0.0.1:1/db";
@@ -135,7 +165,10 @@ async fn publica_ambas_consultas() {
     let valid = format!("Bearer {TOKEN}");
     let doc = request(DOWN, "GET", "/api/openapi.json", &[valid.as_bytes()], 200).await;
     assert!(doc["openapi"].as_str().unwrap().starts_with("3.1."));
-    for path in ["/api/health", "/api/ready"] {
+    let bearer = &doc["components"]["securitySchemes"]["bearer"];
+    assert_eq!(bearer["type"], "http");
+    assert_eq!(bearer["scheme"], "bearer");
+    for path in ["/api/health", "/api/ready", "/api/session"] {
         assert!(doc["paths"][path]["get"].is_object());
     }
 }

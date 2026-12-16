@@ -10,7 +10,7 @@ use subtle::ConstantTimeEq;
 
 const OPEN: [&str; 2] = ["/api/health", "/api/ready"];
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 pub(super) struct Consumer(pub &'static str);
 
 pub(super) async fn require_token(

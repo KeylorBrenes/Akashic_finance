@@ -1989,6 +1989,7 @@ dependencies = [
  "axum",
  "finanzas-contract",
  "finanzas-store",
+ "proptest",
  "serde_json",
  "sqlx",
  "subtle",
