@@ -38,7 +38,7 @@ spikes/SP-001/**
 ```
 
 ## Restricciones y permisos
-- **Dependencias autorizadas** (solo en `spikes/SP-001/Cargo.toml`): `tokio` (rt-multi-thread, macros, net), `async-imap` (runtime-tokio, sin TLS propio), `tokio-rustls`, `rustls` (con el proveedor `ring` o `aws-lc-rs`), `rustls-pki-types` (lectura de PEM), `lettre` (tokio1, rustls, smtp-transport, builder; sin native-tls), `futures`, `sha2`, `hex`, `serde` + `serde_json`, `chrono`, `clap` (derive), `anyhow`. Como dependencia de desarrollo: `rcgen`. El `FAIL [dependencies]` del guardia por estas es esperado; el resto se comprueba con `AES_ALLOW_DEPS=1`.
+- **Dependencias autorizadas** (solo en `spikes/SP-001/Cargo.toml`): `tokio` (rt-multi-thread, macros, net), `async-imap` (runtime-tokio, sin TLS propio), `tokio-rustls`, `rustls` (con el proveedor `ring` o `aws-lc-rs`), `rustls-pki-types` (lectura de PEM), `lettre` (tokio1, rustls, smtp-transport, builder; sin native-tls), `futures`, `sha2`, `hex`, `serde` + `serde_json`, `chrono`, `clap` (derive), `anyhow`. Como dependencias de desarrollo: `rcgen` y `proptest = "1"` (la herramienta de propiedades de ADR-001; el paquete está fuera del workspace y la declara él mismo). Pruebas de propiedades donde aplican: `filter_since` nunca devuelve un UID menor que n, y `same_second_groups` solo agrupa registros del mismo dominio y segundo. El `FAIL [dependencies]` del guardia por estas es esperado; el resto se comprueba con `AES_ALLOW_DEPS=1`.
 - La contraseña se lee de un **archivo** (`SP001_PASS_FILE`), nunca de un argumento ni de una variable con la clave; no se imprime ni en errores.
 
 ## Nota de diseño
