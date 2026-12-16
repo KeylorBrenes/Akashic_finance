@@ -1,18 +1,22 @@
+use crate::file_token::FileToken;
 use finanzas_ui::inicio::view::InicioView;
 use finanzas_ui_driver::step::Step;
 use gpui_kit::{base::test_support, test::TestWindowExt, *};
 use std::{fs, time::Duration};
+use std::{path::PathBuf, sync::Arc};
 
 pub struct Runner {
     url: String,
+    token: Arc<FileToken>,
     width: u32,
     timeout: u64,
     window: Option<VisualTestContext>,
 }
 
 impl Runner {
-    pub fn new(url: String, width: u32, timeout: u64) -> Self {
+    pub fn new(url: String, width: u32, timeout: u64, path: Option<PathBuf>) -> Self {
         Self {
+            token: Arc::new(FileToken { path }),
             url,
             width,
             timeout,
@@ -26,7 +30,9 @@ impl Runner {
             match screen {
                 "inicio" => {
                     let mut app = TestAppContext::single();
-                    let window = app.add_window(|w, c| InicioView::new(self.url.clone(), w, c));
+                    let window = app.add_window(|w, c| {
+                        InicioView::new(self.url.clone(), self.token.clone(), w, c)
+                    });
                     let cx = VisualTestContext::from_window(window.into(), &app);
                     cx.simulate_resize(size(px(self.width as f32), px(768.)));
                     self.window = Some(cx);
@@ -109,27 +115,39 @@ mod tests {
 
     fn serve(listener: TcpListener) -> thread::JoinHandle<()> {
         thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut lines = BufReader::new(&stream).lines().map(Result::unwrap);
-            assert_eq!(lines.next().unwrap(), "GET /api/health HTTP/1.1");
-            assert!(lines.any(|line| line.is_empty()));
-            let body = r#"{"status":"ok","version":"9.9.9"}"#;
-            write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
-                body.len()
-            )
-            .unwrap();
+            for (path, body) in [
+                ("health", r#"{"status":"ok","version":"9.9.9"}"#),
+                ("session", r#"{"consumer":"escritorio"}"#),
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut lines = BufReader::new(&stream).lines().map(Result::unwrap);
+                assert_eq!(lines.next().unwrap(), format!("GET /api/{path} HTTP/1.1"));
+                assert!(lines.any(|line| line.is_empty()));
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
         })
+    }
+
+    fn token() -> tempfile::NamedTempFile {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), "abc").unwrap();
+        file
     }
 
     #[test]
     fn muestra_la_version_real() {
+        let file = token();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let mut runner = Runner::new(
             format!("http://{}", listener.local_addr().unwrap()),
             800,
             100,
+            Some(file.path().into()),
         );
         let server = serve(listener);
         assert!(runner.run(Step::Goto("nada")).is_err());
@@ -147,7 +165,8 @@ mod tests {
             .unwrap()
             .local_addr()
             .unwrap();
-        let mut runner = Runner::new(format!("http://{addr}"), 800, 100);
+        let file = token();
+        let mut runner = Runner::new(format!("http://{addr}"), 800, 100, Some(file.path().into()));
         runner.run(Step::Goto("inicio")).unwrap();
         runner.run(Step::Expect("No pude conectar")).unwrap();
         assert!(runner.run(Step::Absent("Reintentar")).is_err());

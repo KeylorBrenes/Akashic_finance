@@ -36,11 +36,17 @@ pub(crate) mod tests {
         thread,
     };
 
-    pub(crate) fn server(responses: Vec<(u16, &'static str)>) -> (String, impl FnOnce() -> usize) {
+    pub(crate) const HEALTH: (&str, u16, &str) =
+        ("health", 200, r#"{"status":"ok","version":"2.0.1"}"#);
+    pub(crate) const SESSION: (&str, u16, &str) = ("session", 200, r#"{"consumer":"escritorio"}"#);
+
+    pub(crate) fn server(
+        responses: Vec<(&'static str, u16, &'static str)>,
+    ) -> (String, impl FnOnce() -> Vec<Option<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let task = thread::spawn(move || {
-            let mut count = 0;
+            let mut headers = Vec::new();
             let mut replies = responses.into_iter();
             loop {
                 let (mut stream, _) = listener.accept().unwrap();
@@ -48,18 +54,28 @@ pub(crate) mod tests {
                 let Some(request) = lines.next() else {
                     break;
                 };
-                let (code, body) = replies.next().expect("consulta adicional");
-                assert_eq!(request, "GET /api/health HTTP/1.1");
-                assert!(lines.any(|line| line.is_empty()));
+                let (path, code, body) = replies.next().expect("consulta adicional");
+                assert_eq!(request, format!("GET /api/{path} HTTP/1.1"));
+                let mut auth = None;
+                for line in lines {
+                    if line.is_empty() {
+                        break;
+                    }
+                    if let Some((name, value)) = line.split_once(": ")
+                        && name.eq_ignore_ascii_case("authorization")
+                    {
+                        auth = Some(value.to_owned());
+                    }
+                }
+                headers.push(auth);
                 write!(
                     stream,
                     "HTTP/1.1 {code} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
                 )
                 .unwrap();
-                count += 1;
             }
-            count
+            headers
         });
         let stop = url.clone();
         (url, move || {
@@ -69,9 +85,9 @@ pub(crate) mod tests {
     }
 
     fn query(code: u16, body: &'static str) -> Result<HealthResponse, HealthError> {
-        let (url, task) = server(vec![(code, body)]);
+        let (url, task) = server(vec![("health", code, body)]);
         let result = fetch_health(&url);
-        assert_eq!(task(), 1);
+        assert_eq!(task(), [None]);
         result
     }
 
