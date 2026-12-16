@@ -60,7 +60,9 @@ case "$cmd" in
 esac
 
 role=${1:-}; branch=${2:-}; shift 2 || die "usage: aes-codex.sh run <role> <branch> [--model m] [--effort e] [--] [instructions]"
-case "$role" in programmer|mechanic|qa) ;; *) die "role cannot be delegated to Codex: '$role' (programmer, mechanic or qa; the verifier stays Claude, 06 §12)" ;; esac
+# 2.19.0: the verifier too. A family other than the programmer's is a recommendation (06 §12), not a
+# restriction: a project may run every role on one harness (aes-doctor.sh warns).
+case "$role" in programmer|mechanic|qa|verifier|auditor) ;; *) die "role cannot be delegated to Codex: '$role' (qa, programmer, mechanic, verifier or auditor)" ;; esac
 model=""; effort=""
 while (( $# )); do
   case "$1" in
@@ -90,6 +92,7 @@ fi
 if [[ "$branch" =~ ^task/([^/]+)/([^/]+)$ ]]; then item=${BASH_REMATCH[1]}; task="${BASH_REMATCH[1]}/${BASH_REMATCH[2]}"
 elif [[ "$branch" =~ ^qa/([A-Z]+-[0-9]+) ]]; then item=${BASH_REMATCH[1]}; task=$item
 elif [[ "$branch" =~ ^(chore|spec)/([A-Z]+-[0-9]+) ]]; then item=${BASH_REMATCH[2]}; task=$item
+elif [[ "$branch" =~ ^audit/(.+)$ ]]; then item=${BASH_REMATCH[1]}; task="audit ${BASH_REMATCH[1]}"   # 2.19.0
 else die "unrecognized branch: '$branch'"; fi
 
 wt=$(bash .claude/scripts/aes-wt.sh open "$branch" --deps | tail -n1)

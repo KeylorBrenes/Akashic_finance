@@ -1,6 +1,6 @@
 # Akashic Finanzas — project instructions
 
-Project managed with **AES 2.18.2** (https://github.com/KeylorBrenes/AES---Agent-Method).
+Project managed with **AES 2.19.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
 
 ## At the start of each session
 - **If `docs/backlog.md` does not exist, the project has no planning yet:** before anything else, use the `aes-inception` skill and ask the human for the idea (in blocks of concrete questions). Do not write code or create stories without it.
@@ -13,7 +13,7 @@ Project managed with **AES 2.18.2** (https://github.com/KeylorBrenes/AES---Agent
 
 ## Roles
 - The **main session** is the AES orchestrator, on the most capable model available (it is the senior designer): to advance a backlog item, use the `aes-cycle` skill. One item per session.
-- The `qa`, `programmer`, `mechanic` and `verifier` roles follow their own contract in `.claude/agents/`. They run as Claude Code subagents, in OpenCode or in Codex CLI, according to `AES_BIND_*` in `.claude/aes.env` (the OpenCode ones are delegated with `.claude/scripts/aes-oc.sh`, the Codex ones with `.claude/scripts/aes-codex.sh`).
+- The `qa`, `programmer`, `mechanic`, `verifier` and `auditor` roles follow their own contract in `.claude/agents/`. They run as Claude Code subagents, in OpenCode or in Codex CLI, according to `AES_BIND_*` in `.claude/aes.env` (the OpenCode ones are delegated with `.claude/scripts/aes-oc.sh`, the Codex ones with `.claude/scripts/aes-codex.sh`).
 - AES core skills in `.claude/skills/`: `aes-inception` (orchestrator, when starting the project or on an idea that does not fit in the backlog), `aes-cycle` (orchestrator), `aes-design-note`, `aes-stack` and `aes-harness` (orchestrator), `aes-debugging` and `aes-security-review` (programmer). Third-party ones are installed at user level (`~/.claude/skills`, and `~/.agents/skills` for Codex), not in the repository, and `docs/aes/skills.lock` pins their version (`bash .claude/scripts/aes-skills.sh check`); if impeccable is there, the interface follows `DESIGN.md`, and changing the visual direction is the human's decision. No third-party workflow skill (plans, execution, closing branches) is installed alongside them.
 - Hooks in `.claude/hooks/` restrict what each role writes. If one blocks you, do not get around it or ask another agent: report BLOCKED for the human.
 
@@ -39,6 +39,7 @@ Every P1 to a Codex role says, besides the template: the guard's `FAIL [dependen
 - Dependency audit: `bash ci/audit.sh` (one audit per declared ecosystem; it blocks a PR only if the PR changes dependencies; a T0 `chore/` PR fixes it, AES 04 §10)
 - Acceptance of an item: `bash .claude/scripts/aes-lock.sh servers -- npm --prefix tests/acceptance test -- --grep "@US-001(?![\w-])"` (the lock gives each run its own ports, `AES_PORT_<default>`: several can run at once)
 - A PR's CI: `bash .claude/scripts/aes-ci.sh <n>` (it waits and says green or red; it leaves out `aes/verifier`, the verifier's own result. Not `gh pr checks --watch`, which waits for it forever). `--merged` keeps waiting until it merges (in the background after asking for an approval). Exit 4: the PR conflicts, and GitHub runs no CI on it: `bash .claude/scripts/aes-sync.sh <branch>` (it keeps both sides' rows in the lists every item appends to; the rest goes to its owner)
+- The audit of the whole product (before each release, or every `AES_AUDIT_EVERY` items: security, architecture and catalogue, duplication, performance, dead code): `bash .claude/scripts/aes-audit.sh run <name>`, then the auditor (aes-cycle `references/audit.md`)
 - The harness checklist (CI speed, local checks, flaky tests, collisions): `bash .claude/scripts/aes-harness.sh` (it also runs on each upgrade, release and over-budget close; the `aes-harness` skill for the rest)
 - The integration train (`AES_TRAIN=1`: approved PRs board, and merge into `dev` together with one CI): `bash .claude/scripts/aes-train.sh status|build|continue|drop <N>|land` (aes-cycle `references/train.md`)
 - An item's tasks together before the last PR: `bash .claude/scripts/aes-integrate.sh <ID>` · each commit builds on its own: `bash ci/aes-each-commit.sh [--now]`

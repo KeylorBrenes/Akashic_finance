@@ -13,13 +13,13 @@
 # Spanish task files ("**Nivel de modelo:** estándar / alto") and AES_BIND_<ROLE>_ALTO work too.
 #
 # Usage: aes-bind.sh <role> [<task file> | <branch>]
-#   role: qa, programmer, mechanic or verifier. With a task/<ID>/<TASK> branch, it reads specs/<ID>/<TASK>.md
+#   role: qa, programmer, mechanic, verifier or auditor (2.19.0). With a task/<ID>/<TASK> branch, it reads specs/<ID>/<TASK>.md
 #   from the current checkout; with another branch or no task, the role's default binding.
 # It prints the binding ("claude", "claude:<model>", "opencode:<provider>/<model>" or "codex[:<model>][@<effort>]") and, on stderr,
 # where it came from.
 set -euo pipefail
 role=${1:?Uso: aes-bind.sh <rol> [<archivo de tarea> | <rama>]}; src=${2:-}
-case "$role" in qa|programmer|mechanic|verifier) ;; *) echo "aes-bind: unknown role: $role" >&2; exit 2 ;; esac
+case "$role" in qa|programmer|mechanic|verifier|auditor) ;; *) echo "aes-bind: unknown role: $role" >&2; exit 2 ;; esac
 root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 overrides=$(env | grep -E '^AES_BIND_[A-Z_]*=' || true)
 # shellcheck source=/dev/null

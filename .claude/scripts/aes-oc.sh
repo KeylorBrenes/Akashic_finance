@@ -98,7 +98,8 @@ case "$cmd" in
 esac
 
 role=${1:-}; branch=${2:-}; shift 2 || die "usage: aes-oc.sh run <role> <branch> [--model m] [--] [instructions]"
-case "$role" in programmer|mechanic|qa) ;; *) die "role cannot be delegated to OpenCode: '$role' (programmer, mechanic or qa)" ;; esac
+# 2.19.0: the verifier too (a family other than the programmer's is a recommendation, 06 §12).
+case "$role" in programmer|mechanic|qa|verifier|auditor) ;; *) die "role cannot be delegated to OpenCode: '$role' (qa, programmer, mechanic, verifier or auditor)" ;; esac
 model=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -137,6 +138,7 @@ fi
 if [[ "$branch" =~ ^task/([^/]+)/([^/]+)$ ]]; then item=${BASH_REMATCH[1]}; task="${BASH_REMATCH[1]}/${BASH_REMATCH[2]}"
 elif [[ "$branch" =~ ^qa/([^/]+)$ ]]; then item=${BASH_REMATCH[1]}; task=$item
 elif [[ "$branch" =~ ^spec/([^/]+)-close$ ]]; then item=${BASH_REMATCH[1]}; task="$item (cierre)"
+elif [[ "$branch" =~ ^audit/(.+)$ ]]; then item=${BASH_REMATCH[1]}; task="audit ${BASH_REMATCH[1]}"   # 2.19.0
 else die "unrecognized branch: '$branch' (task/<ID>/<TASK>, qa/<ID> or spec/<ID>-close)"; fi
 
 wt=$(bash .claude/scripts/aes-wt.sh open "$branch" --deps | tail -n1)

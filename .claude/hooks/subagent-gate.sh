@@ -13,7 +13,7 @@ source "$(dirname "$0")/lib.sh"
 
 aes_read_input
 AES_ROLE=$(aes_role)
-case "$AES_ROLE" in qa|programmer|mechanic|verifier) ;; *) exit 0 ;; esac
+case "$AES_ROLE" in qa|programmer|mechanic|verifier|auditor) ;; *) exit 0 ;; esac
 [[ "$(aes_get '.stop_hook_active')" == "true" ]] && exit 0
 
 cwd=$(aes_get '.cwd'); [[ -z "$cwd" ]] && cwd=$PWD
@@ -64,7 +64,7 @@ if [[ "$AES_ROLE" =~ ^(qa|programmer|mechanic)$ && -f ci/aes-bom.sh ]]; then
     bash ci/aes-bom.sh "$(bash .claude/scripts/aes-base.sh 2>/dev/null || echo origin/dev)" || true
 fi
 
-if [[ "$AES_ROLE" == "qa" || "$AES_ROLE" == "verifier" ]]; then
+if [[ "$AES_ROLE" == "qa" || "$AES_ROLE" == "verifier" || "$AES_ROLE" == "auditor" ]]; then
   if (( ${#failures[@]} > 0 )); then
     printf 'AES [%s]: you cannot finish yet. %s\n' "$AES_ROLE" "${failures[*]}" >&2
     for fl in "${failed_logs[@]}"; do echo "--- ${fl%%|*} ---" >&2; tail -n 30 "${fl#*|}" >&2; rm -f "${fl#*|}"; done

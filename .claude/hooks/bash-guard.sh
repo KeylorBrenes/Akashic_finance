@@ -85,8 +85,8 @@ if [[ "$AES_ROLE" =~ ^(programmer|qa|mechanic)$ && "$cmd" =~ (^|[;&|[:space:]])g
   aes_block "git stash is shared by every worktree: another role could pop yours. Commit the work in progress, or save it with git diff > /tmp/<name>.patch."
 fi
 
-# The verifier is read-only: it does not commit or write inside the repo.
-if [[ "$AES_ROLE" == "verifier" ]]; then
+# The verifier is read-only: it does not commit or write inside the repo. The auditor too (2.19.0).
+if [[ "$AES_ROLE" == "verifier" || "$AES_ROLE" == "auditor" ]]; then
   if [[ "$cmd" =~ (^|[;&|[:space:]])git[[:space:]]+(add|commit|stash|apply|am|cherry-pick) ]]; then
     aes_block "the verifier is read-only (no add/commit/stash)."
   fi
