@@ -20,17 +20,16 @@
 ## Corte vertical
 - **Servidor:** `Config` con el token; una capa de autenticación en el router de `finanzas-api` que deja pasar solo vivo y listo; la ruta `/api/session`; el Problem 401; `compose.yaml` pasa `FINANZAS_DESKTOP_TOKEN` desde `.env`.
 - **Cliente:** un trait de origen del token en `finanzas-ui` (sin dependencias de llavero); los estados nuevos de la tarjeta; la consulta de sesión en `finanzas-ui/src/api/`; el driver con su origen por archivo.
-- **Llavero:** el origen por llavero y el subcomando en `akashic-desktop` (crate `keyring` con el Administrador de credenciales en Windows y el servicio de secretos en Linux; lectura sin eco).
+- **Llavero (TASK-002):** el origen por llavero y el subcomando en `akashic-desktop` (crate `keyring` con el Administrador de credenciales en Windows y el servicio de secretos en Linux; lectura sin eco).
 - Sin migraciones.
 
 ## Tareas (3 como máximo, 04 §3)
 | ID | Resultado | Criterios que pone en verde | Depende de (04 §5) | Presupuesto de producción | Superficie | Agente |
 |---|---|---|---|---|---|---|
-| TASK-001 | El servicio exige el token y dice de quién es | AC-01 a AC-05 | ninguna | 200 | `TASK-001.scope` | programador |
-| TASK-002 | El cliente comprueba su token y muestra los estados | AC-06 a AC-08 | TASK-001 (contrato) | 220 | `TASK-002.scope` | programador |
-| TASK-003 | El llavero y `guardar-token` | AC-09, AC-10 | TASK-002 | 150 | `TASK-003.scope` | programador |
+| TASK-001 | El servicio exige el token y dice de quién es | AC-01 a AC-05 | ninguna | 140 | `TASK-001.scope` | programador |
+| TASK-002 | El cliente comprueba su token del llavero y lo guarda con `guardar-token` | AC-06 a AC-10 | TASK-001 (usa `SessionResponse`) | 240 | `TASK-002.scope` | programador |
 
-Las notas de diseño y las superficies están en `TASK-NNN.md` y `TASK-NNN.scope`.
+Las notas de diseño y las superficies están en `TASK-NNN.md` y `TASK-NNN.scope`. El cliente y el llavero van juntos: separados, dos tareas cambiarían `akashic-desktop/src/main.rs`, y el primer cambio de la firma de `InicioView::new` ya obliga a pasarle un origen real del token. Las dos tareas comparten `Cargo.toml` y `Cargo.lock`, por eso van en serie.
 
 **Criterios que verifican el harness:**
 
@@ -39,8 +38,8 @@ Las notas de diseño y las superficies están en `TASK-NNN.md` y `TASK-NNN.scope
 | AC-11 (la imagen sigue quedando lista) | `.github/workflows/aes-image.yml` (pasa un `FINANZAS_DESKTOP_TOKEN` desechable a `docker compose up`); `.claude/aes.env` (`AES_SERVER_ENV` con un token de demo para `aes-servers.sh`) | `spec/US-001-ci` (el workflow lo sube el dueño: la app no tiene permiso sobre workflows) |
 
 ## Riesgos técnicos y preguntas abiertas
-- `keyring` en Linux con servicio de secretos puede requerir `libdbus` en la CI: la nota de TASK-003 elige las features (preferir las que no piden bibliotecas del sistema, o agregar la biblioteca a `.github/actions/aes-stack` en el PR `spec/US-001-ci`).
-- Dependencias nuevas (piden `aes:deps-approved`): `subtle` (TASK-001), `keyring` y `rpassword` (TASK-003).
+- `keyring` en Linux: la nota de TASK-002 elige `async-secret-service` (zbus, Rust puro) para no pedir `libdbus` en la CI. Si aun así pidiera una biblioteca del sistema, el programador reporta BLOCKED y la biblioteca se agrega a `.github/actions/aes-stack` en un PR `spec/`.
+- Dependencias nuevas (piden `aes:deps-approved`): `subtle` (TASK-001), `keyring` y `rpassword` (TASK-002).
 
 ## Para consolidar al cierre
 - Catálogo de diseño: la capa de autenticación (rutas abiertas por lista explícita) y el origen del token del cliente.
