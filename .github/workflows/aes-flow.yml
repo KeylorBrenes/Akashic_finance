@@ -270,7 +270,19 @@ jobs:
               continue
             fi
             # The train (AES_TRAIN=1): an approved PR into dev boards; aes-train.sh merges it with others.
-            if [[ $TRAIN == 1 && $base == dev && $ref != train/* ]]; then
+            # Alone (2.18.2, Akashic_finance SP-001): if no other PR is on board and no train is open, a train of
+            # one car is just a merge, so it merges by itself as without the train. Waiting on board needs
+            # someone to build the train, and with one PR at a time nobody did: it stayed there.
+            ride=$TRAIN
+            if [[ $ride == 1 && $base == dev && $ref != train/* ]]; then
+              others=$(gh pr list --base dev --state open --json number,headRefName,labels \
+                --jq "[.[] | select(.number != $pr) | select((.headRefName | startswith(\"train/\")) or ([.labels[].name] | index(\"aes:train\") != null))] | length")
+              if [[ $others == 0 ]]; then
+                echo "#$pr: no other PR on board and no open train: it merges by itself."
+                ride=0
+              fi
+            fi
+            if [[ $ride == 1 && $base == dev && $ref != train/* ]]; then
               gh label create aes:train --color 0E8A16 --description "Approved: merges into dev with the next train (AES 07 §10.1)" --force >/dev/null 2>&1 || true
               if gh pr view "$pr" --json labels --jq '[.labels[].name] | index("aes:train") != null' | grep -qx true; then echo "#$pr: already on board."; continue; fi
               gh pr edit "$pr" --add-label aes:train >/dev/null
