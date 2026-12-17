@@ -45,7 +45,7 @@ level="${level%"${level##*[![:space:]]}"}"   # no trailing spaces
 case "$level" in
   ""|estándar|estandar|Estándar|Estandar|standard|Standard)
     echo "aes-bind: $role → $default (default${file:+, $file})" >&2; printf '%s\n' "$default" ;;
-  opencode:*|claude|claude:*|codex|codex:*|codex@*)
+  opencode:*|claude|claude:*|claude@*|codex|codex:*|codex@*)
     echo "aes-bind: $role → $level (set in $file)" >&2; printf '%s\n' "$level" ;;
   *)
     N=$level; N=${N//á/a}; N=${N//é/e}; N=${N//í/i}; N=${N//ó/o}; N=${N//ú/u}

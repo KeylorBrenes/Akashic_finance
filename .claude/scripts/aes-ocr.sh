@@ -15,7 +15,7 @@
 #                                   files, the checklist of each group, the test files OCR leaves out
 #                                   (the verifier reviews them with its own checklist) and the rest of
 #                                   the excluded files with their reason. <base>: aes-base.sh
-#   aes-ocr.sh install              installs the fixed version in the main checkout's .aes/tools/
+#   aes-ocr.sh install              installs the fixed version once per machine and platform (aes-machine.sh)
 #   aes-ocr.sh version              the installed version
 #   aes-ocr.sh -- <ocr args…>       any other ocr command, with the same environment
 #
@@ -31,7 +31,10 @@ root=$(main_root)
 : "${AES_OCR:=1}"
 : "${AES_OCR_VERSION:=1.14.4}"
 pkg="@alibaba-group/open-code-review"
-tools="$root/.aes/tools/ocr-$AES_OCR_VERSION"
+# Once per machine and platform (2.21.0): its native binaries do not run on another system.
+# shellcheck disable=SC1091  # aes-machine.sh, next to this script
+source "$(dirname "$0")/aes-machine.sh"
+tools="$(aes_tools_dir)/ocr-$AES_OCR_VERSION"
 launcher="$tools/node_modules/$pkg/bin/ocr.js"
 
 export OCR_NO_UPDATE=1

@@ -2,7 +2,7 @@
   "env": {
     "AES_APP_ID": "REEMPLAZAR_APP_ID",
     "AES_APP_INSTALLATION_ID": "REEMPLAZAR_INSTALLATION_ID",
-    "AES_APP_PRIVATE_KEY": "C:/Users/REEMPLAZAR_USUARIO/.aes/aes-agent.pem",
+    "AES_APP_PRIVATE_KEY": "~/.aes/aes-agent.pem",
 
     "GIT_CONFIG_COUNT": "2",
     "GIT_CONFIG_KEY_0": "credential.https://github.com.helper",

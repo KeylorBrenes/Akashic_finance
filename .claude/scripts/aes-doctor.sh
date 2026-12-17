@@ -6,9 +6,13 @@
 #   1. AES tools (git, jq, node, npm, gh, openssl);
 #   2. identity: the GitHub App's token and its permissions (no Workflows: 06 §10), or a gh session;
 #   3. OpenCode, if any role goes there: version, the options aes-oc.sh uses and that each model answers;
-#   4. the stack: the checks in AES_DOCTOR_CHECKS in .claude/aes.env.
+#   4. the stack: the checks in AES_DOCTOR_CHECKS in .claude/aes.env;
+#   5. this machine (2.21.0): what breaks when the same folder is opened from another system (a disk that
+#      Windows and Linux share) or on a new machine. With --fix it repairs what it can, without touching a
+#      versioned file: worktrees linked by relative paths, files that differ only in line endings or in the
+#      executable bit, node_modules installed for another platform, AES's tools for this platform.
 #
-# Usage: bash .claude/scripts/aes-doctor.sh [--no-ping] [--only aes|identity|opencode|stack]
+# Usage: bash .claude/scripts/aes-doctor.sh [--fix] [--no-ping] [--only aes|identity|opencode|stack|machine]
 #        bash .claude/scripts/aes-doctor.sh --probe rust|dotnet|node    (a minimal build)
 #
 # AES_DOCTOR_CHECKS: one check per line, "description|command". The command runs with
@@ -32,7 +36,12 @@ probe() {
   case "$1" in
     rust)
       command -v cargo >/dev/null || { echo "cargo is missing (install rustup)"; rm -rf "$t"; return 1; }
-      (cd "$t" && cargo new --vcs none -q aesprobe && cd aesprobe && cargo build -q) || rc=$? ;;
+      # The project's toolchain (2.21.0): the probe runs in a temporary folder, where rustup would use the
+      # default one and miss what the project pins (rust-toolchain.toml or rust-toolchain).
+      local tc=""
+      for tc in "$root/rust-toolchain.toml" "$root/rust-toolchain"; do [[ -f "$tc" ]] && break; tc=""; done
+      (cd "$t" && cargo new --vcs none -q aesprobe && cd aesprobe \
+        && { [[ -z "$tc" ]] || cp "$tc" .; } && cargo build -q) || rc=$? ;;
     dotnet)
       command -v dotnet >/dev/null || { echo "dotnet is missing"; rm -rf "$t"; return 1; }
       (cd "$t" && dotnet new console -o aesprobe >/dev/null && dotnet build aesprobe -nologo -v q) || rc=$? ;;
@@ -61,10 +70,11 @@ probe() {
 }
 if [[ "${1:-}" == --probe ]]; then probe "${2:-}"; exit $?; fi
 
-ping=1; only=""
+ping=1; only=""; fix=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --no-ping) ping=0 ;;
+    --fix) fix=1 ;;
     --only) only=${2:?}; shift ;;
     *) sed -n '2,/^set -uo/p' "$0" | sed '$d'; exit 2 ;;
   esac
@@ -113,7 +123,7 @@ if section aes "AES tools"; then
   # Open Code Review (05 §7.1): installed once here, so no role needs the network for it.
   if [[ "${AES_OCR:-1}" == 1 ]]; then
     if ocr_ver=$(bash .claude/scripts/aes-ocr.sh version 2>/dev/null) && [[ "$ocr_ver" == *"v${AES_OCR_VERSION:-1.14.4}"* ]]; then
-      ok "Open Code Review ${AES_OCR_VERSION:-1.14.4} (delegation mode, .aes/tools/)"
+      ok "Open Code Review ${AES_OCR_VERSION:-1.14.4} (delegation mode, this machine's cache)"
     else
       bad "Open Code Review ${AES_OCR_VERSION:-1.14.4} could not be installed: bash .claude/scripts/aes-ocr.sh install (it needs npm and the npm registry)"
     fi
@@ -140,7 +150,7 @@ if section aes "AES tools"; then
   # Semgrep (05 §7), the same fixed version for every role (aes-todo FL-012).
   if [[ "${AES_SAST:-1}" != 0 ]]; then
     if bash .claude/scripts/aes-semgrep.sh install >/dev/null 2>&1; then
-      ok "Semgrep ${AES_SEMGREP_VERSION:-1.187.0} (.aes/tools/)"
+      ok "Semgrep ${AES_SEMGREP_VERSION:-1.187.0} (this machine's cache)"
     else
       bad "Semgrep ${AES_SEMGREP_VERSION:-1.187.0} could not be installed: bash .claude/scripts/aes-semgrep.sh install (it needs Python 3.9+ and pip)"
     fi
@@ -186,13 +196,18 @@ models=()
 for v in $(compgen -v AES_BIND_); do
   b=${!v}
   case "$b" in
-    claude|claude:sonnet|claude:opus|claude:haiku|opencode:*/*) ;;
+    opencode:*/*) ;;
+    claude|claude:*|claude@*)
+      claude_used=1
+      if [[ ! "$b" =~ ^claude(:[^@]+)?(@(low|medium|high|xhigh|max))?$ ]]; then
+        bad "$v=\"$b\": the Claude binding is claude[:<model>][@<low|medium|high|xhigh|max>]"
+      fi ;;
     codex|codex:*|codex@*)
       codex_used=1
       if [[ ! "$b" =~ ^codex(:[^@]+)?(@(minimal|low|medium|high|xhigh))?$ ]]; then
         bad "$v=\"$b\": the Codex binding is codex[:<model>][@<minimal|low|medium|high|xhigh>]"
       fi ;;
-    *) bad "$v=\"$b\" is not a valid binding (claude, claude:<sonnet|opus|haiku>, opencode:<provider>/<model> or codex[:<model>][@<effort>])" ;;
+    *) bad "$v=\"$b\" is not a valid binding (claude[:<model>][@<effort>], opencode:<provider>/<model> or codex[:<model>][@<effort>])" ;;
   esac
   if [[ "$b" == opencode:* ]]; then
     m=${b#opencode:}; seen=0
@@ -249,6 +264,21 @@ if (( ${codex_used:-0} )) && section opencode "Codex CLI"; then
   if [[ -f .codex/hooks.json ]]; then ok ".codex/hooks.json routes Codex's tools to AES's hooks"; else bad "no .codex/hooks.json: Codex's writes would not be checked"; fi
 fi
 
+# --- 3b'. Codex as the orchestrator (2.21.0) ----------------------------------------------------------
+# Only when Codex is on this machine: it reads AGENTS.md and .agents/skills/, runs AES's hooks once trusted, and
+# delegates the roles bound to Claude with aes-claude.sh (claude -p).
+if command -v codex >/dev/null 2>&1 && section opencode "Codex as the orchestrator"; then
+  if [[ -f AGENTS.md ]] && grep -q 'CLAUDE.md' AGENTS.md; then ok "AGENTS.md sends Codex to CLAUDE.md"
+  else warn "no AGENTS.md pointing to CLAUDE.md: Codex opened here starts without AES's instructions (aes-update.sh brings it)"; fi
+  if [[ -f .agents/skills/aes-cycle/SKILL.md ]]; then ok "AES's skills in .agents/skills (Codex's folder)"
+  else warn "no .agents/skills/aes-cycle: Codex does not see AES's skills (aes-update.sh brings them)"; fi
+  [[ -f .codex/hooks.json ]] || bad "no .codex/hooks.json: Codex as the orchestrator would run without AES's hooks"
+  if (( ${claude_used:-0} )); then
+    if out=$(bash .claude/scripts/aes-claude.sh check 2>&1); then ok "roles bound to Claude, from Codex: $out"
+    else warn "roles bound to Claude cannot run from Codex here: $out (with Claude Code as the orchestrator they are subagents)"; fi
+  fi
+fi
+
 # --- 3c. Third-party skills (2.16.0) ---------------------------------------------------------------
 # They live at user level (aes-skills.sh): each one of docs/aes/skills.lock must be in the folder of each
 # harness that uses it (~/.claude/skills; ~/.agents/skills if a role uses Codex), at the locked version.
@@ -272,6 +302,101 @@ if section stack "Project stack (AES_DOCTOR_CHECKS)"; then
   (( n > 0 )) || warn "AES_DOCTOR_CHECKS is empty: no stack checks. If there is already a stack ADR, the orchestrator proposes them (including a minimal build)"
 fi
 
+# --- 5. This machine (2.21.0) ------------------------------------------------------------------------
+# The same folder opened from another system, or a new machine. Nothing here changes a versioned file.
+# shellcheck disable=SC1091  # aes-machine.sh, next to this script
+source .claude/scripts/aes-machine.sh
+if section machine "This machine ($(aes_platform))"; then
+  fixed() { printf '  ✓ %s (fixed)\n' "$*"; }
+  # bash 4+: macOS ships 3.2, and AES's scripts use mapfile and associative arrays.
+  if (( BASH_VERSINFO[0] < 4 )); then bad "bash ${BASH_VERSION%%(*} is too old (AES needs 4+): brew install bash (macOS), then open a new terminal"; fi
+  if [[ "$(aes_os)" == darwin ]]; then
+    for c in gsed gdate; do command -v "$c" >/dev/null || warn "$c is missing (brew install gnu-sed coreutils): some project scripts may expect GNU tools"; done
+  fi
+  # The app's key: the path in .claude/settings.local.json may be the other system's.
+  given=""; [[ -r .claude/settings.local.json ]] && given=$(jq -r '.env.AES_APP_PRIVATE_KEY // empty' .claude/settings.local.json 2>/dev/null | tr -d '\r')
+  if [[ -n "$given" || -n "$(aes_config_get AES_APP_ID)" ]]; then
+    if key=$(aes_app_key "$given"); then
+      if [[ -n "$given" && "$key" != "${given/#\~/$HOME}" ]]; then ok "the app's key on this machine: $key (settings.local.json has $given, another system's)"
+      else ok "the app's key: $key"; fi
+    else
+      bad "the app's key is not on this machine ($given). Copy the .pem to $HOME/.aes/${given##*[/\\]}, or set AES_APP_PRIVATE_KEY in $(aes_config_file): neither touches the project"
+    fi
+  fi
+  # Line endings fixed by the repository (2.21.0): without an eol rule, Windows' core.autocrlf decides them.
+  if ! git check-attr eol -- CLAUDE.md 2>/dev/null | grep -q 'eol: lf'; then
+    warn "no eol rule in .gitattributes: each system's git decides the line endings (bash scripts fail with CRLF). AES's seed: '* text=auto eol=lf'"
+  fi
+  # Worktrees linked by absolute paths break when another system mounts the folder elsewhere (C:/… and
+  # /mnt/…). Git 2.48+ can link them by relative paths.
+  gv=$(git --version | sed -nE 's/^git version ([0-9]+)\.([0-9]+).*/\1 \2/p')
+  read -r gmaj gmin <<< "$gv"
+  if (( gmaj > 2 || (gmaj == 2 && gmin >= 48) )); then
+    if [[ "$(git config --bool worktree.useRelativePaths 2>/dev/null)" == true ]]; then ok "worktrees linked by relative paths"
+    elif (( fix )); then
+      git config worktree.useRelativePaths true
+      mapfile -t wt_paths < <(git worktree list --porcelain | sed -n 's/^worktree //p' | tail -n +2)
+      git worktree repair "${wt_paths[@]}" >/dev/null 2>&1 || true
+      fixed "worktrees linked by relative paths (worktree.useRelativePaths, then git worktree repair)"
+    else warn "worktrees are linked by absolute paths: another system that mounts this folder elsewhere loses them (--fix)"; fi
+  else
+    warn "git $(git --version | cut -d' ' -f3) cannot link worktrees by relative paths (2.48+): on a folder shared with another system they break"
+  fi
+  broken=$(git worktree list --porcelain | grep -c '^prunable' || true)
+  if (( broken > 0 )); then
+    if (( fix )); then git worktree repair >/dev/null 2>&1 || true; fi
+    broken=$(git worktree list --porcelain | grep -c '^prunable' || true)
+    if (( broken == 0 )); then fixed "worktrees repaired"; else warn "$broken worktree(s) point to a folder that is not here: git worktree prune, if their work is pushed"; fi
+  fi
+  # Files that differ only in line endings (checked out with CRLF by another system) or in the executable bit.
+  # git status, not git diff: with an eol rule, a file checked out with CRLF shows as modified to status while
+  # diff, which normalizes, shows nothing.
+  if changed=$(git status --porcelain --untracked-files=no 2>/dev/null | sed -nE 's/^.M (.*)$/\1/p') && [[ -n "$changed" ]]; then
+    # --name-only ignores --ignore-cr-at-eol; --numstat leaves out a file whose only change is the CRs.
+    real=$(git diff --ignore-cr-at-eol --numstat 2>/dev/null | cut -f3-)
+    crlf=$(comm -23 <(sort <<< "$changed") <(sort <<< "$real"))
+    if [[ -n "$crlf" ]]; then
+      n=$(grep -c . <<< "$crlf")
+      if (( fix )); then
+        git config core.autocrlf false
+        xargs -d '\n' git checkout -- < <(printf '%s\n' "$crlf") 2>/dev/null
+        fixed "$n file(s) differed only in line endings: restored, and core.autocrlf=false in this repository"
+      else warn "$n file(s) differ only in line endings (another system checked them out with CRLF): --fix restores them"; fi
+    fi
+    mapfile -t mode_files < <(git diff --summary 2>/dev/null | sed -nE 's/^ mode change [0-9]+ => [0-9]+ //p')
+    modes=${#mode_files[@]}
+    if (( modes > 0 )) && [[ -z "$(git diff --ignore-cr-at-eol --numstat -- "${mode_files[@]}" | awk '$1 != 0 || $2 != 0')" ]]; then
+      if (( fix )); then git config core.fileMode false; fixed "$modes file(s) differed only in the executable bit: core.fileMode=false in this repository"
+      else warn "$modes file(s) differ only in the executable bit (a disk without Unix permissions): --fix sets core.fileMode=false"; fi
+    fi
+  fi
+  # node_modules installed by another system: native packages are published per platform (esbuild, rollup,
+  # swc…: <name>-<os>-<arch>). Some there, none for this one: the folder belongs to the other system.
+  case "$(aes_os)" in windows) nos=win32 ;; *) nos=$(aes_os) ;; esac
+  while IFS= read -r nm; do
+    [[ -n "$nm" ]] || continue
+    plats=$(find "$nm" -maxdepth 2 -type d -name '*-*' 2>/dev/null | grep -E -- '[-/](win32|linux|darwin)-(x64|arm64)(-[a-z]+)?$' | sed -E 's/.*[-/](win32|linux|darwin)-(x64|arm64).*/\1-\2/' | sort -u)
+    [[ -n "$plats" ]] || continue
+    if grep -qx "$nos-$(aes_arch)" <<< "$plats"; then ok "${nm%/node_modules}/node_modules: for this platform"; continue; fi
+    dir=$(dirname "$nm")
+    if (( fix )); then
+      if (cd "$dir" && if [[ -f package-lock.json ]]; then npm ci --no-audit --no-fund --loglevel=error; else npm install --no-audit --no-fund --loglevel=error; fi) >/dev/null 2>&1; then
+        fixed "$dir/node_modules reinstalled for $(aes_platform) (it had $(paste -sd' ' <<< "$plats"))"
+      else bad "$dir/node_modules is for $(paste -sd' ' <<< "$plats"), and npm could not reinstall it here"; fi
+    else bad "$dir/node_modules was installed by another system ($(paste -sd' ' <<< "$plats")): --fix reinstalls it for $(aes_platform)"; fi
+  done < <(find . -maxdepth 4 -type d -name node_modules -not -path '*/node_modules/*' -not -path './.aes/*' 2>/dev/null | sed 's|^\./||')
+  # A Rust target folder used by both systems works (each keeps its own artifacts) but rebuilds the shared
+  # parts each time; CARGO_TARGET_DIR per system, in your shell's profile, avoids it.
+  if [[ -d target/debug ]] && [[ -z "${CARGO_TARGET_DIR:-}" ]]; then
+    if [[ "$(aes_os)" != windows ]] && compgen -G 'target/debug/*.exe' >/dev/null; then
+      warn "target/ also holds Windows builds: for builds per system, export CARGO_TARGET_DIR=target/$(aes_platform) in your shell's profile"
+    elif [[ "$(aes_os)" == windows ]] && find target/debug -maxdepth 1 -type f -perm -u+x ! -name '*.*' 2>/dev/null | head -n1 | grep -q .; then
+      warn "target/ also holds another system's builds: for builds per system, set CARGO_TARGET_DIR=target/$(aes_platform)"
+    fi
+  fi
+  ok "AES's tools for this platform: $(aes_tools_dir)"
+fi
+
 echo
-if (( fails > 0 )); then echo "$fails things are missing (✗). Resolve them all before delegating."; exit 1; fi
+if (( fails > 0 )); then echo "$fails things are missing (✗). Resolve them all before delegating$( (( fix )) || echo ' (--fix repairs what it can on this machine)')."; exit 1; fi
 if (( warns > 0 )); then echo "Environment ready ($warns \"!\" warnings)."; else echo "Environment ready."; fi

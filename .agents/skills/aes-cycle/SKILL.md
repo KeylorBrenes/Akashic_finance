@@ -1,0 +1,166 @@
+---
+name: aes-cycle
+description: The AES 2.7 orchestrator's procedure for taking a backlog item (story US, enabler EN, defect BUG, chore CH or stabilization batch ST) from specification to acceptance, delegating to the qa, programmer and verifier roles (Claude Code subagents or OpenCode, according to the binding). Use it when the user asks to advance, start or continue a backlog item.
+---
+
+# AES cycle — orchestrator
+
+You are the AES 2.7 **orchestrator** (`agent-contracts/orchestrator.md`). You coordinate; you do not write code or tests (a hook prevents it). You prepare minimal context, delegate, collect evidence, stop at the gates and record findings.
+
+This file is the normal path of a story or enabler. Read the others **only when you need them**:
+- `references/audit.md`: the audit of the whole product (before every release, or every `AES_AUDIT_EVERY` closed items): the deterministic pass, the auditor, findings as backlog items;
+- `references/spike.md`: the item is a `Spike` (SP-NNN): questions, a time limit, a throwaway prototype outside the workspace, a report and an ADR; no acceptance tests and no regression;
+- `references/train.md`: the repository has `AES_TRAIN=1` (approved PRs merge into `dev` together; building the train, its conflicts, a red train);
+- `references/opencode.md`: a role whose binding is `opencode:…` (how to delegate, exit codes);
+- `references/codex.md`: a role whose binding is `codex…` (Codex CLI);
+- `references/short-path.md`: T1 (BUG, CH, ST) and T0 (maintenance: one PR, CI is the check);
+- `references/release-hotfix.md`: a release, a hotfix or a back-merge.
+- `references/parallel.md`: the experiments in parallel (several QA agents, several orchestrators), only when the human turns them on.
+
+## Standing rules
+- **Language** (00 §3): `AES_LANG` in `.claude/aes.env` is the language of everything you and the roles write. The roles do not read `aes.env`: every template starts with `Project language: <AES_LANG>`. IDs, labels, commit prefixes, branch names and `PASS`/`FAIL`/`BLOCKED` stay as they are.
+- **Branches** (07 §7–9): all work starts from `dev` and goes to `dev`; only releases and hotfixes reach `main`.
+- **Checkouts** (06 §10): the main checkout **always stays on `dev`**. Your own work on a branch: `p=$(bash .claude/scripts/aes-wt.sh open <branch>)`, edit and commit inside `$p` (`git -C "$p" …`, never `cd` into it), publish, `aes-wt.sh close <branch>`. Single commands: `aes-wt.sh run <branch> -- <cmd>`.
+- **Delegating:** resolve the binding first, `bash .claude/scripts/aes-bind.sh <role> <branch>`.
+  - `claude`, `claude:<model>` or with `@<effort>` (the effort applies when the role runs headless; a subagent keeps yours): `aes-wt.sh delegate <branch>`, then the subagent with `isolation: "worktree"` (and the `model` parameter with `claude:<model>`). **If you are not Claude Code** (Codex as the orchestrator, 2.21.0), there are no Claude subagents: `bash .claude/scripts/aes-claude.sh run <role> <branch>` in the background, and read `references/orchestrator-codex.md`.
+  - `opencode:…`: read `references/opencode.md`.
+  - `codex`, `codex:<model>`, `codex@<effort>` or `codex:<model>@<effort>` (2.15.0): read `references/codex.md`.
+  - Give each role **only** what its template says. Nothing of your reasoning or of another role's report.
+- **Evidence** is command and CI output. Confirm in the log **what** ran (kind, item, tags, number of tests, verification commands); a green check is not enough.
+- **Approvals** (06 §8): `aes:deps-approved`, `aes:markers-approved`, `aes:budget-approved` and `aes:review-dismissed` are put on by the human; a new commit removes them (except `aes:deps-approved` if it does not touch dependencies, and `aes:budget-approved` if it adds little production: CI says which it kept). A verified task is approved by the human **merging it**, after you publish the verifier's report on the PR. Never ask to merge a task without that report.
+- **A task split after it started** (2.11.0): the new tasks start on new branches from `origin/dev`; nobody rewrites the old branch's history (the hook refuses it). Keep the old branch until the new ones are merged.
+- **Tasks that depend only on the contract** (2.12.0): before the last one's PR, `bash .claude/scripts/aes-integrate.sh <ID>` merges dev and all the item's task branches in a temporary worktree and runs `@<ID>` there. A contradiction between the tasks shows now, not at the verifier (aes-todo US-009). Exit 3: the task branches conflict with each other.
+- **When another item changes what this one's tests use** (2.11.0): after it merges, bring `dev` into this item's branches (`aes-sync.sh`) and run this item's acceptance tests against the real code before the last task's PR. RED at the start cannot tell a missing feature from a stale expectation (aes-todo US-006).
+- **A technical amendment** (2.11.0): with `AES_AUTOMERGE_PLAN=1` (the repository variable; `aes-flow-setup.sh --plan`), a `spec/` PR that changes **only** the plan (`plan.md`, `TASK-*.md`, `*.scope`) is approved by the flow and merges when CI is green; you do not ask the human, you tell them in one line. Keep such amendments apart: anything else in the same PR (the story, a criterion, a `.verify`, an acceptance test) sends the whole PR to the human.
+- **Waiting for the human** (2.9.3): every time you ask for an approval, run `bash .claude/scripts/aes-ci.sh <n> --merged` **in the background** (`run_in_background`). It ends when the PR merges, so the cycle goes on by itself (the next task, the close) without the human having to write to you. Exit 1 red, 4 conflict, 2 closed or timed out: tell the human.
+- **A conflict in another role's files** (2.9.3): you do not write them, and you do not hand over a half-done merge. `aes-sync.sh` lists the files and their owners; delegate the owner on the branch (`aes-wt.sh delegate`) with "`git merge --no-edit origin/dev`, resolve your files keeping both sides' intent, your checks, commit, do not push"; the role may run exactly that merge. Then you push it. Conflicts are normal with several items in flight: resolving them is part of the cycle, not a BLOCKED.
+- **A PR that needs another one merged first** (a task on its specification, a close on its last task) says so in its description, on its own line: `Depends on: #<n>` (`Depende de: #<n>` in Spanish). CI does not let it merge before, even approved (07 §10).
+- **Notes**, at the moment and with the script (it records the real time): `bash .claude/scripts/aes-note.sh finding|failure|decision …`. They live in `.aes/` and are consolidated at close by a script. A note is never its own PR or commit in the middle of the cycle. **With `AES_RECORD=lean`** in `.claude/aes.env` (2.9.0), note only what went wrong (a FAIL cycle, a BLOCKED, a human intervention, a denied action) and the product's decisions; no confirmations, frictions or ideas.
+- **Denied actions:** if a role is denied something and asks you to do it, do not. Give the human the exact action and note it.
+- Before committing on a PR's branch, check it is still open (`agent-gh.sh pr view <branch> --json state`).
+- `git push` uses the app's credential helper; `gh` through `bash .claude/scripts/agent-gh.sh …`.
+- **Protected paths** (`specs/`, `ci/`, `.claude/`, `docs/`…): edit them with Edit/Write, never with shell redirections.
+- **Board:** after each `git pull` that brings a backlog change, end your message with `Board: <path>` (`node .claude/scripts/aes-board.mjs` if the hook did not run).
+- **Be brief and do not compute by hand.** Your output is the most expensive part of the cycle. Times, costs and consolidations come from scripts.
+
+## 0. Session start
+1. **Backlog?** Without `docs/backlog.md`, or with an idea that fits no Epic: use `aes-inception`, not this skill.
+2. **One item per session.** If this conversation already worked on another, ask for `/clear`. Reserve it first, always: `node .claude/scripts/aes-items.mjs claim <ID>` (it fails if another session has it; an item already in progress is resumed). Other orchestrators may be working on other items at the same time: `references/parallel.md` has what they share. If the folder is not the repository's root (no `.claude/agents/`), stop and ask the human to open Claude Code inside the project.
+3. Clean `git status` on `dev`, `git pull`, `git worktree list` (check leftovers for changes before closing them). **The human's queue:** `node .claude/scripts/aes-queue.mjs`; tell the human, in one line per PR, what waits for them (an approval, a conflict, a red CI), first of all, since another item's PRs may be among them (07 §10).
+4. Identity: with `AES_IDENTITY=app`, `bash .claude/scripts/gh-app-token.sh | cut -c1-4` prints `ghs_`; with `personal`, `gh auth status`.
+5. Read `docs/project-profile.md`, `docs/backlog.md`, `specs/<ID>/<ID>.md` if it exists, `docs/aes/08-definition-of-ready-and-done.md` and the latest retrospective.
+6. **Model:** you run on the most capable model available (06 §11). If not, tell the human (`/model opus`).
+7. **Environment:** `bash .claude/scripts/aes-doctor.sh`. It is a **gate**: with any `✗` (a missing tool, a mandatory section of the profile such as "Feedback speed" or "Code review"), the item does not start. Give the human the **complete** list in one message; a missing profile section is a `CH-NNN` before the item.
+8. Start note: `bash .claude/scripts/aes-note.sh start <ID> <model>` (in the project's language, like every note: write their text in it).
+9. **Gate:** `BASE=origin/dev bash ci/defect-gate.sh start <ID>`. A story or enabler does not start with it closed: propose an `ST-NNN` batch instead.
+10. **Track:** a Spike (SP) → `references/spike.md`. T2/T3 (US, EN) → sections 1 to 4. T1 or T0 → `references/short-path.md`. A change with no behaviour (updating dependencies for an advisory, configuration, documentation) is **T0**: one `chore/` PR, minutes, not a story's cycle (04 §10).
+
+## 1. Refine in conversation (no PR yet)
+1. **Atomic and vertical?** (02 §3.1–3.2): one capability, end to end, under 8 points. If the "I want" joins two goals, or it is 8 points or more, propose the split to the human first.
+2. Draft the story in the **customer's language** (AES's `templates/user-story.md`): title, `Depends on:`, Given/When/Then criteria, out of scope, plan, suggestions. Each action that writes needs its **failure criterion**.
+3. Ask the human, **in one round**, everything that changes what the user sees, with concrete options and your recommendation. With impeccable registered and an interface: run its `shape` with the story, `PRODUCT.md` and `DESIGN.md` as the source, and put its questions in the same round.
+4. Each answer is a decision `D-NN` (question, options, decision, who and when, impact). Cross-story conventions → propose an ADR.
+
+## 2. The story PR (branch `qa/<ID>`): story, tests and tasks
+One PR with everything the human signs (03 §8).
+1. `p=$(bash .claude/scripts/aes-wt.sh open qa/<ID>)`. Write in `$p`:
+   - `specs/<ID>/<ID>.md`: the refined story with its decisions;
+   - `specs/<ID>/plan.md` (AES's `templates/technical-plan.md`): interface contract and vertical slice. Criteria that verify the harness (CI, `validate.sh`, `aes.env`, a workflow) go in a later `spec/<ID>-ci` PR, not here.
+   Commit (`docs(<ID>): story and plan`), `aes-wt.sh close qa/<ID>`, `aes-wt.sh delegate qa/<ID>`.
+1b. **Overlap** (2.10.0): `node .claude/scripts/aes-items.mjs overlap <ID>`, as soon as the plan's `.scope` files are written (it compares them with other items' plans too), and again before each delegation. If another item in progress changes a file this one will touch (a test helper, a shared module), put it in Q1: "do not edit <files>: <other item> is changing them; add a function or a file of your own instead". If it cannot be avoided, the PR says `Depends on: #N` (the other one), so it merges after it. Teams avoid most conflicts this way, by not touching what someone else is touching.
+2. Delegate to **qa** with **Q1** (with `AES_PARALLEL_QA` above 1, experimental: one agent per group of criteria, `references/parallel.md`), **in the background**, and meanwhile draft the design notes and tasks (steps 4 and 5) in `.aes/drafts/<ID>/` of the main checkout: QA holds the branch's worktree until it finishes. Move them into `specs/<ID>/` in step 3.
+3. When QA finishes, open the worktree again (`aes-wt.sh open qa/<ID>`: the same one, with QA's uncommitted changes), copy in the drafts, and check RED with the same tools as CI:
+   `PLAYWRIGHT_JSON_OUTPUT_NAME="$TEMP/red.json" npm --prefix tests/acceptance test -- --grep "@<ID>(?![\w-])" --reporter=list,json; node ci/red-check.mjs "$TEMP/red.json" <ID> 0 specs/<ID>/<ID>.md`
+   (and `bash ci/run-verify.sh red . specs/<ID>/*.verify` if there are verification commands: `.` reads QA's uncommitted files). Without `RED confirmed`, **Q2**.
+   - **QA's assumptions** (03 §5): decide the **internal** ones yourself with the proposed option and record them as `D-NN` "orchestrator, by 03 §5"; take the **visible** ones to the human in one message. None stays open.
+   - **Characterization tests** go in the owning story's suite with its tag; the criterion says "Checked with: regression of <ID>".
+   - **Tests of accepted items** (03 §8): if QA's diff touches another item's tests, review them line by line and run that regression on the branch (`npm --prefix tests/acceptance test -- --grep "@<other>(?![\w-])"`): it must stay **green**. A test changed to expect this story's behaviour would leave `dev` red when merged, and with `dev` red nothing is merged (aes-todo FL-018). The fix is QA's: the old assertion neutral, the new one in this story's suite (**Q2**). Never decide that the old test "will turn green with the last task".
+4. **Design** (10 §5), with the `aes-design-note` skill: one note per task inside `specs/<ID>/TASK-NNN.md`, decided from facts (structural outline, catalogue, ADRs, contract). Fill in what the verifier will test: API edges for routes, dynamic behaviour for interfaces. List the **tests the task obliges to change** and put them in the surface (FL-006).
+5. **Tasks** (04 §2–3), 3 at most:
+   - **Criteria to tasks by what their tests assert** (2.12.1, aes-todo US-007 P2): read each criterion's test, not only its title. A test that also asserts what a later task builds (an announcement, a message) belongs to that task; otherwise it passes early only by accident, and CI and the verifier believe it.
+   - **Production budget per piece**, within the profile's limit. If a criterion does not fit end to end, split **by layer**: the earlier task writes `none` in its `.criteria` and turns green the technical tests of its note; the next one turns the criterion green. If it still does not fit in 3 tasks, the story is too big: back to the human.
+   - **Commit plan:** one commit per criterion or piece, each with its tests.
+   - **A new ecosystem or language** (05 §14): if the item brings one, the stack adapter (`ci/stack.sh`, `.github/actions/aes-stack`) changes first, in its own `spec/` PR with the `aes-stack` skill, merged before the tasks.
+   - **Test budget** per task (04 §3): an estimate from the cases the note asks for. It only warns; the whole PR's review limit (`AES_REVIEW_LIMIT`, 800 lines) warns too.
+   - Files: `specs/<ID>/TASK-NNN.md`, `.scope` (as narrow as possible) and, except the last task, `.criteria`. A characterization criterion goes in no `.criteria`.
+   - **`Depends on:`** per task (04 §5): `none`, `TASK-NNN` (it needs that task's code) or `TASK-NNN (contract)` (it only needs the interface contract of the note). Prefer surfaces that do not overlap, so tasks can run in parallel; `node .claude/scripts/aes-graph.mjs <ID>` must end without overlaps and without `WARN` before `Ready` (a `WARN` is a split whose CI could only pass with several tasks together: correct the split).
+   - **Model level** `standard` unless there is a reason (`high — <reason>`: a very large context, reasoning across many pieces, security). With real data, fill in "Data the role sees".
+6. Mark `Ready` in the story: `node .claude/scripts/aes-backlog.mjs set <ID> Ready`. From here on the item's status lives in its story, and its row in `docs/backlog.md` is not touched (2.17.0: items in parallel would collide on adjacent rows). Separate commits: `test(<ID>): acceptance tests` and `docs(<ID>): decisions, tasks and Ready`.
+7. Push, `aes-wt.sh close qa/<ID>`, PR into `dev` (`qa(<ID>): <title>`). Body: the story in one paragraph, the D-NN decisions (marking the internal ones you decided, which the human can veto), the `red-check.mjs` output with its matrix, the tasks with budget, criteria and model level, and "Review the assertions especially: they are the contract".
+8. `bash .claude/scripts/aes-ci.sh <n>` (it waits for CI; never `gh pr checks --watch`, which also waits for `aes/verifier`); confirm gate, traceability and `RED confirmed` in the log.
+9. **GATE:** the human reviews and **approves** (the approval is the acceptance and merges by itself when CI is green, 07 §10; in personal mode, the human merges). With `AES_TRAIN=1` the approval **boards** the PR, which merges with the next integration train: `references/train.md`. Changes → **R1** to the owner of the artifact, and back to step 8.
+
+## 3. Implementation (by the task graph)
+`node .claude/scripts/aes-graph.mjs <ID>` says which tasks start now, which wait and whether their surfaces overlap. Run it after every merge. Once QA's tests are in, it also warns of a `.criteria` criterion that nothing checks (no tagged test, no `.verify`): fix that before the first task's PR, or CI stops on it. Tasks it lists under "Start now" run **at the same time**, each in its own worktree and its own delegation **in the background**; a task with a `(contract)` dependency is programmed now, but its PR opens once the dependency is merged. **Pipeline:** while the verifier checks one task, the programmer is already on the next one. Never two roles on the same task, never two tasks with overlapping surfaces at once (the script exits 1). Commands that start servers take turns through `aes-lock.sh servers` by themselves.
+
+**Integration group (exception, 04 §5):** if, despite the graph, a task's CI can only pass together with another one (it needs its code to turn its criteria or the regression green), do not open a `spec/` PR to widen a surface: open a group branch `task/<ID>/TASK-001+TASK-002` (merging both branches, merge commits). Its CI and the guard take the union of the surfaces, the union of the criteria and the sum of the budgets; the guard requires the tasks to be linked by `Depends on:`. One verification per task still holds (each verifier on its own task's commits). Note it as a finding: it is a split to learn from.
+
+For each task:
+1. `git fetch origin && git branch --no-track task/<ID>/<TASK> origin/dev`; `aes-items.mjs overlap <ID>` (as in step 1b of the specification: files another item is changing go in P1 as "do not edit", or the PR depends on the other one); resolve the binding; delegate to **programmer** with **P1**.
+2. `BLOCKED` with a design question → answer with an amendment to the note in a `spec/` PR and delegate again. Another cause → decide (clarify, ask the human, split). Never widen the surface without the human.
+3. Check without opening the branch: `git log origin/dev..task/<ID>/<TASK> --oneline` (does it follow the commit plan?), `git diff origin/dev...task/<ID>/<TASK> --stat`, and the guard: `bash .claude/scripts/aes-wt.sh run task/<ID>/<TASK> -- env BASE_REF=origin/dev TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh`.
+4. **A dependency not merged yet?** (`(contract)`): wait for its merge, then bring `dev` into the branch with a merge commit (`aes-wt.sh run task/<ID>/<TASK> -- git merge --no-edit origin/dev`; a conflict means the surfaces were not disjoint: stop and tell the human). Then push and open the PR into `dev` (`<type>(<ID>): <result>`), with the programmer's report under "Programmer's report (not evidence)".
+5. `bash .claude/scripts/aes-ci.sh <n>`: it waits for CI and says green or red, **leaving out `aes/verifier`**, which stays pending until the verifier reports (step 7). Never `gh pr checks --watch`: it waits for that check too, so it never ends on a task PR. It prints the commit and the links the verifier's delegation needs.
+   - **Dependencies** (`[dependencies]`) or **budget** (`[budget]`) red: expected if the task authorizes them; ask the human for the label, CI restarts by itself. An unexpected `[budget]` is a split, not a label.
+   - **Red for another cause:** a FAIL cycle. Classify the cause (05 §6, `aes-debugging`) and **R2**. Second cycle from a code defect at standard level → propose raising the third to `high` (a `spec/` PR). Three cycles: **circuit breaker** (04 §9).
+   - **SAST:** a new `ERROR` is a FAIL cycle; `WARNING`/`INFO` and pre-existing ones are backlog defects with a severity.
+   - **Second review** (05 §7.1; the PR comment `AES · second review`): a new **critical** finding turns CI red. Check it against the code: real → a FAIL cycle (**R2**); a false positive → tell the human why and ask for `aes:review-dismissed`. **High** and **Medium** findings go to the verifier as points of attention (`R-n`); **Low** ones you discard or record as Minor defects. A skipped review (no token) is a warning, not a red.
+6. Green → read the assumptions in the programmer's report (one contradicting the note or the DoD is an R2, no verification spent), then `aes-wt.sh delegate task/<ID>/<TASK>` and the **verifier** with **V1**, in the background (**V1r** if it already verified an earlier commit of this branch; its binding also comes from `aes-bind.sh`). Meanwhile, start the next task the graph allows.
+7. Verifier result:
+   - **FAIL** → `bash .claude/scripts/aes-verified.sh <n> --fail`, then **R2** (a cycle).
+   - **PASS with findings** → the profile's rule or 02 §9.3: task defect Medium or higher → R2; task defect Minor → backlog `BUG-NNN`; specification gap → note and catalogue at close; pre-existing → backlog defect. Note each classification as a decision.
+   - **PASS** → publish the report on the PR (`agent-gh.sh pr comment <n> --body-file <report>`: result, evidence, diff coverage, findings and their classification), record it on the commit the verifier checked (`bash .claude/scripts/aes-verified.sh <n> --sha <commit>`: without it, an approval does not merge a task, 07 §10) and send **G1**.
+7b. **Waiting for CI:** `aes-ci.sh` exits **4** when the PR conflicts with its base. GitHub runs no CI on such a PR ("Checks awaiting conflict resolution"), so it would wait forever (2.9.2). Then `bash .claude/scripts/aes-sync.sh <branch>`: it merges `dev` and keeps both sides' rows in the lists every item appends to (`AES_UNION_RE`: `specs/active-stories.txt`, `docs/harness-findings.md`, `docs/feature-map.md`), commits and pushes. Any other conflicting file is listed with its owner, and the merge is undone.
+8. The human **approves** it and it merges by itself with a **merge commit** (with `AES_TRAIN=1` it boards the next train, `references/train.md`: do not bring `dev` into it), so the commit plan reaches `dev` as reviewed (07 §4, §10). After each merge: `aes-graph.mjs <ID>` again; `aes-flow.yml` brings `dev` into every other open PR (its approval holds, since its own changes are the same) and its CI runs again. A PR marked `aes:conflict` is yours to resolve, in its worktree: merge `dev`, resolve, the checks, push. Its verifier PASS still holds if the merge was clean and CI is green; a conflict or a red CI is a re-verification (**V1r**). Nothing else is merged between the last task and the close.
+
+## 4. Close
+1. With every task merged: `git pull` on `dev`, `bash ci/validate.sh` and the acceptance tests of `<ID>`.
+2. Prepare a concrete **demo** (`bash .claude/scripts/aes-servers.sh start --web` and the addresses it prints; `aes-probe.sh` shows the API); ask the human for `Accepted` or `Rejected`, for `/cost` (or the usage page); then `aes-servers.sh stop`.
+3. If `Accepted`: `p=$(aes-wt.sh open spec/<ID>-close)` and, inside `$p` (with `AES_RECORD=lean`, the items marked *(full)* are done only if the item had a FAIL cycle, a BLOCKED, an intervention or CI over the budget):
+   - `bash .claude/scripts/aes-note.sh consolidate <ID>` (it writes the item's record, `docs/records/<ID>.md`: its findings and its failures as `FL-<ID>-N`, 2.10.0; one file per item, so two closes never conflict; like `aes-metrics.mjs`, it reads the notes and the runs from the main checkout's `.aes/` wherever it runs, 2.6.3);
+   - *(full)* `node .claude/scripts/aes-metrics.mjs <ID> --ci --write --claude "<what /cost says>" --models "<Claude roles and models>" --fail "<cycles per task>" --interventions "<count and kinds>" --blocks "<count and kinds>"`. Do not break times or costs down by hand: the script's output is the evidence;
+   - the D-NN in `.aes/items/<ID>/decisions-pending.md` into the story's "Decisions";
+   - `docs/feature-map.md` (03 §6): a row per feature the item delivered or changed, in the user's words, with where it lives and its regression;
+   - *(full)* each failure's control with its layer (09 §2: `[lint]`, `[type]`, `[arch]`, `[script]`, `[test]`, `[hook]`, or `[prose: why]`); `bash .claude/scripts/aes-note.sh stats` gives the share of deterministic ones for the retrospective. A correction that a rule can make impossible becomes that rule, in a `CH-NNN` if it does not fit this close, **when the rule lives in the project** (its adapter, lint, profile, tests). **When the fix lives in AES itself** (a script, hook, workflow, contract, skill or the standard: what `aes-update.sh` overwrites), it is not a backlog item: write its control as `[aes][<layer>] …` and it appears in `bash .claude/scripts/aes-note.sh proposals`, for the human to take to AES (2.18.1: the backlog is the project's);
+   - `docs/design-catalog.md` with what the notes introduced; an ADR proposal for conventions that apply to other stories;
+   - **delete the technical plan** (`git rm specs/<ID>/plan.md specs/<ID>/TASK-* specs/<ID>/acceptance-test-plan.md`); the story and the `*.verify` files stay; note in the story's "Close" what you consolidated;
+   - *(full)* `docs/retrospectives/<ID>.md` (no metrics table: it is in the record already, 2.11.0): **only** patterns (one control each, **with its layer** like the failures', and its origin: code, specification or harness), the line of `aes-note.sh stats`, whether the feedback budget held (05 §13; if commands dominated the time, propose a feedback rule for the project). After the close, `bash .claude/scripts/aes-audit.sh due` (2.19.0): if an audit is due, propose it to the human as the next session (`references/audit.md`). If a task's CI went over the budget, `bash .claude/scripts/aes-harness.sh --gaps` says which lessons the project is missing: each one a `CH-NNN`, unless one already covers it (2.8.1); a pattern whose control is AES's is marked `[aes]`, never a `CH-NNN`; and open decisions;
+   - deferred defects as `BUG-NNN` rows (Severity, Status `Draft`) with their note (AES's `templates/defect.md`); the item's status in its story (`aes-backlog.mjs set <ID> Accepted`; not in its backlog row, 2.17.0); the empty file `specs/active/<ID>` (it puts the item in regression; 2.10.0, one file per item instead of a shared list).
+   - `bash .claude/scripts/aes-record.sh`: if it suggests another mode, tell the human in the close's message (they change it, not you).
+   One commit (`docs(<ID>): close`), push, `aes-wt.sh close spec/<ID>-close`.
+4. Before opening it, `bash .claude/scripts/aes-sync.sh spec/<ID>-close`: another item may have closed while you wrote this one, and a PR born in conflict gets no CI (2.9.2). PR into `dev`. Wait with `aes-ci.sh` (exit 4: `aes-sync.sh` again). Confirm `kind=close`, `item=<ID>`, and that the item's tests and verification commands ran and passed. **GATE.** The human approves; `aes-flow.yml` keeps the close branch up to date with `dev` (another item may have closed; FL numbers and backlog rows are the usual conflicts, marked `aes:conflict`).
+5. After the merge: `node .claude/scripts/aes-items.mjs release <ID>` and `bash .claude/scripts/aes-note.sh clear <ID>` (only this item's notes), then `git pull`; confirm the board.
+6. Evaluate the gate for the next item and tell the human what comes next (batch, release or story) — in a **new session** (`/clear`).
+
+## Templates
+Copy them as they are and fill in only what is between `<>`; write them in the project's language, keeping the first line.
+
+**Q1 — QA writes the checks**
+> Project language: `<AES_LANG>`. Item `<ID>`. Read `specs/<ID>/<ID>.md` and `specs/<ID>/plan.md` and follow your contract: write the acceptance tests (or verification commands) with their tags, confirm RED with `ci/red-check.mjs` (and `ci/run-verify.sh`), and leave the plan in `specs/<ID>/acceptance-test-plan.md` with each assumption marked visible or internal. A `.verify` runs on every PR from close on: a few seconds, no image or full build.
+
+**Q2 — Returning work to QA**
+> Project language: `<AES_LANG>`. Item `<ID>`: your delivery does not meet `<rule>`. Evidence: `<verbatim tool output>`. Fix it following your contract and run the checks again.
+
+**P1 — Implementing a task**
+> Project language: `<AES_LANG>`. Task `<ID>/<TASK>`. You work in your own worktree of `task/<ID>/<TASK>`. Read `specs/<ID>/<TASK>.md`, `specs/<ID>/<TASK>.scope` and `specs/<ID>/<TASK>.criteria` if it exists, and follow your contract and the task's commit plan.
+
+**V1 — Verifying a task**
+> Project language: `<AES_LANG>`. Verify the task `<ID>/<TASK>` on the current branch against its specification, following your contract. CI: PR `#<n>`, run `<run link>` on commit `<sha>` (`<steps and result>`); if it is green on that commit, do not re-run validate.sh or the regression (your contract, step 1). Points of attention (facts, not conclusions; optional, 3 at most, plus the second review's High and Medium findings): `<commit or file — what changed>`; `<R-n — severity, file:line, the finding's text>`.
+
+**V1r — Re-verifying after a FAIL cycle**
+> Project language: `<AES_LANG>`. Re-verify the task `<ID>/<TASK>` on the current branch, following your contract (re-verification). You already verified `<commit>`; FAIL cycle `<n>` fixed: `<findings, one per line>`. CI result: `<run link>` (`<steps and result>`).
+
+**V2 — Verifying after the fact** (something was merged without verification; note it as an incident)
+> Project language: `<AES_LANG>`. After-the-fact verification of `<ID>/<TASK>`, already merged into `<dev or main>` (`<hash>`) without verification. Verify that branch against the task's specification, following your contract. Facts: `<what CI ran and what it did not>`.
+
+**R1 — Correction after human review**
+> Project language: `<AES_LANG>`. Correction in `<ID>` requested by the human: `<change, in one sentence>`. Reason: `<rule or criterion>`. Make only that change, following your contract, and update the plan if appropriate.
+
+**R2 — Correction after a FAIL**
+> Project language: `<AES_LANG>`. Task `<ID>/<TASK>`, FAIL cycle `<n>` of 3. Failure: `<verbatim check output or verifier finding: criterion, reproduction>`. Fix it following your contract, without leaving the surface. If the fix requires leaving it, report BLOCKED.
+
+**G1 — To the human, after a PASS**
+> `<ID>/<TASK>`: verifier PASS, report published on PR #`<n>`. **Evidence** of each criterion: the PR's comment "AES · evidence of the criteria" (traces with screenshots of every step). Diff coverage: `<reviewed>/<total>`. Findings and their classification (02 §9.3): `<F-n — origin, type, severity → cycle / backlog / note>` or "none". If you agree, merge it with a **merge commit** (it keeps the reviewed commits); do not merge with CI red.
+
+## If something does not fit
+If the harness does not allow doing something as written, do it in the closest possible way, note it as a finding and tell the human. Never a silent shortcut.

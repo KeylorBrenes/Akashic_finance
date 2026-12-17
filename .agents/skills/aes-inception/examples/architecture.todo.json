@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "To-do: walking skeleton (EN-001)",
+    "quality_profile": "showcase",
+    "viewBox": [1040, 520]
+  },
+  "components": [
+    { "id": "user", "type": "external", "label": "User", "sublabel": "Browser", "pos": [40, 220], "size": [150, 72] },
+    { "id": "web", "type": "frontend", "label": "Web", "sublabel": "React + Vite", "pos": [300, 220], "size": [150, 72] },
+    { "id": "api", "type": "backend", "label": "API", "sublabel": "Task endpoints", "pos": [560, 220], "size": [150, 72] },
+    { "id": "db", "type": "database", "label": "Database", "sublabel": "SQLite", "pos": [820, 220], "size": [150, 72] }
+  ],
+  "connections": [
+    { "id": "user-web", "from": "user", "to": "web", "label": "HTTP" },
+    { "id": "web-api", "from": "web", "to": "api", "label": "JSON / REST", "variant": "emphasis" },
+    { "id": "api-db", "from": "api", "to": "db", "label": "SQL" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "What EN-001 proves", "items": ["The web calls the API and shows what it returns", "CI builds, tests and passes an end-to-end test"] }
+  ]
+}

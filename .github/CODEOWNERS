@@ -6,6 +6,9 @@
 /.github/           @KeylorBrenes
 /.claude/           @KeylorBrenes
 /.opencode/         @KeylorBrenes
+/.codex/            @KeylorBrenes
+/.agents/           @KeylorBrenes
+/.opencodereview/   @KeylorBrenes
 /opencode.json      @KeylorBrenes
 /AGENTS.md          @KeylorBrenes
 /CLAUDE.md          @KeylorBrenes

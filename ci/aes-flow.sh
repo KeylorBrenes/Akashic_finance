@@ -201,7 +201,7 @@ land() {  # land <N> <event>
 #   no protected path (an AES update changes them: the human who runs aes-update.sh approves it there), no manifest (a lockfile alone is fine: an update within the declared
 #   ranges), no migration, and no production or test line by the guard's count (docs and lockfiles count for
 #   neither). Label aes:human keeps a PR for the human. A later commit that breaks a rule takes the approval back.
-PROTECTED_RE='^(tests/acceptance/|specs/|ci/|\.github/|\.claude/|\.codex/|\.opencode/|\.opencodereview/|docs/ci/|opencode\.json$|AGENTS\.md$|CLAUDE\.md$)'
+PROTECTED_RE='^(tests/acceptance/|specs/|ci/|\.github/|\.claude/|\.codex/|\.agents/|\.opencode/|\.opencodereview/|docs/ci/|opencode\.json$|AGENTS\.md$|CLAUDE\.md$)'
 LOCK_RE='(^|/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|poetry\.lock|uv\.lock|Cargo\.lock|go\.sum|packages\.lock\.json|composer\.lock|Gemfile\.lock)$'
 t0_why() {  # t0_why <N> <ref> <head> → one reason per line it is not a T0 the flow may approve; empty = it is
   local pr=$1 ref=$2 head=$3 files mb prod tests deps

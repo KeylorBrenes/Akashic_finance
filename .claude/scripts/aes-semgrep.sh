@@ -3,11 +3,12 @@
 #
 # In aes-todo the local SAST depended on who ran the task (FL-012): OpenCode's programmer could not run
 # semgrep, the one on Claude installed it on its own. This script installs the fixed version once in
-# the main checkout's .aes/tools/ (a Python virtual environment) and runs it the same way for all;
+# this machine's AES cache (a Python virtual environment per platform, aes-machine.sh; 2.21.0: before, the
+# project's .aes/tools/, which a disk shared by Windows and Linux mixed up) and runs it the same way for all;
 # aes-doctor.sh installs it, so no role needs to.
 #
 # Usage:
-#   aes-semgrep.sh install          installs AES_SEMGREP_VERSION in .aes/tools/ (needs Python 3 and pip)
+#   aes-semgrep.sh install          installs AES_SEMGREP_VERSION once per machine and platform (Python 3 and pip)
 #   aes-semgrep.sh version
 #   aes-semgrep.sh scan [<base>]    the task's scan, as in CI: only findings new relative to <base>
 #                                   (aes-base.sh by default), rules AES_SAST_CONFIG (p/owasp-top-ten).
@@ -23,7 +24,9 @@ root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 [[ -f "$root/.claude/aes.env" ]] && source "$root/.claude/aes.env"
 : "${AES_SEMGREP_VERSION:=1.187.0}"
 : "${AES_SAST_CONFIG:=p/owasp-top-ten}"
-venv="$root/.aes/tools/semgrep-$AES_SEMGREP_VERSION"
+# shellcheck disable=SC1091  # aes-machine.sh, next to this script
+source "$(dirname "$0")/aes-machine.sh"
+venv="$(aes_tools_dir)/semgrep-$AES_SEMGREP_VERSION"
 export SEMGREP_ENABLE_VERSION_CHECK=0 SEMGREP_SEND_METRICS=off
 
 bin() {
@@ -41,6 +44,7 @@ install() {
   done
   [[ -n "$py" ]] || { echo "AES semgrep: Python 3.9 or newer is missing from the PATH." >&2; return 1; }
   echo "AES semgrep: installing semgrep $AES_SEMGREP_VERSION in $venv (once)…" >&2
+  mkdir -p "$(dirname "$venv")"
   $py -m venv "$venv" >&2
   local pip="$venv/bin/pip"; [[ -f "$pip" ]] || pip="$venv/Scripts/pip.exe"
   "$pip" install --quiet --disable-pip-version-check "semgrep==$AES_SEMGREP_VERSION" >&2

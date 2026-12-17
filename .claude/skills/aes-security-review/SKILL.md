@@ -11,7 +11,7 @@ A **tool** skill (AES 06 §6.2): the control is CI's SAST step (AES 05 §7). Thi
 ```bash
 bash .claude/scripts/aes-semgrep.sh scan          # against aes-base.sh: origin/dev, or origin/main in a hotfix
 ```
-It is the project's fixed Semgrep, the same version and rules as CI (AES 2.3), installed once in `.aes/tools/`; do not install another one. Without that script (another profile): `semgrep scan --config p/owasp-top-ten --baseline-commit "$(git merge-base "$base" HEAD)" --metrics=off`.
+It is the project's fixed Semgrep, the same version and rules as CI (AES 2.3), installed once per machine and platform (`aes-semgrep.sh install`); do not install another one. Without that script (another profile): `semgrep scan --config p/owasp-top-ten --baseline-commit "$(git merge-base "$base" HEAD)" --metrics=off`.
 `--baseline-commit` shows only the **new** findings relative to the base. Without it you would also see the pre-existing ones, which are not your task's.
 
 ## 2. Classify each finding

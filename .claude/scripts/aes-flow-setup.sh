@@ -126,7 +126,10 @@ app_id=""; key=""
 if [[ -f "$settings" ]]; then
   app_id=$(jq -r '.env.AES_APP_ID // empty' "$settings"); key=$(jq -r '.env.AES_APP_PRIVATE_KEY // empty' "$settings")
 fi
-key=${key/#\~/$HOME}
+# The key that works on this machine (2.21.0): the path in settings.local.json may be another system's.
+# shellcheck disable=SC1091  # aes-machine.sh, next to this script
+source "$root/.claude/scripts/aes-machine.sh"
+key=$(aes_app_key "$key" || echo "${key/#\~/$HOME}")
 if [[ -n "$app_id" ]]; then
   # What the flow needs from the app (2.7.2): contents and pull requests to merge and update, commit
   # statuses so the orchestrator can record the verifier's PASS (aes-verified.sh, aes-todo #74: 403).
