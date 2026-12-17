@@ -39,9 +39,12 @@ probe() {
       # The project's toolchain (2.21.0): the probe runs in a temporary folder, where rustup would use the
       # default one and miss what the project pins (rust-toolchain.toml or rust-toolchain).
       local tc=""
-      for tc in "$root/rust-toolchain.toml" "$root/rust-toolchain"; do [[ -f "$tc" ]] && break; tc=""; done
-      (cd "$t" && cargo new --vcs none -q aesprobe && cd aesprobe \
-        && { [[ -z "$tc" ]] || cp "$tc" .; } && cargo build -q) || rc=$? ;;
+      local pr=${root:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}   # --probe runs before root is set
+      for tc in "$pr/rust-toolchain.toml" "$pr/rust-toolchain"; do [[ -f "$tc" ]] && break; tc=""; done
+      # Into the temporary folder BEFORE cargo new (2.21.1): cargo new already needs a toolchain, and on a
+      # machine with no rustup default it found none (Akashic_finance on Linux).
+      (cd "$t" && { [[ -z "$tc" ]] || cp "$tc" .; } && cargo new --vcs none -q aesprobe && cd aesprobe \
+        && cargo build -q) || rc=$? ;;
     dotnet)
       command -v dotnet >/dev/null || { echo "dotnet is missing"; rm -rf "$t"; return 1; }
       (cd "$t" && dotnet new console -o aesprobe >/dev/null && dotnet build aesprobe -nologo -v q) || rc=$? ;;
@@ -398,5 +401,5 @@ if section machine "This machine ($(aes_platform))"; then
 fi
 
 echo
-if (( fails > 0 )); then echo "$fails things are missing (✗). Resolve them all before delegating$( (( fix )) || echo ' (--fix repairs what it can on this machine)')."; exit 1; fi
+if (( fails > 0 )); then echo "$fails thing(s) missing (✗). Resolve them all before delegating$( (( fix )) || echo ' (--fix repairs what it can on this machine)')."; exit 1; fi
 if (( warns > 0 )); then echo "Environment ready ($warns \"!\" warnings)."; else echo "Environment ready."; fi
