@@ -7,9 +7,11 @@
 # Variables:
 #   AES_APP_ID               the app's numeric ID (the app's General page → "App ID")
 #   AES_APP_INSTALLATION_ID  the installation's ID (URL .../settings/installations/<id>)
-#   AES_APP_PRIVATE_KEY      path to the .pem, with forward slashes: C:/Users/<you>/.aes/aes-agent.pem
+#   AES_APP_PRIVATE_KEY      path to the .pem, with forward slashes: ~/.aes/aes-agent.pem (~ works on every system)
 # Inside Claude Code they arrive through the "env" block of .claude/settings.local.json (which does NOT go to git).
-# From any other terminal, if they are not defined, they are read from that same file.
+# From any other terminal, if they are not defined, they are read from that same file, then from this machine's
+# ~/.config/aes/app.env (2.21.0). The key's path is the one that works on this machine (aes-machine.sh): a
+# project folder that Windows and Linux share keeps one settings.local.json, with one system's path in it.
 #
 # Usage: token=$(bash .claude/scripts/gh-app-token.sh)
 #        bash .claude/scripts/gh-app-token.sh --permissions   the token's permissions (JSON), e.g. to see
@@ -29,10 +31,17 @@ if [[ -z "${AES_APP_ID:-}" || -z "${AES_APP_INSTALLATION_ID:-}" || -z "${AES_APP
   fi
 fi
 
+# shellcheck disable=SC1091  # aes-machine.sh, next to this script
+source "$(dirname "$0")/aes-machine.sh"
+for var in AES_APP_ID AES_APP_INSTALLATION_ID; do
+  [[ -n "${!var:-}" ]] || { value=$(aes_config_get "$var"); [[ -n "$value" ]] && export "$var=$value"; }
+done
+if key=$(aes_app_key "${AES_APP_PRIVATE_KEY:-}"); then export AES_APP_PRIVATE_KEY="$key"; fi
+
 : "${AES_APP_ID:?AES_APP_ID is missing (define it or set it in .claude/settings.local.json)}"
 : "${AES_APP_INSTALLATION_ID:?AES_APP_INSTALLATION_ID is missing}"
 : "${AES_APP_PRIVATE_KEY:?AES_APP_PRIVATE_KEY is missing}"
-[[ -r "$AES_APP_PRIVATE_KEY" ]] || { echo "Cannot read the key: $AES_APP_PRIVATE_KEY" >&2; exit 1; }
+[[ -r "$AES_APP_PRIVATE_KEY" ]] || { echo "Cannot read the key on this machine: $AES_APP_PRIVATE_KEY. Put it in ~/.aes/ (same file name) or set AES_APP_PRIVATE_KEY in $(aes_config_file)." >&2; exit 1; }
 
 cache_dir="${AES_TOKEN_CACHE_DIR:-$HOME/.aes}"
 cache="$cache_dir/token-${AES_APP_INSTALLATION_ID}.json"

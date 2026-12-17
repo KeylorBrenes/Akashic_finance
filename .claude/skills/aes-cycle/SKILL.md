@@ -22,7 +22,7 @@ This file is the normal path of a story or enabler. Read the others **only when 
 - **Branches** (07 §7–9): all work starts from `dev` and goes to `dev`; only releases and hotfixes reach `main`.
 - **Checkouts** (06 §10): the main checkout **always stays on `dev`**. Your own work on a branch: `p=$(bash .claude/scripts/aes-wt.sh open <branch>)`, edit and commit inside `$p` (`git -C "$p" …`, never `cd` into it), publish, `aes-wt.sh close <branch>`. Single commands: `aes-wt.sh run <branch> -- <cmd>`.
 - **Delegating:** resolve the binding first, `bash .claude/scripts/aes-bind.sh <role> <branch>`.
-  - `claude` or `claude:<model>`: `aes-wt.sh delegate <branch>`, then the subagent with `isolation: "worktree"` (and the `model` parameter with `claude:<model>`).
+  - `claude`, `claude:<model>` or with `@<effort>` (the effort applies when the role runs headless; a subagent keeps yours): `aes-wt.sh delegate <branch>`, then the subagent with `isolation: "worktree"` (and the `model` parameter with `claude:<model>`). **If you are not Claude Code** (Codex as the orchestrator, 2.21.0), there are no Claude subagents: `bash .claude/scripts/aes-claude.sh run <role> <branch>` in the background, and read `references/orchestrator-codex.md`.
   - `opencode:…`: read `references/opencode.md`.
   - `codex`, `codex:<model>`, `codex@<effort>` or `codex:<model>@<effort>` (2.15.0): read `references/codex.md`.
   - Give each role **only** what its template says. Nothing of your reasoning or of another role's report.

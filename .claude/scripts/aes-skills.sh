@@ -6,8 +6,9 @@
 # repository with every skill installed. They live in the user's skills folders, which every worktree and
 # every harness reads, and docs/aes/skills.lock (in git) pins which version the project approved:
 #   ~/.claude/skills/<name>   Claude Code (the orchestrator, Claude roles) and OpenCode (it reads it too)
-#   ~/.agents/skills/<name>   Codex CLI, only when a role is bound to codex (OpenCode reads it too, so it is
-#                             not filled when no role needs it: the same name twice is a conflict there)
+#   ~/.agents/skills/<name>   Codex CLI, when a role is bound to codex or codex is installed here (2.21.0: it can be
+#                             the orchestrator). OpenCode reads it too: a name twice only logs a warning there, and
+#                             the copies are the same version.
 # The lock line is "<name> <version> sha256:<checksum of the folder> <date>"; a copy whose checksum differs
 # is another version than the approved one. Every skill goes to every harness in use: a role loads a skill
 # only when its work needs it (Codex on the backend does not open impeccable; on the front end it does).
@@ -43,9 +44,9 @@ hash_tree() {
 
 claude_dir() { printf '%s\n' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"; }
 agents_dir() { printf '%s\n' "$HOME/.agents/skills"; }
-uses_codex() {
+uses_codex() {  # a role bound to Codex, or (2.21.0) Codex on this machine: it may be the orchestrator
   local f="$root/.claude/aes.env"
-  [[ -f "$f" ]] && grep -qE '^[[:space:]]*AES_BIND_[A-Z_]+="?codex' "$f"
+  { [[ -f "$f" ]] && grep -qE '^[[:space:]]*AES_BIND_[A-Z_]+="?codex' "$f"; } || command -v codex >/dev/null 2>&1
 }
 dirs() { claude_dir; if uses_codex; then agents_dir; fi; }
 
