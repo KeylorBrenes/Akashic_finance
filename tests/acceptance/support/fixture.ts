@@ -9,7 +9,8 @@ import { requireBinary } from './binary';
 import { admin, databaseUrl } from './database';
 
 type Opciones = { clave?: string; registrar?: (linea: string) => void };
-type Servicio = {
+export type Servicio = {
+  base: string;
   token: string;
   registro: string[];
   guardarToken(valor: string): Promise<void>;
@@ -111,6 +112,7 @@ export const test = base.extend<{ servicio: Servicio }>({
 
     try {
       await use({
+        base: db,
         url,
         token,
         registro,
