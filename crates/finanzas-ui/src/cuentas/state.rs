@@ -11,27 +11,15 @@ pub(crate) enum Listing {
 
 impl Listing {
     pub(crate) fn from_result(result: Result<Vec<Entity>, EntityError>) -> Self {
-        match result {
-            Ok(entities) => Self::Loaded(entities),
-            Err(error) => Self::Failed(error),
-        }
+        result.map(Self::Loaded).unwrap_or_else(Self::Failed)
     }
 
     pub(crate) fn retry(&mut self) -> bool {
-        if matches!(self, Self::Failed(_)) {
+        let failed = matches!(self, Self::Failed(_));
+        if failed {
             *self = Self::Retrying;
-            true
-        } else {
-            false
         }
-    }
-
-    pub(crate) fn is_error(&self) -> bool {
-        matches!(self, Self::Failed(_))
-    }
-
-    pub(crate) fn shows_retry(&self) -> bool {
-        matches!(self, Self::Failed(_) | Self::Retrying)
+        failed
     }
 }
 
@@ -47,8 +35,6 @@ mod tests {
             senders: vec!["a@b.c".into()],
         };
         let mut state = Listing::Loading;
-        assert!(!state.is_error());
-        assert!(!state.shows_retry());
         assert!(!state.retry());
         assert_eq!(
             Listing::from_result(Ok(vec![entity])),
@@ -64,12 +50,9 @@ mod tests {
             Listing::Failed(EntityError::Rejected)
         );
         state = Listing::from_result(Err(EntityError::Network));
-        assert!(state.is_error());
-        assert!(state.shows_retry());
+        assert!(matches!(state, Listing::Failed(_)));
         assert!(state.retry());
         assert_eq!(state, Listing::Retrying);
-        assert!(!state.is_error());
-        assert!(state.shows_retry());
         assert!(!state.retry());
         assert_eq!(
             Listing::from_result(Err(EntityError::Body)),

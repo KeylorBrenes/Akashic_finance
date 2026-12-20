@@ -1,9 +1,6 @@
 use super::{state::Listing, texts};
 use crate::{api::entities, token::TokenSource};
-use akashic_ui::{
-    metrics::{BUTTON_RADIUS, CARD_RADIUS, SPACING},
-    theme::RosaDeTe as Tea,
-};
+use akashic_ui::{metrics::*, theme::RosaDeTe as Tea};
 use finanzas_contract::Entity;
 use gpui_kit::{base::TestTextExt, prelude::*, *};
 use std::sync::Arc;
@@ -38,18 +35,15 @@ impl CuentasView {
     }
 
     fn query(&self, window: &Window, cx: &mut Context<Self>) {
-        let url = self.url.clone();
-        let token = self.token.clone();
+        let (url, token) = (self.url.clone(), self.token.clone());
         let request = cx.background_spawn(async move { entities::list(&url, token.as_ref()) });
         cx.spawn_in(window, async move |view, cx| {
             let result = request.await;
             view.update_in(cx, |view, window, cx| {
+                let failed = result.is_err();
                 view.state = Listing::from_result(result);
-                if view.state.is_error() {
-                    window.focus(&view.retry, cx);
-                } else {
-                    window.focus(&view.return_focus, cx);
-                }
+                let focus = [&view.return_focus, &view.retry][usize::from(failed)];
+                window.focus(focus, cx);
                 cx.notify();
             })
         })
@@ -66,150 +60,73 @@ impl CuentasView {
 
 impl Render for CuentasView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let status = texts::status(&self.state);
-        let add = div()
-            .id("agregar-entidad")
-            .test_support()
-            .track_focus(&self.add)
-            .role(Role::Button)
-            .aria_label(texts::ADD)
-            .cursor_pointer()
-            .px(px(SPACING[3]))
-            .py(px(SPACING[1]))
-            .rounded(px(BUTTON_RADIUS))
-            .bg(Tea::WINE)
-            .text_color(Tea::CARD)
-            .text_size(px(14.))
-            .focus(|style| style.border_2().border_color(Tea::GOLD))
-            .child(texts::ADD.test_text(texts::ADD));
-        let header = div()
-            .flex()
-            .items_end()
-            .justify_between()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(SPACING[0]))
-                    .child(
-                        div()
-                            .text_size(px(38.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(Tea::INK)
-                            .child(texts::TITLE.test_text(texts::TITLE)),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(16.))
-                            .text_color(Tea::MUTED)
-                            .child(texts::PRIVACY.test_text(texts::PRIVACY)),
-                    ),
-            )
-            .child(add);
         let content = match &self.state {
             Listing::Loaded(entities) if !entities.is_empty() => table(entities),
-            _ => {
-                let mut panel = div().flex().flex_col().items_start().gap(px(SPACING[3]));
-                if let Some(message) = status {
-                    let text = SharedString::from(message.clone());
-                    panel = panel.child(
-                        div()
-                            .id("entidades-estado")
-                            .test_support()
-                            .role(Role::Status)
-                            .aria_label(message)
-                            .child(text.clone().test_text(text)),
-                    );
-                }
-                if self.state.shows_retry() {
-                    panel = panel.child(
-                        div()
-                            .id("cuentas-retry")
-                            .test_support()
-                            .track_focus(&self.retry)
-                            .role(Role::Button)
-                            .aria_label(texts::RETRY)
-                            .cursor_pointer()
-                            .px(px(SPACING[3]))
-                            .py(px(SPACING[1]))
-                            .rounded(px(BUTTON_RADIUS))
-                            .bg(Tea::SOFT)
-                            .border_2()
-                            .border_color(Tea::LINE)
-                            .focus(|style| style.border_color(Tea::WINE))
-                            .hover(|style| style.bg(Tea::BLUSH))
-                            .on_click(cx.listener(Self::retry))
-                            .child(texts::RETRY.test_text(texts::RETRY)),
-                    );
-                }
-                panel
-            }
+            _ => status(&self.state, &self.retry, cx),
         };
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .gap(px(SPACING[4]))
-            .px(px(SPACING[7]))
-            .py(px(SPACING[6]))
-            .bg(Tea::PAPER)
-            .text_color(Tea::INK)
-            .child(header)
-            .child(div().h(px(1.)).w_full().bg(Tea::LINE))
-            .child(
-                div()
-                    .flex_1()
-                    .bg(Tea::CARD)
-                    .border_1()
-                    .border_color(Tea::LINE)
-                    .rounded(px(CARD_RADIUS))
-                    .p(px(SPACING[4]))
-                    .child(content),
-            )
+        let root = div().size_full().flex().flex_col().bg(Tea::PAPER);
+        let root = root.text_color(Tea::INK).p(px(SPACING[6]));
+        let root = root.gap(px(SPACING[4])).child(heading(&self.add));
+        let root = root.child(div().h(px(1.)).w_full().bg(Tea::LINE));
+        let card = div().flex_1().bg(Tea::CARD).border_1();
+        let card = card.border_color(Tea::LINE).rounded(px(CARD_RADIUS));
+        let card = card.p(px(SPACING[4])).child(content);
+        root.child(card)
     }
 }
 
+fn heading(add_focus: &FocusHandle) -> Div {
+    let title = texts::TITLE;
+    let title = div().text_size(px(38.)).child(title.test_text(title));
+    let privacy = div().child(texts::PRIVACY.test_text(texts::PRIVACY));
+    let labels = div().flex().flex_col().child(title).child(privacy);
+    let row = div().flex().items_end().justify_between().child(labels);
+    let a = div().id("agregar-entidad").test_support();
+    let a = a.track_focus(add_focus).role(Role::Button);
+    let a = a.aria_label(texts::ADD).px(px(SPACING[3]));
+    let a = a
+        .py(px(SPACING[1]))
+        .rounded(px(BUTTON_RADIUS))
+        .bg(Tea::WINE);
+    let a = a.text_color(Tea::CARD);
+    let a = a.focus(|s| s.border_2().border_color(Tea::WINE));
+    let a = a.child(texts::ADD.test_text(texts::ADD));
+    row.child(a)
+}
+
+fn status(state: &Listing, focus: &FocusHandle, cx: &mut Context<CuentasView>) -> Div {
+    let mut panel = div().flex().flex_col().items_start().gap(px(SPACING[3]));
+    if let Some(message) = texts::status(state) {
+        let text = SharedString::from(message.clone());
+        let block = div().id("entidades-estado").test_support();
+        let block = block.role(Role::Status).aria_label(message);
+        panel = panel.child(block.child(text.clone().test_text(text)));
+    }
+    if matches!(state, Listing::Failed(_) | Listing::Retrying) {
+        let r = div().id("cuentas-retry").test_support();
+        let r = r.track_focus(focus).role(Role::Button);
+        let r = r.aria_label(texts::RETRY).px(px(SPACING[3]));
+        let r = r.py(px(SPACING[1])).rounded(px(BUTTON_RADIUS));
+        let r = r.bg(Tea::SOFT);
+        let r = r.on_click(cx.listener(CuentasView::retry));
+        panel = panel.child(r.child(texts::RETRY.test_text(texts::RETRY)));
+    }
+    panel
+}
+
 fn table(entities: &[Entity]) -> Div {
-    let header = div()
-        .flex()
-        .gap(px(SPACING[4]))
-        .pb(px(SPACING[2]))
-        .border_b_1()
-        .border_color(Tea::LINE)
-        .text_color(Tea::MUTED)
-        .text_size(px(13.))
-        .child(
-            div()
-                .w(px(220.))
-                .child(texts::ENTITY.test_text(texts::ENTITY)),
-        )
-        .child(div().child(texts::SENDERS.test_text(texts::SENDERS)));
     let rows = entities.iter().map(|entity| {
-        let name = SharedString::from(entity.name.clone());
-        let senders = entity.senders.iter().map(|sender| {
-            let text = SharedString::from(sender.clone());
-            div().child(text.clone().test_text(text)).into_any_element()
-        });
-        div()
-            .flex()
-            .gap(px(SPACING[4]))
-            .py(px(SPACING[2]))
-            .border_b_1()
-            .border_color(Tea::LINE)
-            .child(
-                div()
-                    .w(px(220.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(name.clone().test_text(name)),
-            )
-            .child(div().flex().flex_col().children(senders))
+        let name = div().w(px(220.)).child(text(entity.name.clone()));
+        let senders = div().child(text(entity.senders.join(", ")));
+        let row = div().flex().gap(px(SPACING[5])).py(px(SPACING[2]));
+        row.child(name).child(senders)
     });
-    div()
-        .flex()
-        .flex_col()
-        .w_full()
-        .child(header)
-        .children(rows)
+    div().flex().flex_col().w_full().children(rows)
+}
+
+fn text(value: String) -> impl IntoElement {
+    let shared = SharedString::from(value.clone());
+    shared.test_text(value)
 }
 
 #[cfg(test)]
@@ -261,17 +178,11 @@ mod tests {
         cx.run_until_parked();
         cx.update(|w, cx| {
             let shown = rendered(w, cx);
-            for expected in [
-                texts::TITLE,
-                texts::PRIVACY,
-                texts::ADD,
-                texts::ENTITY,
-                "Banco Uno",
-                "a@b.c",
-                "d@e.f",
-            ] {
+            for expected in [texts::TITLE, texts::PRIVACY, texts::ADD, "Banco Uno"] {
                 assert!(shown.iter().any(|text| text == expected), "{expected}");
             }
+            assert!(shown.iter().any(|text| text.contains("a@b.c")));
+            assert!(shown.iter().any(|text| text.contains("d@e.f")));
             assert!(!shown.iter().any(|text| text == texts::LOADING));
         });
         assert_eq!(stop()[0].auth.as_deref(), Some("Bearer abc"));

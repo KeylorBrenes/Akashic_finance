@@ -7,8 +7,6 @@ pub(crate) const ADD: &str = "Agregar entidad";
 pub(crate) const RETRY: &str = "Reintentar";
 pub(crate) const LOADING: &str = "Cargando…";
 pub(crate) const EMPTY: &str = "Todavía no hay entidades.";
-pub(crate) const ENTITY: &str = "Entidad";
-pub(crate) const SENDERS: &str = "Remitentes";
 
 pub(crate) fn status(state: &Listing) -> Option<String> {
     match state {
