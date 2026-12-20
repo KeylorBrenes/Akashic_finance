@@ -24,7 +24,6 @@ fn ink() -> InputEditorStyle {
     InputEditorStyle {
         foreground: Tea::INK.into(),
         caret: Tea::WINE.into(),
-        selection: Tea::BLUSH.into(),
         ..Default::default()
     }
 }
@@ -54,19 +53,17 @@ pub(crate) fn button(
 fn field(
     id: &'static str,
     label: &'static str,
-    hint: Option<&'static str>,
     focus: FocusHandle,
     input: impl IntoElement,
 ) -> Div {
     let label = div().child(label.test_text(label)).text_color(Tea::MUTED);
-    let hint = hint.map(|hint| div().text_size(px(14.)).child(hint.test_text(hint)));
     let frame = div().id(id).test_support().track_focus(&focus);
     let frame = frame.w_full().p(px(SPACING[1])).bg(Tea::CARD);
     let frame = frame.border_1().border_color(Tea::LINE);
     let frame = frame.rounded(px(BUTTON_RADIUS));
     let frame = frame.focus(|s| s.border_color(Tea::WINE).border_2());
     let column = div().flex().flex_col().gap(px(SPACING[0]));
-    column.child(label).children(hint).child(frame.child(input))
+    column.child(label).child(frame.child(input))
 }
 
 impl EntityForm {
@@ -84,7 +81,11 @@ impl EntityForm {
                 texts::NAME,
             ));
         });
-        let senders = cx.new(|cx| TextareaState::new(window, cx).rows(4));
+        let senders = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .rows(4)
+                .placeholder(texts::SENDERS_HINT)
+        });
         senders.update(cx, |input, _| {
             input.set_editor_style(ink());
             let area = Role::MultilineTextInput;
@@ -145,15 +146,8 @@ impl EntityForm {
         ));
         let form = div().flex().flex_col().gap(px(SPACING[3])).max_w(px(480.));
         let form = form.child(title);
-        let form = form.child(field("entidad-nombre", texts::NAME, None, name.0, name.1));
-        let hint = Some(texts::SENDERS_HINT);
-        let form = form.child(field(
-            "entidad-remitentes",
-            texts::SENDERS,
-            hint,
-            senders,
-            area,
-        ));
+        let form = form.child(field("entidad-nombre", texts::NAME, name.0, name.1));
+        let form = form.child(field("entidad-remitentes", texts::SENDERS, senders, area));
         form.child(region).child(buttons)
     }
 }

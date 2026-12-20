@@ -24,11 +24,11 @@ impl Listing {
     }
 
     pub(crate) fn add(&mut self, entity: Entity) -> bool {
-        let loaded = matches!(self, Self::Loaded(_));
-        if let Self::Loaded(entities) = self {
-            entities.push(entity);
+        match self {
+            Self::Loaded(entities) => entities.push(entity),
+            _ => return false,
         }
-        loaded
+        true
     }
 }
 

@@ -82,7 +82,6 @@ impl CuentasView {
             let form = EntityForm::new(window, cx);
             form.focus(Field::Name, window, cx);
             self.form = Some(form);
-            self.submission = Submission::Idle;
             self.notice = None;
             cx.notify();
         }
