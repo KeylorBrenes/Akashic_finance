@@ -1,8 +1,12 @@
 # AES — the project's CI workflow (layer L3). See standard/05 §12, 07 §7–9 and profiles/reference/claude-code-subagents/README.md.
 #
-# Two protected branches: dev (what is integrated) and main (what is released). A single "aes" job (the
-# required check of both rulesets). First the route is checked: only releases (dev → main) and
-# hotfixes (branches of a BUG-NNN) reach main. Then, depending on the branch:
+# Two protected branches: dev (what is integrated) and main (what is released). Three jobs (2.22.0):
+#   checks          everything below but the second review, cheapest first (a broken build is red in minutes)
+#   second review   Open Code Review on a task's PR, at the same time as the checks, reused for the same diff
+#   aes             the required check of both rulesets: green only if both are (a gate of a few seconds)
+# Before 2.22.0 it was one job, and the review (most of a task's CI) ran before the build and the tests.
+# First the route is checked: only releases (dev → main) and hotfixes (branches of a BUG-NNN) reach main.
+# Then, depending on the branch:
 #   spec/<ID>         build/test + RED of the new verification commands + regression
 #   qa/<ID>           stabilization gate + build/test + RED of the tests of <ID> (with traceability)
 #                     and of its new verification commands + the regression of accepted items (green)
@@ -49,7 +53,7 @@ env:
   AES_REQUIRE_VERIFIED: ${{ vars.AES_REQUIRE_VERIFIED || '0' }}   # 2.1: merging is the approval (06 §8)
 
 jobs:
-  aes:
+  checks:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout (full history to compare with the base)
@@ -101,6 +105,11 @@ jobs:
         run: |
           echo "::error::$MSG"
           exit 1
+
+      # A language or an ecosystem the adapter does not declare stops CI here, in seconds, not after the stack's
+      # setup (2.22.0; a project's PR #64 waited minutes to learn that 'sql' was not declared).
+      - name: Stack declarations (ecosystems, languages, audits)
+        run: bash "$AES_CI/stack-check.sh"
 
       - name: main contained in dev
         if: ${{ steps.ctx.outputs.kind == 'release' || (github.event_name == 'push' && github.ref_name == 'dev') }}
@@ -211,7 +220,6 @@ jobs:
           echo "markers=$(bash "$AES_CI/label-approver.sh" aes:markers-approved)" >> "$GITHUB_OUTPUT"
           echo "verified=$(bash "$AES_CI/label-approver.sh" aes:verified)" >> "$GITHUB_OUTPUT"
           echo "budget=$(bash "$AES_CI/label-approver.sh" aes:budget-approved)" >> "$GITHUB_OUTPUT"
-          echo "dismissed=$(bash "$AES_CI/label-approver.sh" aes:review-dismissed)" >> "$GITHUB_OUTPUT"
 
       # ---------- Stabilization gate (02 §9) ----------
       - name: Stabilization gate
@@ -277,27 +285,6 @@ jobs:
           base=$(git merge-base "$AES_BASE" HEAD)
           semgrep scan --config "$SEMGREP_RULES" --baseline-commit "$base" --metrics=off --severity WARNING --severity INFO || true
           semgrep scan --config "$SEMGREP_RULES" --baseline-commit "$base" --metrics=off --severity ERROR --error
-
-      # ---------- Second review (05 §7.1; Open Code Review in native mode, optional) ----------
-      # A model of its own (ideally of a family other than the programmer's and the verifier's) reviews
-      # the task's diff with the story and the task as context. It annotates the PR and keeps one comment;
-      # only a new critical finding fails, unless the human dismisses it with aes:review-dismissed.
-      # Without the AES_OCR_TOKEN secret it is skipped with a warning. Before restoring the suite, like SAST.
-      - name: Second review of the task (Open Code Review)
-        if: ${{ steps.ctx.outputs.kind == 'task' && (vars.AES_OCR_REVIEW || '1') != '0' }}
-        env:
-          ITEM: ${{ steps.ctx.outputs.item }}
-          TASK: ${{ steps.ctx.outputs.task }}
-          OCR_LLM_TOKEN: ${{ secrets.AES_OCR_TOKEN }}
-          OCR_LLM_URL: ${{ vars.AES_OCR_URL }}
-          OCR_LLM_MODEL: ${{ vars.AES_OCR_MODEL }}
-          OCR_LLM_PROTOCOL: ${{ vars.AES_OCR_PROTOCOL || 'openai' }}
-          AES_OCR_EFFORT: ${{ vars.AES_OCR_EFFORT || 'medium' }}
-          DISMISSED: ${{ steps.approvals.outputs.dismissed }}
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-        run: bash "$AES_CI/ocr-review.sh"
 
       # ---------- Interface detector (05 §7; impeccable, if installed) ----------
       - name: Interface detector on what the task changes (impeccable)
@@ -592,3 +579,138 @@ jobs:
             exit 1
           fi
           echo "Verification approved."
+
+  # ---------- Second review (05 §7.1; Open Code Review in native mode, optional) ----------
+  # A model of its own (ideally of a family other than the programmer's and the verifier's) reviews the
+  # task's diff with the story and the task as context. It annotates the PR and keeps one comment; only a
+  # new critical finding fails, unless the human dismisses it with aes:review-dismissed, and a critical one
+  # that only says the code does not build never does (the build decides). Without the AES_OCR_TOKEN
+  # secret it is skipped with a warning.
+  # 2.22.0: a job of its own, at the same time as the checks (it was most of a task's CI, before the build),
+  # and the same diff is not reviewed twice: a label, an approval, an edited description or a merge of dev
+  # that leaves the task's lines alone reuse the earlier review from the cache, without calling the model.
+  ocr:
+    name: second review
+    if: ${{ github.event_name == 'pull_request' && (vars.AES_OCR_REVIEW || '1') != '0' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (full history to compare with the base)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: AES scripts from the target branch
+        env:
+          BASE: ${{ format('origin/{0}', github.base_ref) }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+          TARGET: ${{ github.base_ref }}
+        run: |
+          # As in the job checks: from a protected branch, never from the agent's.
+          SCRIPTS="$BASE"
+          if [[ "$HEAD_BRANCH" == dev && "$TARGET" == main ]]; then SCRIPTS=origin/dev; fi
+          mkdir -p "$RUNNER_TEMP/aes"
+          for f in aes-ctx.sh aes-own-diff.sh label-approver.sh ocr-review.sh ocr-report.mjs; do
+            if git cat-file -e "$SCRIPTS:ci/$f" 2>/dev/null; then
+              git show "$SCRIPTS:ci/$f" > "$RUNNER_TEMP/aes/$f"
+            elif [[ -f "ci/$f" ]]; then
+              echo "::warning::ci/$f does not exist in the base yet: the branch's copy is used (only in the PR that introduces it)."
+              cp "ci/$f" "$RUNNER_TEMP/aes/$f"
+            fi
+          done
+          echo "AES_CI=$RUNNER_TEMP/aes" >> "$GITHUB_ENV"
+          echo "AES_BASE=$BASE" >> "$GITHUB_ENV"
+          lang=$(git show "$BASE:.claude/aes.env" 2>/dev/null | sed -nE 's/^AES_LANG="?([a-z]+)"?.*/\1/p' | head -n1)
+          echo "AES_LANG=${lang:-en}" >> "$GITHUB_ENV"
+
+      - name: AES context (what runs on this branch)
+        id: ctx
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+          TARGET: ${{ github.base_ref }}
+        run: |
+          BASE="$AES_BASE" bash "$AES_CI/aes-ctx.sh" | tee -a "$GITHUB_OUTPUT"
+
+      # The job checks removes aes:review-dismissed after new commits of the PR's own; this job runs at the same
+      # time, so it does not count on that: a dismissal holds only while the PR's own changes are the same.
+      - name: Dismissed by the human (aes:review-dismissed)
+        id: approvals
+        if: ${{ steps.ctx.outputs.kind == 'task' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          ACTION: ${{ github.event.action }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          d=$(bash "$AES_CI/label-approver.sh" aes:review-dismissed)
+          if [[ "$d" == 1 && "$ACTION" == synchronize ]] && ! bash "$AES_CI/aes-own-diff.sh" "$BEFORE" "$AFTER" "$AES_BASE"; then
+            echo "aes:review-dismissed was put on before new changes of the PR's own: it does not cover them."; d=0
+          fi
+          echo "dismissed=$d" >> "$GITHUB_OUTPUT"
+
+      - name: Second review's key (the diff, the context, the model)
+        id: key
+        if: ${{ steps.ctx.outputs.kind == 'task' }}
+        env:
+          ITEM: ${{ steps.ctx.outputs.item }}
+          TASK: ${{ steps.ctx.outputs.task }}
+          OCR_LLM_TOKEN: ${{ secrets.AES_OCR_TOKEN }}
+          OCR_LLM_URL: ${{ vars.AES_OCR_URL }}
+          OCR_LLM_MODEL: ${{ vars.AES_OCR_MODEL }}
+          OCR_LLM_PROTOCOL: ${{ vars.AES_OCR_PROTOCOL || 'openai' }}
+          AES_OCR_EFFORT: ${{ vars.AES_OCR_EFFORT || 'medium' }}
+        run: echo "key=$(bash "$AES_CI/ocr-review.sh" --key)" >> "$GITHUB_OUTPUT"
+
+      - name: An earlier review of the same diff
+        if: ${{ steps.key.outputs.key != '' }}
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/aes-ocr-cache
+          key: aes-ocr-${{ steps.key.outputs.key }}
+
+      - name: Second review of the task (Open Code Review)
+        id: ocr
+        if: ${{ steps.ctx.outputs.kind == 'task' }}
+        env:
+          ITEM: ${{ steps.ctx.outputs.item }}
+          TASK: ${{ steps.ctx.outputs.task }}
+          OCR_LLM_TOKEN: ${{ secrets.AES_OCR_TOKEN }}
+          OCR_LLM_URL: ${{ vars.AES_OCR_URL }}
+          OCR_LLM_MODEL: ${{ vars.AES_OCR_MODEL }}
+          OCR_LLM_PROTOCOL: ${{ vars.AES_OCR_PROTOCOL || 'openai' }}
+          AES_OCR_EFFORT: ${{ vars.AES_OCR_EFFORT || 'medium' }}
+          AES_OCR_CACHE: ${{ runner.temp }}/aes-ocr-cache
+          DISMISSED: ${{ steps.approvals.outputs.dismissed }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: bash "$AES_CI/ocr-review.sh"
+
+      # Also when the review failed: a critical finding is what the human may dismiss, and then it is reused.
+      - name: Keep the review for the same diff
+        if: ${{ always() && steps.ocr.outputs.saved == '1' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/aes-ocr-cache
+          key: aes-ocr-${{ steps.key.outputs.key }}
+
+  # ---------- The required check (both rulesets): "aes" ----------
+  # Green only if the checks passed and the second review passed or did not apply. Its name is the one the
+  # rulesets already require, so no repository changes its rules. It also runs when a job failed or was
+  # cancelled, to say so: a newer run of the same commit replaces it.
+  aes:
+    needs: [checks, ocr]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: The checks and the second review
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          OCR: ${{ needs.ocr.result }}
+        run: |
+          echo "checks: $CHECKS · second review: $OCR"
+          [[ "$CHECKS" == success ]] || { echo "::error::The job checks ended with '$CHECKS': its log says which step."; exit 1; }
+          [[ "$OCR" == success || "$OCR" == skipped ]] || { echo "::error::The job 'second review' ended with '$OCR': its log and the PR's comment say why."; exit 1; }
+          echo "Green."
