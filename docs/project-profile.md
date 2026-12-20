@@ -74,10 +74,10 @@ Brechas de control de los roles en Codex (06 §12, punto 3): los hooks de AES co
 
 ## Adaptador de stack (05 §14)
 - Ecosistemas: `cargo` (auditoría `cargo audit --file <Cargo.lock>`), `npm` (solo `tests/acceptance`, `npm audit`).
-- Lenguajes: `rust` (fmt, clippy `-D warnings`, `cargo test`, ancho de comentarios 100) y `typescript` (`prettier --check`, `tsc --noEmit`).
+- Lenguajes: `rust` (fmt, clippy `-D warnings`, `cargo test`, ancho de comentarios 100), `typescript` (`prettier --check`, `tsc --noEmit`) y `sql` (las pruebas de integración de Rust aplican las migraciones SQLx a PostgreSQL real).
 - Herramientas: `cargo cargo-audit node npm`, instaladas en `.github/actions/aes-stack` (más las bibliotecas de sistema de GPUI).
 - Exenciones (`ci/stack.exempt`): ninguna.
-- Recetas: cargo y npm de `aes-stack`; sin desviaciones.
+- Recetas de `aes-stack`: cargo, npm y SQL con aplicación de migraciones en las pruebas del servidor.
 - Pruebas basadas en propiedades: `proptest`.
 - Reglas de nivel 1 en linter (EN-001): `clippy.toml` con `disallowed-types` (`f32`/`f64` en crates de dinero, con razón) y `disallowed-methods` (`SystemTime::now`/`Utc::now` en `finanzas-domain`); `#![deny(clippy::unwrap_used)]` fuera de pruebas; una comprobación en `stack_validate` de que las crates del cliente solo dependen de `finanzas-contract` entre las del proyecto.
 
