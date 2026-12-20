@@ -129,9 +129,11 @@ impl EntityForm {
         let senders = self.senders.read(cx).focus_handle(cx);
         let area = Textarea::new(&self.senders);
         let message = status.clone().unwrap_or_default();
-        let region = div().id("entidad-estado").test_support();
+        let region = div()
+            .id("entidad-estado")
+            .test_support()
+            .text_color(Tea::WINE);
         let region = region.role(Role::Status).aria_label(message);
-        let region = region.text_color(Tea::WINE);
         let region =
             region.children(status.map(|text| SharedString::from(text.clone()).test_text(text)));
         let title = div().text_size(px(22.)).font_weight(FontWeight::SEMIBOLD);
