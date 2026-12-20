@@ -319,6 +319,38 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn recorre_con_tab_la_navegacion_y_el_reintento_en_error(cx: &mut TestAppContext) {
+        let (url, stop) = serve(vec![
+            Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
+            Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
+            Reply::new("GET", "entities", 500, ""),
+        ]);
+        let token = Arc::new(Source::new(Some("abc")));
+        let (_, cx) = cx.add_window_view(|w, cx| Shell::new(url, token, w, cx));
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.click("nav-cuentas", cx);
+            rendered(w, cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            assert!(focused(w, "cuentas-retry"));
+            for id in ["nav-inicio", "nav-cuentas", "cuentas-retry"] {
+                w.focus_next(cx);
+                rendered(w, cx);
+                assert!(focused(w, id), "Tab hacia {id}");
+            }
+            for id in ["nav-cuentas", "nav-inicio", "cuentas-retry"] {
+                w.focus_prev(cx);
+                rendered(w, cx);
+                assert!(focused(w, id), "Shift+Tab hacia {id}");
+            }
+        });
+        assert_eq!(stop().len(), 3);
+    }
+
+    #[gpui_kit::test]
     fn el_reintento_mantiene_y_devuelve_el_foco(cx: &mut TestAppContext) {
         let (url, stop) = serve(vec![
             Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),

@@ -25,7 +25,7 @@ impl CuentasView {
             url,
             token,
             state: Listing::Loading,
-            retry: cx.focus_handle(),
+            retry: cx.focus_handle().tab_stop(true),
             return_focus,
         };
         view.query(window, cx);
