@@ -75,11 +75,8 @@ impl EntityForm {
         let name = cx.new(|cx| InputState::new(window, cx));
         name.update(cx, |input, _| {
             input.set_editor_style(ink());
-            input.set_accessibility(accessibility(
-                Role::TextInput,
-                "entidad-nombre",
-                texts::NAME,
-            ));
+            let line = Role::TextInput;
+            input.set_accessibility(accessibility(line, "entidad-nombre", texts::NAME));
         });
         let senders = cx.new(|cx| {
             TextareaState::new(window, cx)
@@ -91,10 +88,8 @@ impl EntityForm {
             let area = Role::MultilineTextInput;
             input.set_accessibility(accessibility(area, "entidad-remitentes", texts::SENDERS));
         });
-        let (save, cancel) = (
-            cx.focus_handle().tab_stop(true),
-            cx.focus_handle().tab_stop(true),
-        );
+        let save = cx.focus_handle().tab_stop(true);
+        let cancel = cx.focus_handle().tab_stop(true);
         Self {
             name,
             senders,
