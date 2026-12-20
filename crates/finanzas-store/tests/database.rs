@@ -1,5 +1,6 @@
 mod common;
 use finanzas_store::{CreateEntityError, Database};
+use sqlx::{Connection, PgConnection};
 
 fn correos(buzones: &[&str]) -> Vec<String> {
     let correo = |buzon: &&str| format!("{buzon}@example.com");
@@ -45,6 +46,22 @@ async fn altas_con_los_remitentes_en_orden_opuesto_no_se_bloquean() {
             "{rechazo}"
         );
     }
+}
+
+#[tokio::test]
+async fn un_alta_sin_remitentes_se_rechaza_sin_crear_la_entidad() {
+    let base = common::TestDb::new().await;
+    base.create().await;
+    let db = Database::new(base.url());
+    db.check().await.unwrap();
+    let rechazo = db.create_entity("Sola", &[]).await.unwrap_err();
+    assert!(matches!(rechazo, CreateEntityError::NoSenders), "{rechazo}");
+    let mut conexion = PgConnection::connect(&base.url()).await.unwrap();
+    let filas: i64 = sqlx::query_scalar("SELECT count(*) FROM entities")
+        .fetch_one(&mut conexion)
+        .await
+        .unwrap();
+    assert_eq!(filas, 0);
 }
 
 #[tokio::test]

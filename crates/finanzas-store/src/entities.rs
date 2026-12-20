@@ -9,6 +9,8 @@ pub struct Entity {
 
 #[derive(Debug, thiserror::Error)]
 pub enum CreateEntityError {
+    #[error("Agregá al menos un remitente.")]
+    NoSenders,
     #[error("La dirección {0} ya pertenece a otra entidad.")]
     SenderTaken(String),
     #[error(transparent)]
@@ -29,6 +31,9 @@ impl Database {
         name: &str,
         senders: &[String],
     ) -> Result<Entity, CreateEntityError> {
+        if senders.is_empty() {
+            return Err(CreateEntityError::NoSenders);
+        }
         // Every request takes the address keys in the same order: two of them cannot deadlock.
         let mut senders = senders.to_vec();
         senders.sort_unstable();

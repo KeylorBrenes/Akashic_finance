@@ -9,6 +9,8 @@ use finanzas_contract::{Entity, NewEntity, Problem};
 use finanzas_store::{CreateEntityError, DbError};
 use std::{collections::BTreeSet, sync::Arc};
 
+const NO_SENDERS: &str = "Agregá al menos un remitente.";
+
 /// A request that passed validation: trimmed name and normalized, distinct senders.
 struct ValidEntity {
     name: String,
@@ -45,6 +47,7 @@ pub(super) async fn create(
     let valid = validate(request).map_err(invalid)?;
     let created = state.db.create_entity(&valid.name, &valid.senders).await;
     let entity = created.map_err(|error| match error {
+        CreateEntityError::NoSenders => invalid(NO_SENDERS.into()),
         CreateEntityError::SenderTaken(address) => conflict(&address),
         CreateEntityError::Database(cause) => unavailable(cause),
     })?;
@@ -67,7 +70,7 @@ fn validate(request: NewEntity) -> Result<ValidEntity, String> {
         return Err("Escribí el nombre de la entidad.".into());
     }
     if request.senders.is_empty() {
-        return Err("Agregá al menos un remitente.".into());
+        return Err(NO_SENDERS.into());
     }
     let mut senders = BTreeSet::new();
     for written in &request.senders {
