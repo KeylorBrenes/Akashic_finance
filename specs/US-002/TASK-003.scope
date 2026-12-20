@@ -1,7 +1,0 @@
-crates/finanzas-ui/src/lib.rs
-crates/finanzas-ui/src/cuentas/form.rs
-crates/finanzas-ui/src/cuentas/view.rs
-crates/finanzas-ui/src/cuentas/state.rs
-crates/finanzas-ui/src/cuentas/texts.rs
-crates/finanzas-ui-driver/src/runner.rs
-crates/finanzas-ui-driver/src/step.rs
