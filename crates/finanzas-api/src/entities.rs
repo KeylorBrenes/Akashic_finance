@@ -87,7 +87,8 @@ fn validate(request: NewEntity) -> Result<ValidEntity, String> {
 }
 
 /// The form a sender is compared and stored in, or `None` if it is not a plain ASCII mailbox.
-/// The length limits are those of SMTP and DNS; they also keep the address within a key.
+/// The whole address takes up to 254 bytes, which also keeps it within a key, and each domain
+/// label up to 63. The local part has no limit of its own.
 fn normalize_address(written: &str) -> Option<String> {
     let address = written.trim().to_ascii_lowercase();
     let (local, domain) = address.split_once('@')?;
