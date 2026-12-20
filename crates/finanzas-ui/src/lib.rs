@@ -1,14 +1,14 @@
 pub mod token;
-pub mod api {
-    pub mod entities;
+pub(crate) mod api {
+    pub(crate) mod entities;
     pub(crate) mod health;
     pub(crate) mod session;
 }
 pub mod config;
-pub mod cuentas {
+pub(crate) mod cuentas {
     mod state;
     mod texts;
-    pub mod view;
+    pub(crate) mod view;
 }
 pub mod inicio {
     mod check;

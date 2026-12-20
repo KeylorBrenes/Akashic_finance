@@ -5,13 +5,12 @@ use finanzas_contract::Entity;
 use gpui_kit::{base::TestTextExt, prelude::*, *};
 use std::sync::Arc;
 
-pub struct CuentasView {
+pub(crate) struct CuentasView {
     url: String,
     token: Arc<dyn TokenSource>,
     state: Listing,
     retry: FocusHandle,
     return_focus: FocusHandle,
-    add: FocusHandle,
 }
 
 impl CuentasView {
@@ -28,7 +27,6 @@ impl CuentasView {
             state: Listing::Loading,
             retry: cx.focus_handle(),
             return_focus,
-            add: cx.focus_handle(),
         };
         view.query(window, cx);
         view
@@ -40,10 +38,13 @@ impl CuentasView {
         cx.spawn_in(window, async move |view, cx| {
             let result = request.await;
             view.update_in(cx, |view, window, cx| {
-                let failed = result.is_err();
+                let retrying = matches!(view.state, Listing::Retrying);
                 view.state = Listing::from_result(result);
-                let focus = [&view.return_focus, &view.retry][usize::from(failed)];
-                window.focus(focus, cx);
+                if matches!(view.state, Listing::Failed(_)) {
+                    window.focus(&view.retry, cx);
+                } else if retrying {
+                    window.focus(&view.return_focus, cx);
+                }
                 cx.notify();
             })
         })
@@ -66,8 +67,8 @@ impl Render for CuentasView {
         };
         let root = div().size_full().flex().flex_col().bg(Tea::PAPER);
         let root = root.text_color(Tea::INK).p(px(SPACING[6]));
-        let root = root.gap(px(SPACING[4])).child(heading(&self.add));
-        let root = root.child(div().h(px(1.)).w_full().bg(Tea::LINE));
+        let root = root.gap(px(SPACING[4])).child(heading());
+        let root = root.child(div().w_full().border_t_1().border_color(Tea::LINE));
         let card = div().flex_1().bg(Tea::CARD).border_1();
         let card = card.border_color(Tea::LINE).rounded(px(CARD_RADIUS));
         let card = card.p(px(SPACING[4])).child(content);
@@ -75,23 +76,11 @@ impl Render for CuentasView {
     }
 }
 
-fn heading(add_focus: &FocusHandle) -> Div {
+fn heading() -> Div {
     let title = texts::TITLE;
     let title = div().text_size(px(38.)).child(title.test_text(title));
     let privacy = div().child(texts::PRIVACY.test_text(texts::PRIVACY));
-    let labels = div().flex().flex_col().child(title).child(privacy);
-    let row = div().flex().items_end().justify_between().child(labels);
-    let a = div().id("agregar-entidad").test_support();
-    let a = a.track_focus(add_focus).role(Role::Button);
-    let a = a.aria_label(texts::ADD).px(px(SPACING[3]));
-    let a = a
-        .py(px(SPACING[1]))
-        .rounded(px(BUTTON_RADIUS))
-        .bg(Tea::WINE);
-    let a = a.text_color(Tea::CARD);
-    let a = a.focus(|s| s.border_2().border_color(Tea::WINE));
-    let a = a.child(texts::ADD.test_text(texts::ADD));
-    row.child(a)
+    div().flex().flex_col().child(title).child(privacy)
 }
 
 fn status(state: &Listing, focus: &FocusHandle, cx: &mut Context<CuentasView>) -> Div {
@@ -105,9 +94,12 @@ fn status(state: &Listing, focus: &FocusHandle, cx: &mut Context<CuentasView>) -
     if matches!(state, Listing::Failed(_) | Listing::Retrying) {
         let r = div().id("cuentas-retry").test_support();
         let r = r.track_focus(focus).role(Role::Button);
-        let r = r.aria_label(texts::RETRY).px(px(SPACING[3]));
-        let r = r.py(px(SPACING[1])).rounded(px(BUTTON_RADIUS));
-        let r = r.bg(Tea::SOFT);
+        let r = r.aria_label(texts::RETRY).cursor_pointer();
+        let r = r.px(px(SPACING[3])).py(px(SPACING[1]));
+        let r = r.rounded(px(BUTTON_RADIUS)).bg(Tea::SOFT);
+        let r = r.border_2().border_color(Tea::LINE);
+        let r = r.focus(|s| s.border_color(Tea::WINE));
+        let r = r.hover(|s| s.bg(Tea::BLUSH));
         let r = r.on_click(cx.listener(CuentasView::retry));
         panel = panel.child(r.child(texts::RETRY.test_text(texts::RETRY)));
     }
@@ -178,9 +170,10 @@ mod tests {
         cx.run_until_parked();
         cx.update(|w, cx| {
             let shown = rendered(w, cx);
-            for expected in [texts::TITLE, texts::PRIVACY, texts::ADD, "Banco Uno"] {
+            for expected in [texts::TITLE, texts::PRIVACY, "Banco Uno"] {
                 assert!(shown.iter().any(|text| text == expected), "{expected}");
             }
+            assert!(!shown.iter().any(|text| text == "Agregar entidad"));
             assert!(shown.iter().any(|text| text.contains("a@b.c")));
             assert!(shown.iter().any(|text| text.contains("d@e.f")));
             assert!(!shown.iter().any(|text| text == texts::LOADING));

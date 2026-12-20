@@ -3,7 +3,6 @@ use crate::api::entities::EntityError;
 
 pub(crate) const TITLE: &str = "Cuentas y entidades";
 pub(crate) const PRIVACY: &str = "Tus cuentas son privadas. No tengo acceso a ellas.";
-pub(crate) const ADD: &str = "Agregar entidad";
 pub(crate) const RETRY: &str = "Reintentar";
 pub(crate) const LOADING: &str = "Cargando…";
 pub(crate) const EMPTY: &str = "Todavía no hay entidades.";

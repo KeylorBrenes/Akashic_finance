@@ -8,7 +8,7 @@ use reqwest::{
 use std::time::Duration;
 
 #[derive(Debug, PartialEq)]
-pub enum EntityError {
+pub(crate) enum EntityError {
     TokenUnavailable,
     MissingToken,
     Rejected,
@@ -19,7 +19,7 @@ pub enum EntityError {
     Body,
 }
 
-pub fn list(base_url: &str, source: &dyn TokenSource) -> Result<Vec<Entity>, EntityError> {
+pub(crate) fn list(base_url: &str, source: &dyn TokenSource) -> Result<Vec<Entity>, EntityError> {
     let response = send(base_url, source, Method::GET, None)?;
     match response.status() {
         StatusCode::OK => response.json().map_err(|_| EntityError::Body),
@@ -28,7 +28,9 @@ pub fn list(base_url: &str, source: &dyn TokenSource) -> Result<Vec<Entity>, Ent
     }
 }
 
-pub fn create(
+// The entity form of TASK-003 consumes the POST client.
+#[allow(dead_code)]
+pub(crate) fn create(
     base_url: &str,
     source: &dyn TokenSource,
     entity: &NewEntity,

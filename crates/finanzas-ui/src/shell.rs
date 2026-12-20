@@ -35,7 +35,10 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Self {
         let inicio = cx.new(|cx| InicioView::new(url.clone(), token.clone(), window, cx));
-        let (nav_inicio, nav_cuentas) = (cx.focus_handle(), cx.focus_handle());
+        let (nav_inicio, nav_cuentas) = (
+            cx.focus_handle().tab_stop(true),
+            cx.focus_handle().tab_stop(true),
+        );
         Self {
             url,
             token,
@@ -47,6 +50,10 @@ impl Shell {
     }
 
     fn go(&mut self, destination: Destination, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(destination, Destination::Cuentas) && matches!(&self.screen, Screen::Cuentas(_))
+        {
+            return;
+        }
         match destination {
             Destination::Inicio => {
                 self.screen = Screen::Inicio;
@@ -76,7 +83,8 @@ impl Render for Shell {
         let home = home.aria_label(HOME).px(px(SPACING[3])).py(px(SPACING[1]));
         let home = home.rounded(px(BUTTON_RADIUS)).bg(home_bg);
         let home = home.text_color(home_ink);
-        let home = home.focus(|s| s.border_2().border_color(Tea::WINE));
+        let home = home.border_2().border_color(Tea::LINE);
+        let home = home.focus(|s| s.border_color(Tea::WINE));
         let home = home.on_click(cx.listener(|s, _, w, c| s.go(Destination::Inicio, w, c)));
         let home = home.child(HOME.test_text(HOME));
         let acc_bg = if accounts_on { Tea::BLUSH } else { Tea::SIDE };
@@ -89,10 +97,13 @@ impl Render for Shell {
             .py(px(SPACING[1]));
         let acc = acc.rounded(px(BUTTON_RADIUS)).bg(acc_bg);
         let acc = acc.text_color(acc_ink);
-        let acc = acc.focus(|s| s.border_2().border_color(Tea::WINE));
+        let acc = acc.border_2().border_color(Tea::LINE);
+        let acc = acc.focus(|s| s.border_color(Tea::WINE));
         let acc = acc.on_click(cx.listener(|s, _, w, c| s.go(Destination::Cuentas, w, c)));
         let acc = acc.child(ACCOUNTS.test_text(ACCOUNTS));
-        let brand = div().text_size(px(24.)).font_weight(FontWeight::SEMIBOLD);
+        let brand = div()
+            .text_size(px(SPACING[5]))
+            .font_weight(FontWeight::SEMIBOLD);
         let brand = brand.text_color(Tea::WINE).px(px(SPACING[5]));
         let brand = brand.py(px(SPACING[4])).child(BRAND.test_text(BRAND));
         let nav = div().flex().flex_col().gap(px(SPACING[1]));
@@ -175,7 +186,77 @@ mod tests {
             assert!(shown.iter().any(|text| text == "Banco Uno"));
             assert!(shown.iter().any(|text| text == "avisos@banco.example"));
             assert!(focused(w, "nav-cuentas"));
+            w.click("nav-cuentas", cx);
+            let shown = rendered(w, cx);
+            assert!(shown.iter().any(|text| text == "Banco Uno"));
+            assert!(!shown.iter().any(|text| text == "Cargando…"));
+            assert!(focused(w, "nav-cuentas"));
             w.click("nav-inicio", cx);
+            let shown = rendered(w, cx);
+            assert!(focused(w, "nav-inicio"));
+            assert!(shown.iter().any(|text| text == "Akashic · Finanzas"));
+        });
+        assert_eq!(stop().len(), 3);
+    }
+
+    #[gpui_kit::test]
+    fn conserva_el_foco_en_una_consulta_correcta(cx: &mut TestAppContext) {
+        let (url, stop) = serve(initial_replies(Reply::new(
+            "GET",
+            "entities",
+            200,
+            r#"[{"id":"7","name":"Banco Uno","senders":["avisos@banco.example"]}]"#,
+        )));
+        let token = Arc::new(Source::new(Some("abc")));
+        let (_, cx) = cx.add_window_view(|w, cx| Shell::new(url, token, w, cx));
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            w.click("nav-cuentas", cx);
+            rendered(w, cx);
+            w.focus_prev(cx);
+            rendered(w, cx);
+            assert!(focused(w, "nav-inicio"));
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            let shown = rendered(w, cx);
+            assert!(shown.iter().any(|text| text == "Banco Uno"));
+            assert!(focused(w, "nav-inicio"));
+        });
+        assert_eq!(stop().len(), 3);
+    }
+
+    #[gpui_kit::test]
+    fn activa_la_navegacion_con_enter_y_espacio(cx: &mut TestAppContext) {
+        let (url, stop) = serve(initial_replies(Reply::new(
+            "GET",
+            "entities",
+            200,
+            r#"[{"id":"7","name":"Banco Uno","senders":["avisos@banco.example"]}]"#,
+        )));
+        let token = Arc::new(Source::new(Some("abc")));
+        let (_, cx) = cx.add_window_view(|w, cx| Shell::new(url, token, w, cx));
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            w.click("nav-inicio", cx);
+            assert!(focused(w, "nav-inicio"));
+            w.focus_next(cx);
+            rendered(w, cx);
+            assert!(focused(w, "nav-cuentas"));
+            w.press("enter", cx);
+            let shown = rendered(w, cx);
+            assert!(focused(w, "nav-cuentas"));
+            assert!(shown.iter().any(|text| text == "Cargando…"));
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            w.focus_prev(cx);
+            rendered(w, cx);
+            assert!(focused(w, "nav-inicio"));
+            w.press("space", cx);
             let shown = rendered(w, cx);
             assert!(focused(w, "nav-inicio"));
             assert!(shown.iter().any(|text| text == "Akashic · Finanzas"));
