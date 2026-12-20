@@ -32,20 +32,6 @@ impl Listing {
     }
 }
 
-#[derive(Default)]
-pub(crate) struct Queries(u64);
-
-impl Queries {
-    pub(crate) fn start(&mut self) -> u64 {
-        self.0 += 1;
-        self.0
-    }
-
-    pub(crate) fn is_latest(&self, ticket: u64) -> bool {
-        self.0 == ticket
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Field {
     Name,
@@ -145,14 +131,6 @@ mod tests {
             assert!(state.start(), "se puede reintentar tras un error");
             state = Submission::Idle;
         }
-    }
-
-    #[test]
-    fn solo_la_consulta_mas_reciente_es_vigente() {
-        let mut queries = Queries::default();
-        let (old, recent) = (queries.start(), queries.start());
-        assert!(!queries.is_latest(old));
-        assert!(queries.is_latest(recent));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 use super::{
     form::{self, Emphasis, EntityForm},
-    state::{Field, Listing, Queries, Submission},
+    state::{Field, Listing, Submission},
     texts,
 };
 use crate::{api::entities, token::TokenSource};
@@ -13,7 +13,7 @@ pub(crate) struct CuentasView {
     url: String,
     token: Arc<dyn TokenSource>,
     state: Listing,
-    queries: Queries,
+    queries: u64,
     retry: FocusHandle,
     add: FocusHandle,
     return_focus: FocusHandle,
@@ -34,7 +34,7 @@ impl CuentasView {
             url,
             token,
             state: Listing::Loading,
-            queries: Queries::default(),
+            queries: 0,
             retry: cx.focus_handle().tab_stop(true),
             add: cx.focus_handle().tab_stop(true),
             return_focus,
@@ -47,13 +47,14 @@ impl CuentasView {
     }
 
     fn query(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let ticket = self.queries.start();
+        self.queries += 1;
+        let ticket = self.queries;
         let (url, token) = (self.url.clone(), self.token.clone());
         let request = cx.background_spawn(async move { entities::list(&url, token.as_ref()) });
         cx.spawn_in(window, async move |view, cx| {
             let result = request.await;
             view.update_in(cx, move |view, window, cx| {
-                if !view.queries.is_latest(ticket) {
+                if view.queries != ticket {
                     return;
                 }
                 let retrying = matches!(view.state, Listing::Retrying);
