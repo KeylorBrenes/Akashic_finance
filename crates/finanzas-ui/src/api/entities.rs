@@ -8,7 +8,7 @@ use reqwest::{
 use std::time::Duration;
 
 #[derive(Debug, PartialEq)]
-pub(crate) enum EntityError {
+pub enum EntityError {
     TokenUnavailable,
     MissingToken,
     Rejected,
@@ -19,7 +19,7 @@ pub(crate) enum EntityError {
     Body,
 }
 
-pub(crate) fn list(base_url: &str, source: &dyn TokenSource) -> Result<Vec<Entity>, EntityError> {
+pub fn list(base_url: &str, source: &dyn TokenSource) -> Result<Vec<Entity>, EntityError> {
     let response = send(base_url, source, Method::GET, None)?;
     match response.status() {
         StatusCode::OK => response.json().map_err(|_| EntityError::Body),
@@ -28,7 +28,7 @@ pub(crate) fn list(base_url: &str, source: &dyn TokenSource) -> Result<Vec<Entit
     }
 }
 
-pub(crate) fn create(
+pub fn create(
     base_url: &str,
     source: &dyn TokenSource,
     entity: &NewEntity,
@@ -175,8 +175,11 @@ pub(crate) mod tests {
             senders: vec!["a@b.c".into()],
         };
         let created = r#"{"id":"9","name":"Banco","senders":["a@b.c"]}"#;
-        let invalid = r#"{"type":"https://akashic.local/problems/invalid-entity","title":"Entidad no válida","status":422,"detail":"Revisá esta dirección: x"}"#;
-        let conflict = r#"{"type":"https://akashic.local/problems/sender-conflict","title":"Remitente en uso","status":409,"detail":"La dirección a@b.c ya pertenece a otra entidad."}"#;
+        let invalid = r#"{"type":"https://akashic.local/problems/invalid-entity",
+"title":"Entidad no válida","status":422,"detail":"Revisá esta dirección: x"}"#;
+        let conflict = r#"{"type":"https://akashic.local/problems/sender-conflict",
+"title":"Remitente en uso","status":409,
+"detail":"La dirección a@b.c ya pertenece a otra entidad."}"#;
         for (code, body, expected) in [
             (201, created, Ok(ok)),
             (401, "", Err(EntityError::Rejected)),
