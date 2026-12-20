@@ -1,0 +1,182 @@
+use crate::cuentas::{state::Field, texts};
+use akashic_ui::{metrics::*, theme::RosaDeTe as Tea};
+use finanzas_contract::NewEntity;
+use gpui_kit::base::input::{InputAccessibility, InputEditorStyle, InputState, TextareaState};
+use gpui_kit::base::{Input, TestTextExt, Textarea};
+use gpui_kit::{prelude::*, *};
+
+struct InputsReady;
+impl Global for InputsReady {}
+
+pub(crate) struct EntityForm {
+    name: Entity<InputState>,
+    senders: Entity<TextareaState>,
+    save: FocusHandle,
+    cancel: FocusHandle,
+}
+
+pub(crate) fn senders_of(text: &str) -> Vec<String> {
+    let lines = text.lines().filter(|line| !line.trim().is_empty());
+    lines.map(str::to_owned).collect()
+}
+
+fn ink() -> InputEditorStyle {
+    InputEditorStyle {
+        foreground: Tea::INK.into(),
+        caret: Tea::WINE.into(),
+        selection: Tea::BLUSH.into(),
+        ..Default::default()
+    }
+}
+
+fn accessibility(role: Role, id: &'static str, label: &'static str) -> InputAccessibility {
+    let named = InputAccessibility::new(Some(role)).with_label(Some(label.into()));
+    named.with_accessibility_id(Some(id.into()))
+}
+
+pub(crate) fn button(
+    id: &'static str,
+    label: &'static str,
+    focus: &FocusHandle,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let button = div().id(id).test_support();
+    let button = button.track_focus(focus).role(Role::Button);
+    let button = button.aria_label(label).cursor_pointer();
+    let button = button.px(px(SPACING[3])).py(px(SPACING[1]));
+    let button = button.rounded(px(BUTTON_RADIUS)).bg(Tea::SOFT);
+    let button = button.border_2().border_color(Tea::LINE);
+    let button = button.focus(|s| s.border_color(Tea::WINE));
+    let button = button.hover(|s| s.bg(Tea::BLUSH)).on_click(on_click);
+    button.child(label.test_text(label))
+}
+
+fn field(
+    id: &'static str,
+    label: &'static str,
+    hint: Option<&'static str>,
+    focus: FocusHandle,
+    input: impl IntoElement,
+) -> Div {
+    let label = div().child(label.test_text(label)).text_color(Tea::MUTED);
+    let hint = hint.map(|hint| div().text_size(px(14.)).child(hint.test_text(hint)));
+    let frame = div().id(id).test_support().track_focus(&focus);
+    let frame = frame.w_full().p(px(SPACING[1])).bg(Tea::CARD);
+    let frame = frame.border_1().border_color(Tea::LINE);
+    let frame = frame.rounded(px(BUTTON_RADIUS));
+    let frame = frame.focus(|s| s.border_color(Tea::WINE).border_2());
+    let column = div().flex().flex_col().gap(px(SPACING[0]));
+    column.child(label).children(hint).child(frame.child(input))
+}
+
+impl EntityForm {
+    pub(crate) fn new<V: 'static>(window: &mut Window, cx: &mut Context<V>) -> Self {
+        if !cx.has_global::<InputsReady>() {
+            gpui_kit::init(cx);
+            cx.set_global(InputsReady);
+        }
+        let name = cx.new(|cx| InputState::new(window, cx));
+        name.update(cx, |input, _| {
+            input.set_editor_style(ink());
+            input.set_accessibility(accessibility(
+                Role::TextInput,
+                "entidad-nombre",
+                texts::NAME,
+            ));
+        });
+        let senders = cx.new(|cx| TextareaState::new(window, cx).rows(4));
+        senders.update(cx, |input, _| {
+            input.set_editor_style(ink());
+            let area = Role::MultilineTextInput;
+            input.set_accessibility(accessibility(area, "entidad-remitentes", texts::SENDERS));
+        });
+        let (save, cancel) = (
+            cx.focus_handle().tab_stop(true),
+            cx.focus_handle().tab_stop(true),
+        );
+        Self {
+            name,
+            senders,
+            save,
+            cancel,
+        }
+    }
+
+    pub(crate) fn entity(&self, cx: &App) -> NewEntity {
+        NewEntity {
+            name: self.name.read(cx).value().to_string(),
+            senders: senders_of(&self.senders.read(cx).value()),
+        }
+    }
+
+    pub(crate) fn focus(&self, field: Field, window: &mut Window, cx: &mut App) {
+        match field {
+            Field::Name => self.name.update(cx, |input, cx| input.focus(window, cx)),
+            Field::Senders => self.senders.update(cx, |input, cx| input.focus(window, cx)),
+            Field::Save => window.focus(&self.save, cx),
+        }
+    }
+
+    pub(crate) fn render(
+        &self,
+        status: Option<String>,
+        cx: &App,
+        save: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+        cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Div {
+        let name = (self.name.read(cx).focus_handle(cx), Input::new(&self.name));
+        let senders = self.senders.read(cx).focus_handle(cx);
+        let area = Textarea::new(&self.senders);
+        let message = status.clone().unwrap_or_default();
+        let region = div().id("entidad-estado").test_support();
+        let region = region.role(Role::Status).aria_label(message);
+        let region = region.text_color(Tea::WINE);
+        let region =
+            region.children(status.map(|text| SharedString::from(text.clone()).test_text(text)));
+        let title = div().text_size(px(22.)).font_weight(FontWeight::SEMIBOLD);
+        let title = title.child(texts::FORM_TITLE.test_text(texts::FORM_TITLE));
+        let buttons = div().flex().gap(px(SPACING[2]));
+        let buttons = buttons.child(button("guardar-entidad", texts::SAVE, &self.save, save));
+        let buttons = buttons.child(button(
+            "cancelar-entidad",
+            texts::CANCEL,
+            &self.cancel,
+            cancel,
+        ));
+        let form = div().flex().flex_col().gap(px(SPACING[3])).max_w(px(480.));
+        let form = form.child(title);
+        let form = form.child(field("entidad-nombre", texts::NAME, None, name.0, name.1));
+        let hint = Some(texts::SENDERS_HINT);
+        let form = form.child(field(
+            "entidad-remitentes",
+            texts::SENDERS,
+            hint,
+            senders,
+            area,
+        ));
+        form.child(region).child(buttons)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::senders_of;
+    use proptest::prelude::*;
+
+    #[test]
+    fn descarta_lineas_vacias_y_conserva_el_texto_de_cada_direccion() {
+        assert_eq!(
+            senders_of("a@b.c\n\n  D@E.F  \r\n   \ng@h.i"),
+            ["a@b.c", "  D@E.F  ", "g@h.i"]
+        );
+        assert!(senders_of(" \n\t\n").is_empty());
+    }
+
+    proptest! {
+        #[test]
+        fn solo_quedan_las_lineas_con_contenido(lines in proptest::collection::vec("[ a-z@.]{0,8}", 0..8)) {
+            let expected: Vec<_> = lines.iter().filter(|l| !l.trim().is_empty()).cloned().collect();
+            prop_assert_eq!(senders_of(&lines.join("\n")), expected);
+        }
+    }
+}

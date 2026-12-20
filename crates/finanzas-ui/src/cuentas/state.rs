@@ -1,3 +1,4 @@
+use super::texts;
 use crate::api::entities::EntityError;
 use finanzas_contract::Entity;
 
@@ -21,11 +22,126 @@ impl Listing {
         }
         failed
     }
+
+    pub(crate) fn add(&mut self, entity: Entity) -> bool {
+        let loaded = matches!(self, Self::Loaded(_));
+        if let Self::Loaded(entities) = self {
+            entities.push(entity);
+        }
+        loaded
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Field {
+    Name,
+    Senders,
+    Save,
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum Submission {
+    Idle,
+    Saving,
+    Failed(String),
+}
+
+impl Submission {
+    pub(crate) fn start(&mut self) -> bool {
+        let idle = !matches!(self, Self::Saving);
+        if idle {
+            *self = Self::Saving;
+        }
+        idle
+    }
+
+    pub(crate) fn finish(&mut self, result: Result<Entity, EntityError>) -> Result<Entity, Field> {
+        match result {
+            Ok(entity) => {
+                *self = Self::Idle;
+                Ok(entity)
+            }
+            Err(error) => {
+                let (message, field) = failure(error);
+                *self = Self::Failed(message);
+                Err(field)
+            }
+        }
+    }
+}
+
+fn failure(error: EntityError) -> (String, Field) {
+    match error {
+        EntityError::Invalid(detail) if detail == texts::NAME_REQUIRED => (detail, Field::Name),
+        EntityError::Invalid(detail) | EntityError::Conflict(detail) => (detail, Field::Senders),
+        other => (texts::save_error(&other), Field::Save),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn banco() -> Entity {
+        Entity {
+            id: "1".into(),
+            name: "Banco".into(),
+            senders: vec!["a@b.c".into()],
+        }
+    }
+
+    #[test]
+    fn transiciones_del_envio() {
+        let mut state = Submission::Idle;
+        assert!(state.start());
+        assert_eq!(state, Submission::Saving);
+        assert!(!state.start());
+        assert_eq!(state.finish(Ok(banco())), Ok(banco()));
+        assert_eq!(state, Submission::Idle);
+        for (error, field, message) in [
+            (
+                EntityError::Invalid(texts::NAME_REQUIRED.into()),
+                Field::Name,
+                texts::NAME_REQUIRED,
+            ),
+            (
+                EntityError::Invalid("Agregá al menos un remitente.".into()),
+                Field::Senders,
+                "Agregá al menos un remitente.",
+            ),
+            (
+                EntityError::Conflict("La dirección a@b.c ya pertenece a otra entidad.".into()),
+                Field::Senders,
+                "La dirección a@b.c ya pertenece a otra entidad.",
+            ),
+            (
+                EntityError::Network,
+                Field::Save,
+                "No pude guardar la entidad. Intentá de nuevo.",
+            ),
+            (
+                EntityError::Body,
+                Field::Save,
+                "No pude guardar la entidad. Intentá de nuevo.",
+            ),
+        ] {
+            assert!(state.start());
+            assert_eq!(state.finish(Err(error)), Err(field));
+            assert_eq!(state, Submission::Failed(message.into()));
+            assert!(state.start(), "se puede reintentar tras un error");
+            state = Submission::Idle;
+        }
+    }
+
+    #[test]
+    fn agrega_la_entidad_solo_a_un_listado_cargado() {
+        let mut loaded = Listing::Loaded(vec![]);
+        assert!(loaded.add(banco()));
+        assert_eq!(loaded, Listing::Loaded(vec![banco()]));
+        let mut failed = Listing::Failed(EntityError::Network);
+        assert!(!failed.add(banco()));
+        assert_eq!(failed, Listing::Failed(EntityError::Network));
+    }
 
     #[test]
     fn transiciones_del_listado() {
