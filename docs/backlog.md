@@ -81,6 +81,7 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 | CH-012 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.19.1 con `aes-update.sh` | — | 1 | P2 | — | — | Accepted |
 | CH-013 | Chore | — | Para que la CI no se caiga cuando Docker Hub rechaza una descarga anónima (`authentication required` en `listo_con_base`), necesitamos bajar las imágenes oficiales (`postgres`, `rust`, `debian`) desde su espejo público `public.ecr.aws/docker/library/` | — | 1 | P2 | — | — | Accepted |
 | CH-014 | Chore | — | Para que ninguna descarga de Docker Hub vuelva a tumbar la CI, necesitamos que las pruebas de aceptación también bajen Postgres del espejo público de ECR y que la CI rechace cualquier imagen que venga de Docker Hub | — | 1 | P2 | — | — | Accepted |
+| CH-015 | Chore | — | Configurar Claude Sonnet para programación y QA, y Codex Sol con esfuerzo bajo para verificación (T0) | — | 1 | P2 | — | — | Accepted |
 
 ## Epics
 | Épica | Qué hace el usuario |
