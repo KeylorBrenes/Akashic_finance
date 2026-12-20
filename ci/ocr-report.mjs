@@ -5,9 +5,12 @@
 //   - prints a GitHub annotation per finding (error: critical/high, warning: medium, notice: low),
 //     so they appear on the PR's diff;
 //   - writes the Markdown summary (the PR comment and the job summary) to <summary.md>;
-//   - prints "critical=<n> high=<n> medium=<n> low=<n>" on its last line.
+//   - prints "critical=<n> high=<n> medium=<n> low=<n> build=<n>" on its last line.
 // The severity is the reviewer model's claim, not a fact: the orchestrator confirms each
 // finding and classifies it with 02 §9.3. Only a critical one fails CI (ocr-review.sh decides).
+// A critical finding that only claims the code does not build (build=<n>, 2.22.0) never fails it: the build
+// is a required check of its own and decides that with a compiler, not a model (a project's PR #64: a
+// "does not compile, E0716" on a commit whose build passed).
 //
 // Usage: node ci/ocr-report.mjs <review.json> <summary.md> [<marker>]
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -24,12 +27,21 @@ const comments = Array.isArray(run.comments) ? run.comments : [];
 const sev = (c) => (ORDER.includes(String(c.severity).toLowerCase()) ? String(c.severity).toLowerCase() : 'unknown');
 const count = Object.fromEntries(ORDER.map((s) => [s, 0]));
 for (const c of comments) count[sev(c)]++;
+// "It does not compile / build", a compiler's error code (rustc E0716, tsc TS2345, C# CS0103), in English or Spanish.
+const BUILD_RE = /\b(does ?n[o']t|do ?n[o']t|will ?n[o']t|won't|cannot|can't|would ?n[o']t|fails? to|failing to) (compile|build)\b|\b(compil(e|ation|er)|build) (error|failure|fails)\b|\bno compila\b|\berror(es)? de compilaci[oó]n\b|\b(E0\d{3}|TS\d{4}|CS\d{4})\b/i;
+const isBuildClaim = (c) => sev(c) === 'critical' && BUILD_RE.test(`${c.content || ''} ${c.title || ''}`);
+const build = comments.filter(isBuildClaim).length;
 
 // One-line text for annotations: GitHub cuts them at a newline and needs %, \r and \n escaped.
 const esc = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 const level = { critical: 'error', high: 'error', medium: 'warning', low: 'notice', unknown: 'notice' };
 for (const c of comments) {
   const s = sev(c);
+  if (isBuildClaim(c)) {   // a warning, not an error: the build decides
+    const where = c.path ? `file=${c.path}${c.start_line ? `,line=${c.start_line}` : ''},` : '';
+    console.log(`::warning ${where}title=OCR critical, a build claim (the build decides)::${esc(c.content || '')}`);
+    continue;
+  }
   const where = c.path ? `file=${c.path}${c.start_line ? `,line=${c.start_line}` : ''}${c.end_line ? `,endLine=${c.end_line}` : ''},` : '';
   console.log(`::${level[s]} ${where}title=OCR ${s}${c.category ? ` (${c.category})` : ''}::${esc(c.content || '')}`);
 }
@@ -61,10 +73,13 @@ const lines = [
   '',
   T.note,
 ];
+if (build) lines.push('', es
+  ? `${build} hallazgo(s) crítico(s) solo afirman que el código no compila: eso lo decide el build (un check requerido), no la revisión, y no hacen fallar la CI.`
+  : `${build} critical finding(s) only claim that the code does not build: the build decides that (a required check), not the review, and they do not fail CI.`);
 if (rows.length) lines.push('', T.head, '|---|---|---|---|---|', ...rows);
 else lines.push('', run.message || T.none);
 if (['partial', 'completed_with_errors', 'completed_with_warnings'].includes(run.status) || (Array.isArray(run.warnings) && run.warnings.length)) {
   lines.push('', `${T.st} \`${run.status}\`${run.warnings?.length ? `, ${run.warnings.length} ${T.warn}` : ''}: ${T.partial}`);
 }
 writeFileSync(output, lines.join('\n') + '\n');
-console.log(`critical=${count.critical} high=${count.high} medium=${count.medium} low=${count.low}`);
+console.log(`critical=${count.critical} high=${count.high} medium=${count.medium} low=${count.low} build=${build}`);
