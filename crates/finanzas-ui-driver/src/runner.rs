@@ -38,7 +38,7 @@ impl Runner {
                 }
                 "cuentas" => {
                     let cx = self.window.as_mut().ok_or("falta goto inicio")?;
-                    cx.update(|w, c| w.click("nav-cuentas", c));
+                    cx.update(|w, c| press(w, c, "nav-cuentas"))?;
                 }
                 _ => return Err("pantalla desconocida".into()),
             }
@@ -52,8 +52,12 @@ impl Runner {
             let ready = match step {
                 Expect(s) => texts.iter().any(|(_, t)| t.contains(s)),
                 Absent(s) => !texts.iter().any(|(_, t)| t.contains(s)),
-                Click(s) => cx.update(|w, c| operate(w, c, &texts, s, None)),
-                Fill(s, v) => cx.update(|w, c| operate(w, c, &texts, s, Some(v))),
+                Click(s) => cx
+                    .update(|w, c| operate(w, c, &texts, s, None))
+                    .map(|()| true)?,
+                Fill(s, v) => cx
+                    .update(|w, c| operate(w, c, &texts, s, Some(v)))
+                    .map(|()| true)?,
                 Wait(ms) => {
                     cx.executor().advance_clock(Duration::from_millis(ms));
                     true
@@ -76,8 +80,9 @@ impl Runner {
     }
 }
 
-const CONTROLS: [&str; 7] = [
+const CONTROLS: [&str; 8] = [
     "retry",
+    "nav-cuentas",
     "cuentas-retry",
     "agregar-entidad",
     "guardar-entidad",
@@ -101,19 +106,27 @@ fn visible(w: &mut Window, c: &mut App) -> Vec<(&'static str, String)> {
     result
 }
 
+fn press(w: &mut Window, c: &mut App, id: &str) -> Result<(), String> {
+    let control = w.try_find(id.to_owned());
+    let control = control.ok_or_else(|| format!("el control {id} no está en la pantalla"))?;
+    if !control.visible() {
+        return Err(format!("el control {id} no está visible"));
+    }
+    w.click(id.to_owned(), c);
+    Ok(())
+}
+
 fn operate(
     w: &mut Window,
     c: &mut App,
     texts: &[(&str, String)],
     name: &str,
     fill: Option<&str>,
-) -> bool {
+) -> Result<(), String> {
     let named = |id: &&str| *id == name || texts.iter().any(|(t, s)| t == id && s == name);
-    let found = CONTROLS
-        .iter()
-        .find(|id| named(id) && w.try_find(**id).is_some());
-    let Some(id) = found else { return false };
-    w.click(*id, c);
+    let id = CONTROLS.iter().find(|id| named(id));
+    let id = id.ok_or_else(|| format!("control {name} no disponible"))?;
+    press(w, c, id)?;
     if let Some(value) = fill {
         w.press("ctrl-a", c);
         w.press("backspace", c);
@@ -124,7 +137,7 @@ fn operate(
             w.input(line, c);
         }
     }
-    true
+    Ok(())
 }
 
 fn shot(name: &str, texts: Vec<(&str, String)>) -> std::io::Result<String> {
@@ -217,7 +230,10 @@ mod tests {
 "detail":"Agregá al menos un remitente."}"#;
     const CREATED: &str = r#"{"id":"2","name":"Banco Dos","senders":["a@x.y","b@x.y"]}"#;
 
-    fn serve_entities(listener: TcpListener) -> thread::JoinHandle<Vec<String>> {
+    fn serve_entities(
+        listener: TcpListener,
+        writes: Vec<(&'static str, u16, &'static str)>,
+    ) -> thread::JoinHandle<Vec<String>> {
         thread::spawn(move || {
             let mut bodies = Vec::new();
             for (line, code, body) in [
@@ -228,9 +244,10 @@ mod tests {
                 ),
                 ("GET /api/session", 200, r#"{"consumer":"escritorio"}"#),
                 ("GET /api/entities", 200, ENTITIES),
-                ("POST /api/entities", 422, INVALID),
-                ("POST /api/entities", 201, CREATED),
-            ] {
+            ]
+            .into_iter()
+            .chain(writes)
+            {
                 let (mut stream, _) = listener.accept().unwrap();
                 let mut reader = BufReader::new(&stream);
                 let mut request = String::new();
@@ -264,7 +281,11 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let mut runner = Runner::new(url, 1000, 2000, Some(file.path().into()));
-        let server = serve_entities(listener);
+        let writes = vec![
+            ("POST /api/entities", 422, INVALID),
+            ("POST /api/entities", 201, CREATED),
+        ];
+        let server = serve_entities(listener, writes);
         runner.run(Step::Goto("inicio")).unwrap();
         runner.run(Step::Expect("Conectado")).unwrap();
         runner.run(Step::Goto("cuentas")).unwrap();
@@ -296,5 +317,53 @@ mod tests {
             bodies[4],
             r#"{"name":"Banco Dos","senders":["a@x.y","b@x.y"]}"#
         );
+    }
+
+    fn on_accounts(
+        width: u32,
+    ) -> (
+        Runner,
+        thread::JoinHandle<Vec<String>>,
+        tempfile::NamedTempFile,
+    ) {
+        let file = token();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let mut runner = Runner::new(url, width, 2000, Some(file.path().into()));
+        let server = serve_entities(listener, vec![]);
+        runner.run(Step::Goto("inicio")).unwrap();
+        runner.run(Step::Expect("Conectado")).unwrap();
+        (runner, server, file)
+    }
+
+    #[test]
+    fn el_alta_cabe_en_anchos_estrechos() {
+        for width in [640, 850] {
+            let (mut runner, server, _file) = on_accounts(width);
+            runner.run(Step::Goto("cuentas")).unwrap();
+            runner.run(Step::Click("agregar-entidad")).unwrap();
+            runner.run(Step::Fill("entidad-nombre", "Banco")).unwrap();
+            runner.run(Step::Expect("Nueva entidad")).unwrap();
+            runner.run(Step::Click("cancelar-entidad")).unwrap();
+            runner.run(Step::Expect("Agregar entidad")).unwrap();
+            server.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn un_control_ausente_o_fuera_de_vista_falla_de_inmediato() {
+        let (mut runner, server, _file) = on_accounts(240);
+        let missing = runner.run(Step::Click("agregar-entidad"));
+        assert_eq!(
+            missing,
+            Err("el control agregar-entidad no está en la pantalla".into())
+        );
+        runner.run(Step::Goto("cuentas")).unwrap();
+        let hidden = runner.run(Step::Click("agregar-entidad"));
+        assert_eq!(
+            hidden,
+            Err("el control agregar-entidad no está visible".into())
+        );
+        server.join().unwrap();
     }
 }
