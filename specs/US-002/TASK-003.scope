@@ -1,4 +1,4 @@
-crates/finanzas-ui/src/cuentas/mod.rs
+crates/finanzas-ui/src/lib.rs
 crates/finanzas-ui/src/cuentas/form.rs
 crates/finanzas-ui/src/cuentas/view.rs
 crates/finanzas-ui/src/cuentas/state.rs
