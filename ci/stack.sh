@@ -26,10 +26,11 @@ cd "$(git rev-parse --show-toplevel)" || exit 2
 
 # ---------- The project's declaration (ADR-001: Rust workspace + Playwright acceptance runner) ----------
 # cargo: the workspace (server, worker, desktop client, UI driver). npm: only tests/acceptance (Playwright
-# Test, the acceptance runner AES reads). Until EN-001 commits Cargo.toml and tests/acceptance, the blocks
+# Test, the acceptance runner AES reads). SQL: SQLx migrations applied by the Postgres integration tests.
+# Until EN-001 commits Cargo.toml and tests/acceptance, the blocks
 # below have nothing to build: each one runs as soon as its manifest exists, and never skips a check then.
 ECOSYSTEMS=(cargo npm)
-LANGUAGES=(rust typescript)
+LANGUAGES=(rust typescript sql)
 TOOLS=(cargo cargo-audit node npm)
 
 # cargo: one audit per Cargo.lock (they arrive as arguments with the manifests).
