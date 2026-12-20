@@ -44,7 +44,11 @@ La validación de direcciones admite direcciones ASCII simples de buzón, sin no
 | [TASK-002](TASK-002.md) | Cliente HTTP, navegación y consulta en escritorio | Pruebas técnicas | TASK-001 | 290 | Estándar |
 | [TASK-003](TASK-003.md) | Alta en escritorio con validación y reintento | AC-01 a AC-04 | TASK-002 | 300 | Estándar |
 
-Los casos de AC-02 a AC-04 que usan solo HTTP se pueden ejecutar desde TASK-001 como comprobación técnica. La asignación formal se completa en TASK-003 porque esos criterios incluyen pruebas que operan el formulario real. Este trabajo no cambia el arnés de CI.
+Los casos de AC-02 a AC-04 que usan solo HTTP se pueden ejecutar desde TASK-001 como comprobación técnica. La asignación formal se completa en TASK-003 porque esos criterios incluyen pruebas que operan el formulario real.
+
+## Prerrequisito de TASK-001
+
+Integrar el PR `spec/US-002-ci` que declara SQL en el adaptador AES. Las pruebas de integración de PostgreSQL ya ejecutan las migraciones con SQLx. El adaptador conserva esa validación y no agrega otra herramienta de CI.
 
 ## Riesgos
 
