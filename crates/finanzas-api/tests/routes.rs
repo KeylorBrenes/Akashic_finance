@@ -234,6 +234,10 @@ async fn rechaza_altas_y_consultas_que_no_puede_completar() {
             "Agregá al menos un remitente.",
         ),
         (
+            r#"{"name":"Luna","senders":["   "]}"#,
+            "Completá la dirección del remitente.",
+        ),
+        (
             r#"{"name":"a","senders":["a@b"," Sin-Arroba "]}"#,
             "Revisá esta dirección: Sin-Arroba",
         ),

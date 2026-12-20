@@ -74,8 +74,10 @@ fn validate(request: NewEntity) -> Result<ValidEntity, String> {
     }
     let mut senders = BTreeSet::new();
     for written in &request.senders {
-        let address = normalize_address(written)
-            .ok_or_else(|| format!("Revisá esta dirección: {}", written.trim()))?;
+        let address = normalize_address(written).ok_or_else(|| match written.trim() {
+            "" => "Completá la dirección del remitente.".into(),
+            rejected => format!("Revisá esta dirección: {rejected}"),
+        })?;
         if let Some(repeated) = senders.replace(address) {
             return Err(format!("La dirección {repeated} está repetida."));
         }
