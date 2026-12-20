@@ -19,7 +19,19 @@
 #   AES_OCR_VERSION     fixed version (by default, the one in the base's .claude/aes.env, or 1.14.4)
 #   DISMISSED           1 if aes:review-dismissed is valid (label-approver.sh)
 #   GH_TOKEN, REPO, PR  to keep the comment on the PR (optional)
+#   AES_OCR_CACHE       a folder of earlier reviews, <key>.json (2.22.0): aes.yml restores it with actions/cache
+#
+# The same review is not paid for twice (2.22.0). Its key is what the model would be given: the task's own
+# diff (from the merge base, so bringing dev in changes nothing unless it changes the task's lines), the
+# context, the tool's version, the model and the effort. A label (aes:review-dismissed), an approval, an edited
+# description or a merge of dev re-run CI on the same diff: the earlier review is reused, without calling
+# the model, and decides the same way (a reused critical still fails until it is dismissed).
+# `ocr-review.sh --key` prints the key and does nothing else (the workflow names the cache with it).
+#
+# A critical finding that only claims the code does not build does not fail (2.22.0): the build is a
+# required check and decides that (ocr-report.mjs counts them as build=<n>).
 set -uo pipefail
+mode=${1:-}
 
 : "${AES_BASE:?AES_BASE is missing}"
 work="${RUNNER_TEMP:-/tmp}/aes-ocr"; mkdir -p "$work"
@@ -49,6 +61,7 @@ skipped() {  # skipped <reason in English> [<reason in Spanish>]
 # Not configured is a choice, not news (2.7.2): a warning in the log, no comment on every PR. A review
 # that was configured and failed still comments (below), because then someone expects it.
 if [[ -z "${OCR_LLM_TOKEN:-}" || -z "${OCR_LLM_MODEL:-}" ]]; then
+  [[ $mode == --key ]] && exit 0
   echo "::warning::Second review (OCR) is not configured (no AES_OCR_TOKEN secret or AES_OCR_MODEL variable): only the verifier reviews the diff (AES 05 §7.1). AES_OCR_REVIEW=0 silences this."
   exit 0
 fi
@@ -57,9 +70,6 @@ ver=${AES_OCR_VERSION:-$(git show "$AES_BASE:.claude/aes.env" 2>/dev/null | sed 
 ver=${ver:-1.14.4}
 export OCR_NO_UPDATE=1 OCR_LLM_PROTOCOL="${OCR_LLM_PROTOCOL:-openai}"
 unset OTEL_EXPORTER_OTLP_ENDPOINT || true
-npm install --prefix "$work/tool" --no-fund --no-audit --loglevel=error "@alibaba-group/open-code-review@$ver" >/dev/null \
-  || skipped "@alibaba-group/open-code-review@$ver could not be installed." "No se pudo instalar @alibaba-group/open-code-review@$ver."
-ocr=(node "$work/tool/node_modules/@alibaba-group/open-code-review/bin/ocr.js")
 
 # Context: the story and the task's design note, as they are on the protected branch.
 # OCR accepts up to 8000 characters of context: the task first (goal, out of scope, design note), then the
@@ -77,13 +87,34 @@ node -e '
 bgargs=(); [[ -s "$bg" ]] && bgargs=(--background-file "$bg")
 
 base=$(git merge-base "$AES_BASE" HEAD)
-rc=0
-"${ocr[@]}" review --from "$base" --to HEAD --format json --audience agent \
-  --effort "${AES_OCR_EFFORT:-medium}" "${bgargs[@]}" --output "$work/review.json" || rc=$?
+
+# The key: what the model would see. The diff's "index" lines name blobs, which change when dev touches
+# another part of the same file; the lines themselves are what is reviewed.
+key=$( { printf 'ocr %s\nmodel %s %s %s\neffort %s\n' "$ver" "$OCR_LLM_PROTOCOL" "${OCR_LLM_URL:-}" "$OCR_LLM_MODEL" "${AES_OCR_EFFORT:-medium}"
+         cat "$bg"; git diff --no-color --no-ext-diff --binary "$base" HEAD | grep -v '^index '; } | git hash-object --stdin)
+if [[ $mode == --key ]]; then echo "$key"; exit 0; fi
+
+cache=${AES_OCR_CACHE:-}
+reused=0; rc=0
+if [[ -n $cache && -s $cache/$key.json ]]; then
+  cp "$cache/$key.json" "$work/review.json"; reused=1
+  echo "Second review: the same diff and context were already reviewed (key ${key:0:12}): that review is reused, the model is not called."
+else
+  npm install --prefix "$work/tool" --no-fund --no-audit --loglevel=error "@alibaba-group/open-code-review@$ver" >/dev/null \
+    || skipped "@alibaba-group/open-code-review@$ver could not be installed." "No se pudo instalar @alibaba-group/open-code-review@$ver."
+  ocr=(node "$work/tool/node_modules/@alibaba-group/open-code-review/bin/ocr.js")
+  "${ocr[@]}" review --from "$base" --to HEAD --format json --audience agent \
+    --effort "${AES_OCR_EFFORT:-medium}" "${bgargs[@]}" --output "$work/review.json" || rc=$?
+fi
 [[ -s "$work/review.json" ]] || skipped "OCR ended with code $rc and no result: check the provider, the model and the token." "OCR terminó con el código $rc y sin resultado: revisa el proveedor, el modelo y el token."
 status=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).status || "")' "$work/review.json" 2>/dev/null)
 [[ "$status" == failed ]] && skipped "No file could be reviewed (code $rc): check the provider, the model and the token." "No se pudo revisar ningún archivo (código $rc): revisa el proveedor, el modelo y el token."
 (( rc == 0 )) || echo "::warning::Second review (OCR) ended with code $rc (status $status): part of the diff may not have been reviewed."
+# Only a whole review is kept: a partial one is tried again next time.
+if [[ -n $cache ]] && (( reused == 0 && rc == 0 )); then
+  mkdir -p "$cache" && cp "$work/review.json" "$cache/$key.json"
+  [[ -n "${GITHUB_OUTPUT:-}" ]] && echo "saved=1" >> "$GITHUB_OUTPUT"
+fi
 
 dir=$(dirname "$0")
 out=$(node "$dir/ocr-report.mjs" "$work/review.json" "$work/summary.md") || skipped "The OCR result could not be read." "No se pudo leer el resultado de OCR."
@@ -93,6 +124,11 @@ printf '%s\n' "$out"
 post "$work/summary.md"
 
 critical=$(sed -nE 's/^critical=([0-9]+).*/\1/p' <<< "$out" | tail -n1)
+build=$(sed -nE 's/^critical=.* build=([0-9]+).*/\1/p' <<< "$out" | tail -n1)
+if (( ${build:-0} > 0 )); then
+  echo "::warning::$build critical finding(s) only claim the code does not build: the build decides (the required check), not the review."
+  critical=$(( ${critical:-0} - build ))
+fi
 if (( ${critical:-0} > 0 )); then
   if [[ "${DISMISSED:-0}" == 1 ]]; then
     echo "::warning::$critical critical finding(s) dismissed by the human (aes:review-dismissed)."

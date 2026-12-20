@@ -87,6 +87,14 @@ while :; do
   fi
   # The same check can appear twice (a re-run): its last line, which the API lists first, counts.
   out=$(awk -F'\t' '!seen[$2]++' <<< "$out")
+  # The job checks red (2.22.0): CI is red whatever the second review still says, so it is known now, not when
+  # the review ends. Only that job: it has no dependencies, so its newest run always exists, and an older red
+  # of the same commit (a label re-runs CI) cannot be mistaken for this run's.
+  if grep -q $'^red\tchecks\t' <<< "$out"; then
+    echo "#$pr on ${sha:0:7} ($sha):"
+    awk -F'\t' '{ printf "  %-4s %s  %s\n", ($1 == "ok" ? "ok" : ($1 == "red" ? "RED" : "...")), $2, $3 }' <<< "$out"
+    echo "CI red: the job checks failed (the rest may still be running; it does not change that)."; exit 1
+  fi
   if [[ -n "$out" ]] && ! grep -q '^running' <<< "$out"; then
     [[ "$said" == "$sha" ]] || echo "#$pr on ${sha:0:7} ($sha):"
     [[ "$said" == "$sha" ]] || awk -F'\t' '{ printf "  %-4s %s  %s\n", ($1 == "ok" ? "ok" : "RED"), $2, $3 }' <<< "$out"
