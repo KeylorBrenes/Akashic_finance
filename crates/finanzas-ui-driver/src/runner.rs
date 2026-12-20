@@ -71,6 +71,7 @@ impl Runner {
             cx.executor().advance_clock(Duration::from_millis(delta));
             remaining -= delta;
         }
+        cx.run_until_parked();
         Ok(String::new())
     }
 }
