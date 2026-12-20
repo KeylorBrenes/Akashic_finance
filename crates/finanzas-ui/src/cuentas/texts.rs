@@ -6,6 +6,7 @@ pub(crate) const PRIVACY: &str = "Tus cuentas son privadas. No tengo acceso a el
 pub(crate) const RETRY: &str = "Reintentar";
 pub(crate) const LOADING: &str = "Cargando…";
 pub(crate) const EMPTY: &str = "Todavía no hay entidades.";
+pub(crate) const ENTITY: &str = "Entidad";
 pub(crate) const ADD: &str = "Agregar entidad";
 pub(crate) const FORM_TITLE: &str = "Nueva entidad";
 pub(crate) const NAME: &str = "Nombre";
@@ -32,7 +33,10 @@ pub(crate) fn form_status(state: &Submission) -> Option<String> {
 pub(crate) fn save_error(error: &EntityError) -> String {
     match error {
         EntityError::Network | EntityError::Http | EntityError::Body => SAVE_FAILED.into(),
-        _ => error_message(error),
+        EntityError::Invalid(detail) | EntityError::Conflict(detail) => detail.clone(),
+        EntityError::TokenUnavailable | EntityError::MissingToken | EntityError::Rejected => {
+            error_message(error)
+        }
     }
 }
 
@@ -80,6 +84,12 @@ mod tests {
             save_error(&EntityError::MissingToken),
             error_message(&EntityError::MissingToken)
         );
+        assert_eq!(
+            save_error(&EntityError::TokenUnavailable),
+            "No pude leer el llavero del sistema"
+        );
+        assert_eq!(save_error(&EntityError::Conflict("c".into())), "c");
+        assert_eq!(save_error(&EntityError::Invalid("i".into())), "i");
     }
 
     #[test]

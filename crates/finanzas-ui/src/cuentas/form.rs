@@ -33,20 +33,33 @@ fn accessibility(role: Role, id: &'static str, label: &'static str) -> InputAcce
     named.with_accessibility_id(Some(id.into()))
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Emphasis {
+    Primary,
+    Secondary,
+}
+
 pub(crate) fn button(
     id: &'static str,
     label: &'static str,
+    emphasis: Emphasis,
     focus: &FocusHandle,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
+    let (fill, ink, edge, hover, ring) = match emphasis {
+        Emphasis::Primary => (Tea::WINE, Tea::PAPER, Tea::WINE, Tea::INK, Tea::INK),
+        Emphasis::Secondary => (Tea::SOFT, Tea::INK, Tea::LINE, Tea::BLUSH, Tea::WINE),
+    };
     let button = div().id(id).test_support();
     let button = button.track_focus(focus).role(Role::Button);
     let button = button.aria_label(label).cursor_pointer();
+    let button = button.flex().flex_none().items_center().min_h(px(40.));
     let button = button.px(px(SPACING[3])).py(px(SPACING[1]));
-    let button = button.rounded(px(BUTTON_RADIUS)).bg(Tea::SOFT);
-    let button = button.border_2().border_color(Tea::LINE);
-    let button = button.focus(|s| s.border_color(Tea::WINE));
-    let button = button.hover(|s| s.bg(Tea::BLUSH)).on_click(on_click);
+    let button = button.text_size(px(14.)).font_weight(FontWeight::MEDIUM);
+    let button = button.text_color(ink).rounded(px(BUTTON_RADIUS)).bg(fill);
+    let button = button.border_2().border_color(edge);
+    let button = button.focus(move |s| s.border_color(ring));
+    let button = button.hover(move |s| s.bg(hover)).on_click(on_click);
     button.child(label.test_text(label))
 }
 
@@ -133,11 +146,19 @@ impl EntityForm {
             region.children(status.map(|text| SharedString::from(text.clone()).test_text(text)));
         let title = div().text_size(px(22.)).font_weight(FontWeight::SEMIBOLD);
         let title = title.child(texts::FORM_TITLE.test_text(texts::FORM_TITLE));
-        let buttons = div().flex().gap(px(SPACING[2]));
-        let buttons = buttons.child(button("guardar-entidad", texts::SAVE, &self.save, save));
+        let buttons = div().flex().flex_wrap().gap(px(SPACING[2]));
+        let (primary, secondary) = (Emphasis::Primary, Emphasis::Secondary);
+        let buttons = buttons.child(button(
+            "guardar-entidad",
+            texts::SAVE,
+            primary,
+            &self.save,
+            save,
+        ));
         let buttons = buttons.child(button(
             "cancelar-entidad",
             texts::CANCEL,
+            secondary,
             &self.cancel,
             cancel,
         ));
