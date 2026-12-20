@@ -14,14 +14,13 @@ enum Destination {
 }
 
 enum Screen {
-    Inicio,
+    Inicio(Entity<InicioView>),
     Cuentas(Entity<CuentasView>),
 }
 
 pub struct Shell {
     url: String,
     token: Arc<dyn TokenSource>,
-    inicio: Entity<InicioView>,
     screen: Screen,
     nav_inicio: FocusHandle,
     nav_cuentas: FocusHandle,
@@ -42,21 +41,32 @@ impl Shell {
         Self {
             url,
             token,
-            inicio,
-            screen: Screen::Inicio,
+            screen: Screen::Inicio(inicio),
             nav_inicio,
             nav_cuentas,
         }
     }
 
     fn go(&mut self, destination: Destination, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(destination, Destination::Cuentas) && matches!(&self.screen, Screen::Cuentas(_))
-        {
-            return;
+        match (&self.screen, destination) {
+            (Screen::Inicio(_), Destination::Inicio) => {
+                window.focus(&self.nav_inicio, cx);
+                cx.notify();
+                return;
+            }
+            (Screen::Cuentas(_), Destination::Cuentas) => {
+                window.focus(&self.nav_cuentas, cx);
+                cx.notify();
+                return;
+            }
+            _ => {}
         }
         match destination {
             Destination::Inicio => {
-                self.screen = Screen::Inicio;
+                let url = self.url.clone();
+                let token = self.token.clone();
+                let view = cx.new(|cx| InicioView::new(url, token, window, cx));
+                self.screen = Screen::Inicio(view);
                 window.focus(&self.nav_inicio, cx);
             }
             Destination::Cuentas => {
@@ -74,8 +84,8 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let home_on = matches!(self.screen, Screen::Inicio);
-        let accounts_on = matches!(self.screen, Screen::Cuentas(_));
+        let home_on = matches!(&self.screen, Screen::Inicio(_));
+        let accounts_on = matches!(&self.screen, Screen::Cuentas(_));
         let home_bg = if home_on { Tea::BLUSH } else { Tea::SIDE };
         let home_ink = if home_on { Tea::WINE } else { Tea::INK };
         let home = div().id("nav-inicio").test_support();
@@ -101,9 +111,7 @@ impl Render for Shell {
         let acc = acc.focus(|s| s.border_color(Tea::WINE));
         let acc = acc.on_click(cx.listener(|s, _, w, c| s.go(Destination::Cuentas, w, c)));
         let acc = acc.child(ACCOUNTS.test_text(ACCOUNTS));
-        let brand = div()
-            .text_size(px(SPACING[5]))
-            .font_weight(FontWeight::SEMIBOLD);
+        let brand = div().text_size(px(24.)).font_weight(FontWeight::SEMIBOLD);
         let brand = brand.text_color(Tea::WINE).px(px(SPACING[5]));
         let brand = brand.py(px(SPACING[4])).child(BRAND.test_text(BRAND));
         let nav = div().flex().flex_col().gap(px(SPACING[1]));
@@ -113,7 +121,7 @@ impl Render for Shell {
         let side = side.child(brand).child(nav);
         let area = div().flex_1().h_full().min_w(px(0.));
         let main = match &self.screen {
-            Screen::Inicio => area.child(self.inicio.clone()),
+            Screen::Inicio(view) => area.child(view.clone()),
             Screen::Cuentas(view) => area.child(view.clone()),
         };
         let root = div().size_full().flex().bg(Tea::PAPER);
@@ -123,7 +131,7 @@ impl Render for Shell {
 
 #[cfg(test)]
 mod tests {
-    use super::Shell;
+    use super::{Destination, Shell};
     use crate::api::{
         entities::tests::Source,
         health::tests::{HEALTH, Reply, SESSION, serve},
@@ -152,6 +160,8 @@ mod tests {
             Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
             Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
             entities,
+            Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
+            Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
         ]
     }
 
@@ -164,7 +174,7 @@ mod tests {
             r#"[{"id":"7","name":"Banco Uno","senders":["avisos@banco.example"]}]"#,
         )));
         let token = Arc::new(Source::new(Some("abc")));
-        let (_, cx) = cx.add_window_view(|w, cx| Shell::new(url, token, w, cx));
+        let (shell, cx) = cx.add_window_view(|w, cx| Shell::new(url, token, w, cx));
         cx.run_until_parked();
         cx.update(|w, cx| {
             let shown = rendered(w, cx);
@@ -186,7 +196,10 @@ mod tests {
             assert!(shown.iter().any(|text| text == "Banco Uno"));
             assert!(shown.iter().any(|text| text == "avisos@banco.example"));
             assert!(focused(w, "nav-cuentas"));
-            w.click("nav-cuentas", cx);
+            w.focus_prev(cx);
+            rendered(w, cx);
+            assert!(focused(w, "nav-inicio"));
+            shell.update(cx, |shell, cx| shell.go(Destination::Cuentas, w, cx));
             let shown = rendered(w, cx);
             assert!(shown.iter().any(|text| text == "Banco Uno"));
             assert!(!shown.iter().any(|text| text == "Cargando…"));
@@ -196,7 +209,17 @@ mod tests {
             assert!(focused(w, "nav-inicio"));
             assert!(shown.iter().any(|text| text == "Akashic · Finanzas"));
         });
-        assert_eq!(stop().len(), 3);
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            let shown = rendered(w, cx);
+            assert!(
+                shown
+                    .iter()
+                    .any(|text| text == "Conectado a la API · versión 2.0.1")
+            );
+            assert!(focused(w, "nav-inicio"));
+        });
+        assert_eq!(stop().len(), 5);
     }
 
     #[gpui_kit::test]
@@ -260,6 +283,48 @@ mod tests {
             let shown = rendered(w, cx);
             assert!(focused(w, "nav-inicio"));
             assert!(shown.iter().any(|text| text == "Akashic · Finanzas"));
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            let shown = rendered(w, cx);
+            assert!(
+                shown
+                    .iter()
+                    .any(|text| text == "Conectado a la API · versión 2.0.1")
+            );
+            assert!(focused(w, "nav-inicio"));
+        });
+        assert_eq!(stop().len(), 5);
+    }
+
+    #[gpui_kit::test]
+    fn la_consulta_de_inicio_no_roba_el_foco_en_cuentas(cx: &mut TestAppContext) {
+        let (url, stop) = serve(vec![
+            Reply::new("GET", HEALTH.0, 500, ""),
+            Reply::new("GET", HEALTH.0, 500, ""),
+            Reply::new(
+                "GET",
+                "entities",
+                200,
+                r#"[{"id":"7","name":"Banco Uno","senders":["avisos@banco.example"]}]"#,
+            ),
+        ]);
+        let token = Arc::new(Source::new(Some("abc")));
+        let (_, cx) = cx.add_window_view(|w, cx| Shell::new(url, token, w, cx));
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            assert!(focused(w, "retry"));
+            w.click("retry", cx);
+            rendered(w, cx);
+            w.click("nav-cuentas", cx);
+            rendered(w, cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            let shown = rendered(w, cx);
+            assert!(shown.iter().any(|text| text == "Banco Uno"));
+            assert!(w.try_find("retry").is_none());
+            assert!(focused(w, "nav-cuentas"));
         });
         assert_eq!(stop().len(), 3);
     }
