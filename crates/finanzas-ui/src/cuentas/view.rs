@@ -66,7 +66,10 @@ impl Render for CuentasView {
             _ => status(&self.state, &self.retry, cx),
         };
         let root = div().size_full().flex().flex_col().bg(Tea::PAPER);
-        let root = root.text_color(Tea::INK).p(px(SPACING[6]));
+        let root = root
+            .text_color(Tea::INK)
+            .text_size(px(17.))
+            .p(px(SPACING[6]));
         let root = root.gap(px(SPACING[4])).child(heading());
         let root = root.child(div().w_full().border_t_1().border_color(Tea::LINE));
         let card = div().flex_1().bg(Tea::CARD).border_1();
@@ -78,7 +81,8 @@ impl Render for CuentasView {
 
 fn heading() -> Div {
     let title = texts::TITLE;
-    let title = div().text_size(px(38.)).child(title.test_text(title));
+    let size = div().text_size(px(27.)).font_weight(FontWeight::SEMIBOLD);
+    let title = size.child(title.test_text(title));
     let privacy = div().child(texts::PRIVACY.test_text(texts::PRIVACY));
     div().flex().flex_col().child(title).child(privacy)
 }
