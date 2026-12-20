@@ -12,6 +12,17 @@ use tower::ServiceExt;
 const TOKEN: &str = "0123456789abcdef0123456789abcdef";
 
 async fn request(url: &str, method: &str, path: &str, auth: &[&[u8]], status: u16) -> Value {
+    send(url, method, path, auth, "", status).await
+}
+
+async fn send(
+    url: &str,
+    method: &str,
+    path: &str,
+    auth: &[&[u8]],
+    json: &str,
+    status: u16,
+) -> Value {
     let _log = rejection_log();
     let app = router(AppState {
         desktop_token: TOKEN.into(),
@@ -22,10 +33,11 @@ async fn request(url: &str, method: &str, path: &str, auth: &[&[u8]], status: u1
     for value in auth {
         builder = builder.header("authorization", *value);
     }
-    let req = builder.body(Body::empty()).unwrap();
+    builder = builder.header("content-type", "application/json");
+    let req = builder.body(Body::from(json.to_owned())).unwrap();
     let res = app.oneshot(req).await.unwrap();
     assert_eq!(res.status(), status);
-    let mime = if status == 200 {
+    let mime = if status < 300 {
         "application/json"
     } else {
         "application/problem+json"
@@ -168,8 +180,84 @@ async fn publica_ambas_consultas() {
     let bearer = &doc["components"]["securitySchemes"]["bearer"];
     assert_eq!(bearer["type"], "http");
     assert_eq!(bearer["scheme"], "bearer");
-    for path in ["/api/health", "/api/ready", "/api/session"] {
+    for path in ["/api/health", "/api/ready", "/api/session", "/api/entities"] {
         assert!(doc["paths"][path]["get"].is_object());
+    }
+    for method in ["get", "post"] {
+        let operation = &doc["paths"]["/api/entities"][method];
+        assert_eq!(operation["security"], json!([{"bearer":[]}]));
+    }
+}
+
+#[tokio::test]
+async fn registra_y_lista_entidades() {
+    let base = common::TestDb::new().await;
+    base.create().await;
+    let url = base.url();
+    let valid = format!("Bearer {TOKEN}");
+    let auth: &[&[u8]] = &[valid.as_bytes()];
+    let alta = r#"{"name":" Banco Uno ","senders":[" Avisos@Example.COM "]}"#;
+    let created = send(&url, "POST", "/api/entities", auth, alta, 201).await;
+    assert!(created["id"].is_string());
+    let expected = json!({"id":created["id"],"name":"Banco Uno","senders":["avisos@example.com"]});
+    assert_eq!(created, expected);
+    let listed = request(&url, "GET", "/api/entities", auth, 200).await;
+    assert_eq!(listed, json!([expected]));
+    let conflict = send(&url, "POST", "/api/entities", auth, alta, 409).await;
+    assert_eq!(
+        conflict,
+        json!({
+            "type":"https://akashic.local/problems/sender-conflict",
+            "title":"Remitente en uso","status":409,
+            "detail":"La dirección avisos@example.com ya pertenece a otra entidad."
+        })
+    );
+}
+
+#[tokio::test]
+async fn rechaza_altas_y_consultas_que_no_puede_completar() {
+    let valid = format!("Bearer {TOKEN}");
+    let auth: &[&[u8]] = &[valid.as_bytes()];
+    // Without a database: a rejected request never reaches it.
+    let post = |json, status| send(DOWN, "POST", "/api/entities", auth, json, status);
+    for (json, detail) in [
+        (
+            r#"{"name":" ","senders":[]}"#,
+            "Escribí el nombre de la entidad.",
+        ),
+        (
+            r#"{"name":"a\u0000","senders":[]}"#,
+            "Escribí el nombre de la entidad.",
+        ),
+        (
+            r#"{"name":"a","senders":[]}"#,
+            "Agregá al menos un remitente.",
+        ),
+        (
+            r#"{"name":"a","senders":["a@b"," Sin-Arroba "]}"#,
+            "Revisá esta dirección: Sin-Arroba",
+        ),
+        (
+            r#"{"name":"a","senders":["a@b"," A@B "]}"#,
+            "La dirección a@b está repetida.",
+        ),
+    ] {
+        let problem = post(json, 422).await;
+        assert_eq!(
+            problem["type"],
+            "https://akashic.local/problems/invalid-entity"
+        );
+        assert_eq!(problem["detail"], detail);
+    }
+    for json in ["", "{", r#"{"name":1,"senders":[]}"#, r#"{"name":"a"}"#] {
+        post(json, 400).await;
+    }
+    post(r#"{"name":"a","senders":["a@b"]}"#, 503).await;
+    request(DOWN, "GET", "/api/entities", auth, 503).await;
+    request(DOWN, "DELETE", "/api/entities", auth, 405).await;
+    request(DOWN, "GET", "/api/entities/", auth, 404).await;
+    for method in ["GET", "POST"] {
+        request(DOWN, method, "/api/entities", &[], 401).await;
     }
 }
 

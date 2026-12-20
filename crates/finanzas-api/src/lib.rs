@@ -1,4 +1,5 @@
 mod auth;
+mod entities;
 mod health;
 mod openapi;
 mod problem;
@@ -21,6 +22,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/ready", get(health::ready))
         .route("/api/openapi.json", get(openapi::document))
         .route("/api/session", get(session::session))
+        .route("/api/entities", get(entities::list).post(entities::create))
         .fallback(problem::not_found)
         .method_not_allowed_fallback(problem::method_not_allowed)
         .layer(axum::middleware::from_fn_with_state(
