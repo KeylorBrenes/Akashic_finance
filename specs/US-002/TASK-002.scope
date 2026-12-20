@@ -1,0 +1,9 @@
+crates/finanzas-ui/src/lib.rs
+crates/finanzas-ui/src/shell.rs
+crates/finanzas-ui/src/api/entities.rs
+crates/finanzas-ui/src/api/health.rs
+crates/finanzas-ui/src/cuentas/mod.rs
+crates/finanzas-ui/src/cuentas/view.rs
+crates/finanzas-ui/src/cuentas/state.rs
+crates/finanzas-ui/src/cuentas/texts.rs
+crates/akashic-desktop/src/main.rs
