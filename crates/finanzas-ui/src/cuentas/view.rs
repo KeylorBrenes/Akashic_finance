@@ -1,14 +1,11 @@
-#[path = "form.rs"]
-mod form;
-
 use super::{
+    form::{self, EntityForm},
     state::{Field, Listing, Submission},
     texts,
 };
 use crate::{api::entities, token::TokenSource};
 use akashic_ui::{metrics::*, theme::RosaDeTe as Tea};
 use finanzas_contract::Entity;
-use form::EntityForm;
 use gpui_kit::{base::TestTextExt, prelude::*, *};
 use std::sync::Arc;
 

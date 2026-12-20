@@ -6,6 +6,7 @@ pub(crate) mod api {
 }
 pub mod config;
 pub(crate) mod cuentas {
+    mod form;
     mod state;
     mod texts;
     pub(crate) mod view;
