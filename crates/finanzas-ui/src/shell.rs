@@ -48,33 +48,22 @@ impl Shell {
     }
 
     fn go(&mut self, destination: Destination, window: &mut Window, cx: &mut Context<Self>) {
-        match (&self.screen, destination) {
-            (Screen::Inicio(_), Destination::Inicio) => {
-                window.focus(&self.nav_inicio, cx);
-                cx.notify();
-                return;
-            }
-            (Screen::Cuentas(_), Destination::Cuentas) => {
-                window.focus(&self.nav_cuentas, cx);
-                cx.notify();
-                return;
-            }
-            _ => {}
-        }
         match destination {
             Destination::Inicio => {
-                let url = self.url.clone();
-                let token = self.token.clone();
-                let view = cx.new(|cx| InicioView::new(url, token, window, cx));
-                self.screen = Screen::Inicio(view);
+                if !matches!(&self.screen, Screen::Inicio(_)) {
+                    let (url, token) = (self.url.clone(), self.token.clone());
+                    let view = cx.new(|cx| InicioView::new(url, token, window, cx));
+                    self.screen = Screen::Inicio(view);
+                }
                 window.focus(&self.nav_inicio, cx);
             }
             Destination::Cuentas => {
-                let url = self.url.clone();
-                let token = self.token.clone();
-                let return_focus = self.nav_cuentas.clone();
-                let view = cx.new(|cx| CuentasView::new(url, token, return_focus, window, cx));
-                self.screen = Screen::Cuentas(view);
+                if !matches!(&self.screen, Screen::Cuentas(_)) {
+                    let (url, token) = (self.url.clone(), self.token.clone());
+                    let return_focus = self.nav_cuentas.clone();
+                    let view = cx.new(|cx| CuentasView::new(url, token, return_focus, window, cx));
+                    self.screen = Screen::Cuentas(view);
+                }
                 window.focus(&self.nav_cuentas, cx);
             }
         }
