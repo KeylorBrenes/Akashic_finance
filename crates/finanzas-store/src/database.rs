@@ -24,20 +24,24 @@ impl Database {
     }
 
     pub async fn check(&self) -> Result<(), DbError> {
-        let mut pool = self.pool.lock().await;
-        let active = match pool.as_ref() {
-            Some(active) => active,
-            None => {
-                let connected = PgPoolOptions::new()
-                    .acquire_timeout(Duration::from_secs(2))
-                    .connect(&self.url)
-                    .await?;
-                sqlx::migrate!("../../migrations").run(&connected).await?;
-                pool.insert(connected)
-            }
-        };
-        sqlx::query("SELECT 1").execute(active).await?;
+        let pool = self.pool().await?;
+        sqlx::query("SELECT 1").execute(&pool).await?;
         Ok(())
+    }
+
+    /// The connected and migrated pool. The lock only covers its initialization, which a
+    /// later call tries again if it fails.
+    pub(crate) async fn pool(&self) -> Result<PgPool, DbError> {
+        let mut slot = self.pool.lock().await;
+        if let Some(active) = slot.as_ref() {
+            return Ok(active.clone());
+        }
+        let connected = PgPoolOptions::new()
+            .acquire_timeout(Duration::from_secs(2))
+            .connect(&self.url)
+            .await?;
+        sqlx::migrate!("../../migrations").run(&connected).await?;
+        Ok(slot.insert(connected).clone())
     }
 }
 

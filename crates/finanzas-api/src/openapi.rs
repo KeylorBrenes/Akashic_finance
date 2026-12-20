@@ -1,4 +1,4 @@
-use super::{health, session};
+use super::{entities, health, session};
 use axum::Json;
 use utoipa::OpenApi;
 use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
@@ -15,7 +15,16 @@ impl utoipa::Modify for Bearer {
 }
 
 #[derive(OpenApi)]
-#[openapi(paths(health::health, health::ready, session::session), modifiers(&Bearer))]
+#[openapi(
+    paths(
+        health::health,
+        health::ready,
+        session::session,
+        entities::list,
+        entities::create
+    ),
+    modifiers(&Bearer)
+)]
 struct Api;
 
 pub(super) async fn document() -> Json<utoipa::openapi::OpenApi> {
