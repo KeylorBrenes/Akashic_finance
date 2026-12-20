@@ -105,6 +105,14 @@ pub(crate) mod tests {
         }
     }
 
+    struct Absent;
+
+    impl TokenSource for Absent {
+        fn read(&self) -> Result<Option<String>, TokenUnavailable> {
+            Ok(None)
+        }
+    }
+
     fn reply(method: &'static str, code: u16, body: &'static str) -> Reply {
         Reply::new(method, "entities", code, body)
     }
@@ -151,6 +159,13 @@ pub(crate) mod tests {
         assert_eq!(seen.len(), 2);
         assert_eq!(seen[0].auth.as_deref(), Some("Bearer abc"));
         assert_eq!(seen[1].auth.as_deref(), Some("Bearer otro"));
+    }
+
+    #[test]
+    fn sin_token_guardado_no_consulta() {
+        let (url, stop) = serve(vec![]);
+        assert_eq!(list(&url, &Absent), Err(EntityError::MissingToken));
+        assert!(stop().is_empty());
     }
 
     #[test]
