@@ -1,5 +1,6 @@
 pub mod token;
 mod api {
+    pub(crate) mod entities;
     pub(crate) mod health;
     pub(crate) mod session;
 }

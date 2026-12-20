@@ -31,7 +31,7 @@ pub(crate) fn fetch_health(base_url: &str) -> Result<HealthResponse, HealthError
 pub(crate) mod tests {
     use super::*;
     use std::{
-        io::{BufRead, BufReader, Write},
+        io::{BufRead, BufReader, Read, Write},
         net::TcpListener,
         thread,
     };
@@ -40,47 +40,104 @@ pub(crate) mod tests {
         ("health", 200, r#"{"status":"ok","version":"2.0.1"}"#);
     pub(crate) const SESSION: (&str, u16, &str) = ("session", 200, r#"{"consumer":"escritorio"}"#);
 
-    pub(crate) fn server(
-        responses: Vec<(&'static str, u16, &'static str)>,
-    ) -> (String, impl FnOnce() -> Vec<Option<String>>) {
+    pub(crate) struct Reply {
+        method: &'static str,
+        path: String,
+        code: u16,
+        body: &'static str,
+    }
+
+    impl Reply {
+        pub(crate) fn new(method: &'static str, path: &str, code: u16, body: &'static str) -> Self {
+            Self {
+                method,
+                path: format!("/api/{path}"),
+                code,
+                body,
+            }
+        }
+    }
+
+    pub(crate) struct Seen {
+        pub(crate) method: String,
+        pub(crate) path: String,
+        pub(crate) auth: Option<String>,
+        pub(crate) body: String,
+    }
+
+    pub(crate) fn serve(replies: Vec<Reply>) -> (String, impl FnOnce() -> Vec<Seen>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let task = thread::spawn(move || {
-            let mut headers = Vec::new();
-            let mut replies = responses.into_iter();
+            let mut seen = Vec::new();
+            let mut replies = replies.into_iter();
             loop {
                 let (mut stream, _) = listener.accept().unwrap();
-                let mut lines = BufReader::new(&stream).lines().map(Result::unwrap);
-                let Some(request) = lines.next() else {
+                let mut reader = BufReader::new(&stream);
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap() == 0 {
                     break;
-                };
-                let (path, code, body) = replies.next().expect("consulta adicional");
-                assert_eq!(request, format!("GET /api/{path} HTTP/1.1"));
+                }
+                let request: Vec<_> = line.split_whitespace().collect();
+                let reply = replies.next().expect("consulta adicional");
+                assert_eq!(
+                    (request[0], request[1]),
+                    (reply.method, reply.path.as_str())
+                );
                 let mut auth = None;
-                for line in lines {
-                    if line.is_empty() {
+                let mut length = 0;
+                loop {
+                    let mut header = String::new();
+                    reader.read_line(&mut header).unwrap();
+                    let header = header.trim_end();
+                    if header.is_empty() {
                         break;
                     }
-                    if let Some((name, value)) = line.split_once(": ")
-                        && name.eq_ignore_ascii_case("authorization")
-                    {
-                        auth = Some(value.to_owned());
+                    if let Some((name, value)) = header.split_once(": ") {
+                        if name.eq_ignore_ascii_case("authorization") {
+                            auth = Some(value.to_owned());
+                        }
+                        if name.eq_ignore_ascii_case("content-length") {
+                            length = value.parse().unwrap();
+                        }
                     }
                 }
-                headers.push(auth);
+                let mut body = vec![0; length];
+                reader.read_exact(&mut body).unwrap();
+                seen.push(Seen {
+                    method: request[0].into(),
+                    path: request[1].into(),
+                    auth,
+                    body: String::from_utf8(body).unwrap(),
+                });
                 write!(
                     stream,
-                    "HTTP/1.1 {code} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
+                    "HTTP/1.1 {} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    reply.code,
+                    reply.body.len(),
+                    reply.body
                 )
                 .unwrap();
             }
-            headers
+            seen
         });
         let stop = url.clone();
         (url, move || {
             drop(std::net::TcpStream::connect(&stop[7..]).unwrap());
             task.join().unwrap()
+        })
+    }
+
+    pub(crate) fn server(
+        responses: Vec<(&'static str, u16, &'static str)>,
+    ) -> (String, impl FnOnce() -> Vec<Option<String>>) {
+        let replies = responses
+            .into_iter()
+            .map(|(path, code, body)| Reply::new("GET", path, code, body))
+            .collect();
+        let (url, stop) = serve(replies);
+        (url, move || {
+            stop().into_iter().map(|seen| seen.auth).collect()
         })
     }
 
