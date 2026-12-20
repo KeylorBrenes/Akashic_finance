@@ -1,6 +1,10 @@
 //! Tipos compartidos entre el servicio de finanzas y sus clientes.
 use serde::{Deserialize, Serialize};
 
+mod entities;
+
+pub use entities::{Entity, NewEntity};
+
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct HealthResponse {
