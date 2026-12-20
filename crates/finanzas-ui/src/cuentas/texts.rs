@@ -1,4 +1,4 @@
-use super::state::Listing;
+use super::state::{Listing, Submission};
 use crate::api::entities::EntityError;
 
 pub(crate) const TITLE: &str = "Cuentas y entidades";
@@ -6,6 +6,39 @@ pub(crate) const PRIVACY: &str = "Tus cuentas son privadas. No tengo acceso a el
 pub(crate) const RETRY: &str = "Reintentar";
 pub(crate) const LOADING: &str = "Cargando…";
 pub(crate) const EMPTY: &str = "Todavía no hay entidades.";
+pub(crate) const ENTITY: &str = "Entidad";
+pub(crate) const ADD: &str = "Agregar entidad";
+pub(crate) const FORM_TITLE: &str = "Nueva entidad";
+pub(crate) const NAME: &str = "Nombre";
+pub(crate) const SENDERS: &str = "Remitentes";
+pub(crate) const SENDERS_HINT: &str = "Una dirección por línea.";
+pub(crate) const SAVE: &str = "Guardar";
+pub(crate) const CANCEL: &str = "Cancelar";
+pub(crate) const SAVING: &str = "Guardando…";
+pub(crate) const NAME_REQUIRED: &str = "Escribí el nombre de la entidad.";
+const SAVE_FAILED: &str = "No pude guardar la entidad. Intentá de nuevo.";
+
+pub(crate) fn saved(name: &str) -> String {
+    format!("Entidad registrada: {name}")
+}
+
+pub(crate) fn form_status(state: &Submission) -> Option<String> {
+    match state {
+        Submission::Idle => None,
+        Submission::Saving => Some(SAVING.into()),
+        Submission::Failed(message) => Some(message.clone()),
+    }
+}
+
+pub(crate) fn save_error(error: &EntityError) -> String {
+    match error {
+        EntityError::Network | EntityError::Http | EntityError::Body => SAVE_FAILED.into(),
+        EntityError::Invalid(detail) | EntityError::Conflict(detail) => detail.clone(),
+        EntityError::TokenUnavailable | EntityError::MissingToken | EntityError::Rejected => {
+            error_message(error)
+        }
+    }
+}
 
 pub(crate) fn status(state: &Listing) -> Option<String> {
     match state {
@@ -30,6 +63,34 @@ fn error_message(error: &EntityError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mensajes_del_formulario() {
+        assert_eq!(form_status(&Submission::Idle), None);
+        assert_eq!(form_status(&Submission::Saving), Some(SAVING.into()));
+        assert_eq!(
+            form_status(&Submission::Failed("x".into())),
+            Some("x".into())
+        );
+        assert_eq!(saved("Banco"), "Entidad registrada: Banco");
+        for error in [EntityError::Network, EntityError::Http, EntityError::Body] {
+            assert_eq!(save_error(&error), SAVE_FAILED);
+        }
+        assert_eq!(
+            save_error(&EntityError::Rejected),
+            "La API rechazó el token de este cliente"
+        );
+        assert_eq!(
+            save_error(&EntityError::MissingToken),
+            error_message(&EntityError::MissingToken)
+        );
+        assert_eq!(
+            save_error(&EntityError::TokenUnavailable),
+            "No pude leer el llavero del sistema"
+        );
+        assert_eq!(save_error(&EntityError::Conflict("c".into())), "c");
+        assert_eq!(save_error(&EntityError::Invalid("i".into())), "i");
+    }
 
     #[test]
     fn mensajes_del_listado() {
