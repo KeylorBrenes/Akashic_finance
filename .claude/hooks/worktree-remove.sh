@@ -7,13 +7,11 @@ set -uo pipefail
 input=$(cat)
 root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")
 path=$(jq -r '.worktree_path // .path // empty' <<< "$input" 2>/dev/null)
-[[ -z "$path" && -s "$root/.aes/active-worktree" ]] && path=$(tr -d '\r\n' < "$root/.aes/active-worktree")
-[[ -n "$path" && -d "$path" ]] || exit 0
-
-branch=$(git -C "$path" rev-parse --abbrev-ref HEAD 2>/dev/null)
-if bash "$root/.claude/scripts/aes-wt.sh" close "$branch"; then
-  rm -f "$root/.aes/active-worktree"
-else
-  echo "AES worktree-remove: $path is kept (uncommitted changes)." >&2
-fi
-exit 0
+[[ -n "$path" && -e "$path/.git" ]] || exit 0
+AES_SESSION_ID=$(jq -er '.session_id' <<< "$input") || exit 1
+export AES_SESSION_ID
+branch=$(git -C "$path" branch --show-current) || exit 1
+[[ "$path" -ef "$(bash "$root/.claude/scripts/aes-wt.sh" path "$branch")" ]] || exit 1
+python3 "$root/.claude/scripts/aes-lease.py" gate "$branch" "$path" >/dev/null || exit 1
+bash "$root/.claude/scripts/aes-wt.sh" close "$branch" || echo "AES: kept $path for inspection" >&2
+python3 "$root/.claude/scripts/aes-lease.py" release "$branch"

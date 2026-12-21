@@ -1,0 +1,6 @@
+{
+  "image": "public.ecr.aws/docker/library/postgres:17-alpine",
+  "port": 55432,
+  "user": "finanzas",
+  "password": "finanzas"
+}

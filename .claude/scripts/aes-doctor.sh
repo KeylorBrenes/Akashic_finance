@@ -131,25 +131,18 @@ if section aes "AES tools"; then
       bad "Open Code Review ${AES_OCR_VERSION:-1.14.4} could not be installed: bash .claude/scripts/aes-ocr.sh install (it needs npm and the npm registry)"
     fi
     [[ -f .opencodereview/rule.json ]] || warn "no .opencodereview/rule.json: the review uses only OCR's language rules (the orchestrator writes it at inception, 01 §2.3)"
-    fam=${AES_OCR_CI_FAMILY:-}; prog=${AES_BIND_PROGRAMMER:-claude}
+    fam=${AES_OCR_FAMILY:-deepseek}; prog=${AES_BIND_PROGRAMMER:-claude}
     if [[ -n "$fam" ]] && [[ "$prog" == *"$fam"* || ( "$prog" == claude* && "$fam" == claude ) ]]; then
-      warn "the second review in CI ($fam) is from the programmer's family ($prog): it adds less independence (05 §7.1)"
+      warn "the local second review ($fam) is from the programmer's family ($prog): it adds less independence (05 §7.1)"
     fi
   else
-    warn "Open Code Review is off (AES_OCR=0): the verifier reviews the diff without per-file rules or coverage"
+    bad "Open Code Review is required: remove AES_OCR=0"
   fi
-  # The second review IN CI (2.19.0): it needs the AES_OCR_TOKEN secret and the AES_OCR_MODEL variable. Without
-  # them CI only warns in a log nobody reads, and the PR's "AES · second review" comment silently stops
-  # (Akashic_finance: no second review since it started). Variables and secrets are read with the human's gh.
-  if [[ "${AES_OCR_REVIEW_CI:-1}" != 0 ]] && command -v gh >/dev/null; then
-    model=$(gh variable get AES_OCR_MODEL 2>/dev/null || true)
-    if secrets=$(gh secret list 2>/dev/null); then
-      if [[ -n "$model" ]] && grep -q '^AES_OCR_TOKEN' <<< "$secrets"; then ok "second review in CI: $model"
-      else warn "the second review in CI is not configured (secret AES_OCR_TOKEN, variable AES_OCR_MODEL, and AES_OCR_URL if not OpenAI): only the verifier reviews each diff. AES_OCR_REVIEW=0 in the repository's variables turns it off on purpose."; fi
-    else
-      warn "could not read the repository's secrets to check the second review in CI (it needs the human's gh): check that AES_OCR_TOKEN and AES_OCR_MODEL exist"
-    fi
-  fi
+  if command -v opencode >/dev/null; then ok "local second review: $(git config --local --get aes.ocrModel || echo deepseek/deepseek-flash)"
+  else bad "local second review requires OpenCode on PATH"; fi
+  if python3 .claude/scripts/aes-preflight.py --check-hook && python3 -c 'import yaml' && command -v act >/dev/null && docker info >/dev/null 2>&1; then
+    ok "local CI: pre-push hook, PyYAML, act and Docker"
+  else bad "local CI requires the AES hook, Python with PyYAML, act and running Docker"; fi
   # Semgrep (05 §7), the same fixed version for every role (aes-todo FL-012).
   if [[ "${AES_SAST:-1}" != 0 ]]; then
     if bash .claude/scripts/aes-semgrep.sh install >/dev/null 2>&1; then
@@ -327,7 +320,7 @@ if section machine "This machine ($(aes_platform))"; then
     fi
   fi
   # Line endings fixed by the repository (2.21.0): without an eol rule, Windows' core.autocrlf decides them.
-  if ! git check-attr eol -- CLAUDE.md 2>/dev/null | grep -q 'eol: lf'; then
+  if ! grep -q 'eol: lf' < <(git check-attr eol -- CLAUDE.md 2>/dev/null); then
     warn "no eol rule in .gitattributes: each system's git decides the line endings (bash scripts fail with CRLF). AES's seed: '* text=auto eol=lf'"
   fi
   # Worktrees linked by absolute paths break when another system mounts the folder elsewhere (C:/… and
@@ -393,7 +386,7 @@ if section machine "This machine ($(aes_platform))"; then
   if [[ -d target/debug ]] && [[ -z "${CARGO_TARGET_DIR:-}" ]]; then
     if [[ "$(aes_os)" != windows ]] && compgen -G 'target/debug/*.exe' >/dev/null; then
       warn "target/ also holds Windows builds: for builds per system, export CARGO_TARGET_DIR=target/$(aes_platform) in your shell's profile"
-    elif [[ "$(aes_os)" == windows ]] && find target/debug -maxdepth 1 -type f -perm -u+x ! -name '*.*' 2>/dev/null | head -n1 | grep -q .; then
+    elif [[ "$(aes_os)" == windows ]] && grep -q . < <(find target/debug -maxdepth 1 -type f -perm -u+x ! -name '*.*' -print -quit 2>/dev/null); then
       warn "target/ also holds another system's builds: for builds per system, set CARGO_TARGET_DIR=target/$(aes_platform)"
     fi
   fi

@@ -15,6 +15,8 @@
 #                                   files, the checklist of each group, the test files OCR leaves out
 #                                   (the verifier reviews them with its own checklist) and the rest of
 #                                   the excluded files with their reason. <base>: aes-base.sh
+#   aes-ocr.sh review [base] [--full]   local OpenCode review of committed changes
+#   aes-ocr.sh status [base]           check the saved review for HEAD without calling a model
 #   aes-ocr.sh install              installs the fixed version once per machine and platform (aes-machine.sh)
 #   aes-ocr.sh version              the installed version
 #   aes-ocr.sh -- <ocr args…>       any other ocr command, with the same environment
@@ -57,6 +59,11 @@ off() {
 
 cmd="${1:-}"; shift || true
 case "$cmd" in
+  review|status)
+    [[ "$AES_OCR" == 1 ]] || { echo "AES_OCR=0: local review unavailable" >&2; exit 2; }
+    export AES_OCR_VERSION
+    exec node "$(dirname "$0")/aes-review.mjs" "$cmd" "$@"
+    ;;
   install) install; echo "$launcher" ;;
   version) ocr version | head -n1 ;;
   --) ocr "$@" ;;
@@ -119,6 +126,13 @@ case "$cmd" in
       for (const f of other) console.log(`- \`${f.path}\`: ${f.exclude_reason}`);
       if (!other.length) console.log("- (none)");
       console.log("\nReport coverage as: total, reviewed, skipped (each with its reason) and the rate, over sections 1 and 2.\n");
+      if ([...(j.reviewable_files || []), ...other].some(f =>
+        /(^|[\/_.-])(ui|views?|screens?|components?|frontend)([\/_.-]|$)|\.(tsx|jsx|vue|svelte|css|html|slint)$/i.test(f.path))) {
+        console.log("## UI first pass (record evidence or explain why inapplicable)");
+        console.log("- [ ] Tab and Shift+Tab order, visible focus and focus after async changes");
+        console.log("- [ ] Loading, empty, error, disabled, retry and navigation states");
+        console.log("- [ ] Narrow viewport, clipping, contrast and project design tokens");
+      }
       console.log("## 3. Checklist per group of files");
     ' "$tmp"
     if (( ${#reviewable[@]} > 0 )); then ocr delegate rule --from "$base" --to HEAD "${reviewable[@]}"; else echo "(no reviewable files)"; fi

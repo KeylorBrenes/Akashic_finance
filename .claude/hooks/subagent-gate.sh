@@ -17,15 +17,21 @@ case "$AES_ROLE" in qa|programmer|mechanic|verifier|auditor) ;; *) exit 0 ;; esa
 [[ "$(aes_get '.stop_hook_active')" == "true" ]] && exit 0
 
 cwd=$(aes_get '.cwd'); [[ -z "$cwd" ]] && cwd=$PWD
-root=$(aes_repo_root "$cwd")
-[[ -z "$root" ]] && exit 0
+root=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) || { echo "AES: missing role checkout" >&2; exit 2; }
 # If the subagent worked in a worktree, the checks are done there.
 main=$(dirname "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")
-if [[ -s "$main/.aes/active-worktree" ]]; then
-  wt=$(tr -d '\r\n' < "$main/.aes/active-worktree")
-  [[ -d "$wt" ]] && root="$wt"
+session=$(aes_get '.session_id')
+session=${session:-${AES_SESSION_ID:-}}
+if [[ -n ${AES_RUN_ID:-} || -n "$session" ]]; then
+  export AES_SESSION_ID="$session"
+  actual=$(git -C "$root" branch --show-current) || exit 2
+  expected=$(python3 "$main/.claude/scripts/aes-lease.py" gate "$actual" "$root") || exit 2
+  if [[ "$actual" != "$expected" ]]; then
+    root=$(bash "$main/.claude/scripts/aes-wt.sh" path "$expected") || exit 2
+  fi
+  [[ -e "$root/.git" && "$(git -C "$root" branch --show-current)" == "$expected" ]] || exit 2
 fi
-cd "$root" || exit 0
+cd "$root" || exit 2
 
 failures=()
 log=$(mktemp)
@@ -74,13 +80,11 @@ if [[ "$AES_ROLE" == "qa" || "$AES_ROLE" == "verifier" || "$AES_ROLE" == "audito
 fi
 
 # 1. Local AES guard (same rules as CI) against the base branch (origin/dev, or origin/main in a hotfix).
-#    Dependencies are not judged here: their approval is human and lives in CI
-#    (label aes:deps-approved). Protected paths, surface, deleted tests and
-#    markers do block.
+#    Defer human approval decisions to the PR. Technical violations still block.
 branch=$(aes_branch "$root")
 scope=$(aes_scope_file "$branch")
 if [[ -n "$scope" ]]; then
-  check guard "AES guard" env AES_ALLOW_DEPS=1 BASE_REF="$(bash .claude/scripts/aes-base.sh)" TASK_SCOPE_FILE="$scope" bash ci/aes-guard.sh || true
+  check guard "AES guard" env BASE_REF="$(bash .claude/scripts/aes-base.sh)" TASK_SCOPE_FILE="$scope" bash ci/aes-guard.sh --preflight || true
 fi
 
 # 1b. A train (2.18.0): the files in conflict without markers, and the project's validations; the merge is
@@ -104,7 +108,8 @@ fi
 #    (Akashic_finance SP-001: Codex rebuilt GPUI on every cycle). CI still runs everything.
 if [[ -n "$scope" && -f "${scope%.scope}.checks" ]]; then
   check checks "the task's checks (${scope%.scope}.checks)" bash "${scope%.scope}.checks" || true
-elif [[ -n "$scope" && -f ci/validate.sh ]]; then
+elif [[ -n "$scope" && -f ci/validate.sh ]] && ! python3 .claude/scripts/aes-preflight.py --check-hook >/dev/null 2>&1; then
+  # Legacy checkout without the mandatory pre-push hook. Keep the full fallback.
   check validate "the project's validations (ci/validate.sh)" bash ci/validate.sh || true
 fi
 

@@ -88,9 +88,18 @@ elif [[ "$branch" =~ ^(chore|spec)/([A-Z]+-[0-9]+) ]]; then item=${BASH_REMATCH[
 elif [[ "$branch" =~ ^audit/(.+)$ ]]; then item=${BASH_REMATCH[1]}; task="audit ${BASH_REMATCH[1]}"
 else die "unrecognized branch: '$branch'"; fi
 
+if [[ $branch == task/* ]]; then python3 .claude/scripts/aes-task.py check "$branch" || { rc=$?; if [[ $rc == 75 ]]; then exit 75; fi; exit 3; }; fi
+AES_RUN_ID=$(python3 -c 'import uuid; print(uuid.uuid4())') || exit 3
+export AES_RUN_ID
+python3 "$root/.claude/scripts/aes-lease.py" run "$branch" || exit 3
+cleanup_lease() {
+  if [[ -n ${wt:-} && -d "$wt" ]]; then rm -f "$wt/.aes/role"; fi
+  python3 "$root/.claude/scripts/aes-lease.py" release "$branch"
+}
+trap cleanup_lease EXIT
 wt=$(bash .claude/scripts/aes-wt.sh open "$branch" --deps | tail -n1)
 [[ -d "$wt" ]] || die "could not open the worktree of $branch"
-mkdir -p .aes "$wt/.aes"; printf '%s\n' "$wt" > .aes/active-worktree
+mkdir -p .aes "$wt/.aes"
 exclude="$(git rev-parse --path-format=absolute --git-common-dir)/info/exclude"
 grep -qxF '.aes/' "$exclude" 2>/dev/null || echo '.aes/' >> "$exclude"
 printf '%s\n' "$role" > "$wt/.aes/role"
@@ -98,7 +107,6 @@ for f in .aes/*-pending.md; do [[ -f "$f" ]] && cp "$f" "$wt/.aes/"; done
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 runs="$root/.aes/runs/${branch//\//-}"; mkdir -p "$runs"
 out1="$runs/$stamp.claude.json"; out2="$runs/$stamp.claude.retry.json"; gatelog="$runs/$stamp.gate.log"
-trap 'rm -f "$root/.aes/active-worktree" "$wt/.aes/role"' EXIT
 
 prompt="You are the AES $role role (your contract is your agent definition). Project language: ${AES_LANG:-en} (write everything in it). Item: $task. You are already in your own checkout of the branch $branch: do not switch branches, push or open PRs (the orchestrator does that). Read the files in specs/$item/ the contract indicates. AES's hooks check every command and edit: run one simple command per call. If a hook refuses something you need, report BLOCKED with the refused command. End with your final report in the contract's format, starting with the proposed status."
 [[ -n "$extra" ]] && prompt+=$'\n\nOrchestrator instructions:\n'"$extra"

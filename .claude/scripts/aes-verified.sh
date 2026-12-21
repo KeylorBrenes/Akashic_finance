@@ -24,6 +24,12 @@ root=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
 gh() { bash "$root/.claude/scripts/agent-gh.sh" "$@"; }
 slug=$(git -C "$root" remote get-url origin | sed -nE 's#.*github\.com[:/]([^/]+/[^/.]+)(\.git)?$#\1#p')
 [[ -n "$sha" ]] || sha=$(gh api "repos/$slug/pulls/$pr" --jq .head.sha)
+# The local review belongs to this exact task HEAD. A stale or incomplete review cannot publish PASS.
+if [[ $state == success ]]; then
+  # The verifier's worktree can already be gone. Read its record from the shared Git directory.
+  branch=$(gh api "repos/$slug/pulls/$pr" --jq .head.ref)
+  bash "$root/.claude/scripts/aes-ocr.sh" status --verified "$branch" "$sha"
+fi
 if [[ $state == success ]]; then desc="PASS: the verifier's report is on the PR"; else desc="FAIL: see the verifier's report on the PR"; fi
 if ! err=$(gh api "repos/$slug/statuses/$sha" -f state="$state" -f context=aes/verifier -f description="$desc" \
   -f target_url="https://github.com/$slug/pull/$pr" --silent 2>&1); then

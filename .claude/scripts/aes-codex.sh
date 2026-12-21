@@ -95,9 +95,18 @@ elif [[ "$branch" =~ ^(chore|spec)/([A-Z]+-[0-9]+) ]]; then item=${BASH_REMATCH[
 elif [[ "$branch" =~ ^audit/(.+)$ ]]; then item=${BASH_REMATCH[1]}; task="audit ${BASH_REMATCH[1]}"   # 2.19.0
 else die "unrecognized branch: '$branch'"; fi
 
+if [[ $branch == task/* ]]; then python3 .claude/scripts/aes-task.py check "$branch" || { rc=$?; if [[ $rc == 75 ]]; then exit 75; fi; exit 3; }; fi
+AES_RUN_ID=$(python3 -c 'import uuid; print(uuid.uuid4())') || exit 3
+export AES_RUN_ID
+python3 "$root/.claude/scripts/aes-lease.py" run "$branch" || exit 3
+cleanup_lease() {
+  if [[ -n ${wt:-} && -d "$wt" ]]; then rm -f "$wt/.aes/role"; fi
+  python3 "$root/.claude/scripts/aes-lease.py" release "$branch"
+}
+trap cleanup_lease EXIT
 wt=$(bash .claude/scripts/aes-wt.sh open "$branch" --deps | tail -n1)
 [[ -d "$wt" ]] || die "could not open the worktree of $branch"
-mkdir -p .aes "$wt/.aes"; printf '%s\n' "$wt" > .aes/active-worktree
+mkdir -p .aes "$wt/.aes"
 exclude="$(git rev-parse --path-format=absolute --git-common-dir)/info/exclude"
 grep -qxF '.aes/' "$exclude" 2>/dev/null || echo '.aes/' >> "$exclude"
 printf '%s\n' "$role" > "$wt/.aes/role"; rm -f "$wt/.aes/codex-hook-seen"
@@ -105,7 +114,6 @@ for f in .aes/*-pending.md; do [[ -f "$f" ]] && cp "$f" "$wt/.aes/"; done
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 runs="$root/.aes/runs/${branch//\//-}"; mkdir -p "$runs"   # absolute: Codex runs in the worktree
 ev1="$runs/$stamp.codex.jsonl"; ev2="$runs/$stamp.codex.retry.jsonl"; last="$runs/$stamp.last.md"; gatelog="$runs/$stamp.gate.log"
-trap 'rm -f "$root/.aes/active-worktree" "$wt/.aes/role"' EXIT
 
 # The contract, without its frontmatter: Codex has no agent files of its own.
 contract=$(awk 'NR == 1 && /^---$/ { fm = 1; next } fm && /^---$/ { fm = 0; next } !fm' ".claude/agents/$role.md")

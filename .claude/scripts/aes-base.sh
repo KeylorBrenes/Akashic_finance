@@ -5,7 +5,7 @@
 # published: in dev for normal work, in main for a hotfix.
 # Usage: base=$(bash .claude/scripts/aes-base.sh)
 set -uo pipefail
-branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+branch=${1:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null)}
 # The base aes-wt.sh recorded when it created the branch from something other than origin/dev (2.4).
 recorded=$(git config --get "branch.$branch.aesbase" 2>/dev/null || true)
 if [[ -n "$recorded" ]] && git rev-parse -q --verify "$recorded^{commit}" >/dev/null 2>&1; then

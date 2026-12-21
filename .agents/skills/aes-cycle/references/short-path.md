@@ -1,7 +1,7 @@
 # T1 and T0 (04 §10)
 
 ## T1: defect, chore or stabilization batch
-A single PR for specification, checks and tasks; then the tasks and the close as in sections 3 and 4 of the skill. No new functionality: if it appears, the item moves up a track.
+Use one criterion table as the source for reproduction, expected result and evidence links. Reuse the original regression for unchanged behavior. Skip a separate acceptance plan when no acceptance tests change. A single PR for specification, checks and tasks; then the tasks and the close as in sections 3 and 4 of the skill. No new functionality: if it appears, the item moves up a track.
 
 1. `p=$(bash .claude/scripts/aes-wt.sh open qa/<ID>)` (hotfix: `… open qa/<ID> origin/main`). Write `specs/<ID>/<ID>.md` with AES's `templates/defect.md` or `templates/stabilization-batch.md`: for each defect, severity, story of origin, correct behaviour as a `| BUG-NNN | … |` row, and reproduction. A chore carries its criterion as `| AC-01 | … |`.
 2. Commit, `aes-wt.sh close qa/<ID>`, delegate to **qa** with **Q1**: each criterion gets its check (an acceptance test with the item's and the defect's tag, or a verification command `specs/<ID>/BUG-NNN.verify` or `specs/<ID>/<ID>-AC-NN.verify`) with RED confirmed. Exceptions:
