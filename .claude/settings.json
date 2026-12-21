@@ -52,6 +52,9 @@
         ]
       }
     ],
+    "SessionStart": [
+      {"hooks": [{"type": "command", "command": "bash \"$(git rev-parse --show-toplevel)/.claude/hooks/session.sh\""}]}
+    ],
     "WorktreeCreate": [
       {
         "hooks": [

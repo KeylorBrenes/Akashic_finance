@@ -28,8 +28,9 @@ const flag = (name) => args.includes(`--${name}`);
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 // The run data (.aes/, not in git) lives in the main checkout, also when this runs in a worktree such as
 // the close's (2.6.3, aes-todo CH-009); docs/ is written where it runs.
-const main = path.resolve(execFileSync('git', ['rev-parse', '--git-common-dir'], { encoding: 'utf8' }).trim(), '..');
-const read = (p) => { try { return fs.readFileSync(path.join(p.startsWith('.aes/') ? main : root, p), 'utf8'); } catch { return ''; } };
+const common = path.resolve(execFileSync('git', ['rev-parse', '--git-common-dir'], { encoding: 'utf8' }).trim());
+const main = path.dirname(common);
+const read = (p) => { try { return fs.readFileSync(path.isAbsolute(p) ? p : path.join(p.startsWith('.aes/') ? main : root, p), 'utf8'); } catch { return ''; } };
 const env = read('.claude/aes.env');
 const lang = env.match(/^AES_LANG="?(es|en)/m)?.[1] ?? 'en';
 const T = {
@@ -131,7 +132,54 @@ const ocRoles = [...roles.values()].filter((r) => !isCodex(r)), cxRoles = [...ro
 const ocCost = [ocRoles.length && `OpenCode USD ${ocUsd.toFixed(4)} (${ocRoles.map((r) => `${r.role} ${r.usd.toFixed(4)}`).join('; ')})`,
   cxRoles.length && `Codex: ${lang === 'es' ? 'cuota del plan' : 'plan quota'} (${cxRoles.map((r) => `${r.role} ${r.runs}`).join('; ')})`].filter(Boolean).join(' · ');
 const cost = [opt('claude') && `Claude ${opt('claude')}`, ocCost].filter(Boolean).join(' · ');
-const api = [opt('api'), runs.length && `OpenCode ${min(ocTotal)} (${T.model.toLowerCase()} ${min(ocModel)})`, flag('ci') && `CI ${min(ci.reduce((a, r) => a + r.ms, 0))}`].filter(Boolean).join('; ');
+// Durations are cumulative operation times. Concurrent worktrees overlap in wall time.
+function localEvents(folder) {
+  const dir = path.join(common, folder);
+  const events = [];
+  const belongs = new RegExp(`(^|/)${id}(/|-|$)`);
+  if (!fs.existsSync(dir)) return events;
+  for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.jsonl'))) {
+    for (const line of read(path.join(dir, file)).split('\n')) {
+      if (!line) continue;
+      try {
+        const row = JSON.parse(line);
+        if (belongs.test(row.branch) && Number.isFinite(row.ms)) events.push(row);
+      } catch { console.warn('Incomplete AES metric skipped'); }
+    }
+  }
+  return events;
+}
+const reviews = localEvents('aes-reviews');
+const builds = localEvents('aes-build-metrics');
+const duration = rows => (rows.reduce((sum, r) => sum + r.ms, 0) / 1000).toFixed(2) + 's';
+const measurements = [];
+for (const model of new Set(reviews.map(r => r.model))) {
+  const rows = reviews.filter(r => r.model === model);
+  const count = mode => rows.filter(r => r.mode === mode).length;
+  const attempts = rows.filter(r => ['full', 'incremental'].includes(r.mode));
+  const known = attempts.filter(r => Number.isFinite(r.input) && Number.isFinite(r.output));
+  const tokens = known.length ? `${known.reduce((n,r) => n+r.input,0)}/${known.reduce((n,r) => n+r.output,0)}` : '?';
+  measurements.push(`OCR ${model} full=${count('full')} incremental=${count('incremental')} reuse=${count('reuse')} empty=${count('empty')} errors=${rows.filter(r => !r.ok).length} in/out=${tokens} (${known.length}/${attempts.length}) ${duration(rows)}`);
+}
+for (const existing of [false, true]) {
+  const rows = builds.filter(r => r.existing === existing);
+  if (rows.length) measurements.push(`act ${existing ? 'existing' : 'new'}=${rows.length} failed=${rows.filter(r => !r.ok).length} ${duration(rows)}`);
+}
+const combined = builds.filter(r => r.peers?.length);
+if (combined.length) measurements.push(`combined=${combined.length} failed=${combined.filter(r => !r.ok).length} (included in act)`);
+const waits = new Map();
+let waitingMs = 0, blocked = 0;
+for (const event of localEvents('aes-coordination')) {
+  if (event.waiting) {
+    blocked++;
+    if (!waits.has(event.branch)) waits.set(event.branch, event.ms);
+  } else if (waits.has(event.branch)) {
+    waitingMs += Math.max(0, event.ms - waits.get(event.branch));
+    waits.delete(event.branch);
+  }
+}
+if (blocked) measurements.push(`preflight deferred=${blocked} until retry=${Math.round(waitingMs / 1000)}s pending=${waits.size}`);
+const api = [opt('api'), ...measurements, runs.length && `OpenCode ${min(ocTotal)} (${T.model.toLowerCase()} ${min(ocModel)})`, flag('ci') && `CI ${min(ci.reduce((a, r) => a + r.ms, 0))}`].filter(Boolean).join('; ');
 const cells = [id, start || '—', end, models || '—', opt('fail') || '—', opt('interventions') || '—', opt('blocks') || '—', cost || '—', api || '—', totalMs ? hm(totalMs) : '—'];
 const row = `| ${cells.map((c) => String(c).replace(/\|/g, '\\|')).join(' | ')} |`;
 console.log(`\n| ${T.cols.join(' | ')} |\n${row}`);

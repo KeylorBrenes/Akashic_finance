@@ -14,20 +14,25 @@ fix=0; base=origin/dev
 for a in "$@"; do case "$a" in --fix) fix=1 ;; *) base=$a ;; esac; done
 git rev-parse --git-dir >/dev/null 2>&1 || { echo "aes-bom: not a git repository." >&2; exit 2; }
 git rev-parse -q --verify "$base" >/dev/null || base=HEAD
-mapfile -t files < <( { git diff --name-only --diff-filter=AM "$base"...HEAD 2>/dev/null
-                         git diff --name-only --diff-filter=AM HEAD 2>/dev/null
-                         git ls-files --others --exclude-standard; } | sort -u)
+mapfile -d '' -t files < <( { git diff --name-only -z --diff-filter=AMR "$base"...HEAD 2>/dev/null
+                         git diff --name-only -z --diff-filter=AMR HEAD 2>/dev/null
+                         git ls-files -z --others --exclude-standard; } | sort -zu)
 bad=()
 for f in "${files[@]}"; do
-  [[ -f "$f" ]] || continue
-  [[ "$(head -c 3 "$f" | od -An -tx1 | tr -d ' \n')" == efbbbf ]] || continue
+  [[ -f "$f" && ! -L "$f" ]] || continue
+  [[ "$(head -c 3 < "$f" | od -An -tx1 | tr -d ' \n')" == efbbbf ]] || continue
   # Text only: a binary file that happens to start with those bytes is not our business.
-  grep -Iq . "$f" 2>/dev/null || continue
+  grep -Iq . < "$f" 2>/dev/null || continue
   bad+=("$f")
 done
 (( ${#bad[@]} )) || { echo "aes-bom: no file with a BOM among ${#files[@]} changed."; exit 0; }
 if (( fix )); then
-  for f in "${bad[@]}"; do tail -c +4 "$f" > "$f.aes-bom" && cat "$f.aes-bom" > "$f" && rm -f "$f.aes-bom"; echo "aes-bom: BOM removed from $f"; done
+  for f in "${bad[@]}"; do
+    tmp=$(mktemp) || exit 2
+    if ! tail -c +4 < "$f" > "$tmp" || ! cat "$tmp" > "$f"; then rm -f "$tmp"; exit 2; fi
+    rm -f "$tmp"
+    echo "aes-bom: BOM removed from $f"
+  done
   exit 0
 fi
 echo "aes-bom: these files start with a UTF-8 BOM; save them as UTF-8 without BOM (bash ci/aes-bom.sh --fix removes it):"

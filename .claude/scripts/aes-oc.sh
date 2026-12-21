@@ -141,9 +141,18 @@ elif [[ "$branch" =~ ^spec/([^/]+)-close$ ]]; then item=${BASH_REMATCH[1]}; task
 elif [[ "$branch" =~ ^audit/(.+)$ ]]; then item=${BASH_REMATCH[1]}; task="audit ${BASH_REMATCH[1]}"   # 2.19.0
 else die "unrecognized branch: '$branch' (task/<ID>/<TASK>, qa/<ID> or spec/<ID>-close)"; fi
 
+if [[ $branch == task/* ]]; then python3 .claude/scripts/aes-task.py check "$branch" || { rc=$?; if [[ $rc == 75 ]]; then exit 75; fi; exit 3; }; fi
+AES_RUN_ID=$(python3 -c 'import uuid; print(uuid.uuid4())') || exit 3
+export AES_RUN_ID
+python3 "$root/.claude/scripts/aes-lease.py" run "$branch" || exit 3
+cleanup_lease() {
+  if [[ -n ${wt:-} && -d "$wt" ]]; then rm -f "$wt/.aes/role"; fi
+  python3 "$root/.claude/scripts/aes-lease.py" release "$branch"
+}
+trap cleanup_lease EXIT
 wt=$(bash .claude/scripts/aes-wt.sh open "$branch" --deps | tail -n1)
 [[ -d "$wt" ]] || die "could not open the worktree of $branch"
-mkdir -p .aes "$wt/.aes"; printf '%s\n' "$wt" > .aes/active-worktree
+mkdir -p .aes "$wt/.aes"
 # .aes/ does not go to git in any checkout (the .gitignore may not be on the branch yet).
 exclude="$(git rev-parse --path-format=absolute --git-common-dir)/info/exclude"
 grep -qxF '.aes/' "$exclude" 2>/dev/null || { mkdir -p "$(dirname "$exclude")"; echo '.aes/' >> "$exclude"; }
@@ -152,8 +161,6 @@ for f in .aes/*-pending.md; do [[ -f "$f" ]] && cp "$f" "$wt/.aes/"; done
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 runs=".aes/runs/${branch//\//-}"; mkdir -p "$runs"
 ev1="$runs/$stamp.jsonl"; ev2="$runs/$stamp.retry.jsonl"; ev3="$runs/$stamp.security.jsonl"; gatelog="$runs/$stamp.gate.log"
-cleanup() { rm -f "$root/.aes/active-worktree"; }
-trap cleanup EXIT
 
 prompt="You are the AES $role role. Project language: ${AES_LANG:-en} (write everything in it). Item: $task. You are already in your own checkout of the branch $branch: do not switch branches, publish or open PRs (the orchestrator does that).
 Follow your contract (it is in your instructions) and read the files in specs/$item/ it indicates. End with your final report in the contract's format, starting with the proposed status."

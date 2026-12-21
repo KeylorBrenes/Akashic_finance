@@ -32,3 +32,17 @@ Like several developers, each on what does not depend on the others. Each orches
 With several orchestrators, the **integration train** (`AES_TRAIN=1`, `references/train.md`) merges their approved PRs into `dev` together: one CI run and one resolution session instead of one per PR and per merge.
 
 Start with two, on items whose surfaces do not overlap (a server story and an interface one, say). What to watch: wall-clock per item and for the pair, merge conflicts in shared documents, contradictory decisions, and the human's waiting queue.
+
+### Local ownership
+
+Allocate new IDs with `node .claude/scripts/aes-items.mjs allocate CH` (or the requested prefix). Allocations persist in this clone and gaps are safe. Different clones still need to coordinate IDs through the published backlog.
+
+SessionStart exports AES_SESSION_ID for native delegation. Launchers generate one AES_RUN_ID per execution. Never reuse another session's reservation. If a session is interrupted, inspect `python3 .claude/scripts/aes-lease.py list` and the worktree's status. Only after confirming the owner has stopped, run `AES_RUN_ID=<recorded-owner> python3 .claude/scripts/aes-lease.py release <branch>` to preserve files and allow resumption. No time limit evicts a live worker.
+
+### Shared code and integration
+
+Run overlap on the local plan. Dirty files and planned scopes are advisory. The delegation check and pre-push hook preview committed changes against other stories with Git 2.38+ merge-tree. On a true conflict the lexically later task waits for the earlier live task. Explicit contract dependencies still take priority. Record a wait separately from defects. Rerun after integration. Never use an elapsed timeout to take another session's reservation. For a verified abandoned item use `aes-items.mjs release <ID> --recover`.
+
+Before publishing QA, task and close branches, run `bash .claude/scripts/aes-sync.sh <branch> dev --prepare` (main for hotfixes). A clean preview avoids an unnecessary merge. Inspect reused resolutions and test the resulting commit. For compatible overlapping tasks with a live worktree or a reserved item, pre-push runs the project's stack setup and validation against the combined commits in a disposable sandbox after the normal checks. No dirty content is imported. Fix incompatible behavior with the other owner. The local snapshot does not publish another story's commits.
+
+Use the existing integration train for overlapping approved PRs where enabled. Keep remote approval rules and queue settings intact. Local metrics count deferred preflights and combined validation runs. The time from the first deferral to the next unblocked attempt includes idle time. A deferral is not proof that a remote CI run would have failed.

@@ -124,6 +124,7 @@ aes_machine_setup() {
     if key=$(aes_app_key "$given"); then echo "  ✓ the app's key on this machine: $key"
     else echo "  ✗ the app's key is not on this machine: copy the .pem to $HOME/.aes/${given##*[/\\]} (never into the project)"; fi
   fi
+  python3 .claude/scripts/aes-preflight.py --install || return 1
   if node .claude/scripts/aes-board.mjs --install-hook >/dev/null 2>&1; then echo "  ✓ the board's git hook"; fi
   if [[ -s docs/aes/skills.lock ]] && grep -qvE '^[[:space:]]*(#|$)' docs/aes/skills.lock; then
     bash .claude/scripts/aes-skills.sh sync 2>&1 | sed 's/^/  /'

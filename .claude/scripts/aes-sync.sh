@@ -16,11 +16,12 @@
 #     (docs/ and specs/: the orchestrator; tests/acceptance/: QA; the rest: the programmer that owns it).
 #
 # Usage (the orchestrator's): bash .claude/scripts/aes-sync.sh <branch> [<base>] [--no-push]
+#   --prepare: preview the local branch and sync only conflicts, without pushing.
 #   base: dev by default. Exit 0 merged (or nothing to bring), 1 conflicts left for their owner, 2 error.
 set -uo pipefail
 branch=${1:?Usage: aes-sync.sh <branch> [<base>] [--no-push]}; shift
-base=dev; push=1
-for a in "$@"; do case "$a" in --no-push) push=0 ;; *) base=$a ;; esac; done
+base=dev; push=1; prepare=0
+for a in "$@"; do case "$a" in --prepare) prepare=1; push=0 ;; --no-push) push=0 ;; *) base=$a ;; esac; done
 root=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
 union_re=$(sed -nE 's/^AES_UNION_RE="?([^"]*)"?.*/\1/p' "$root/.claude/aes.env" 2>/dev/null | tail -n1)
 union_re=${union_re:-'^(specs/active-stories\.txt|docs/(harness-findings|feature-map)\.md)$'}
@@ -30,12 +31,24 @@ git -C "$root" fetch -q origin "$base" 2>/dev/null || { echo "✗ Could not fetc
 ref="origin/$branch"
 git -C "$root" fetch -q origin "$branch" 2>/dev/null || ref=$branch
 git -C "$root" rev-parse -q --verify "$ref" >/dev/null || { echo "✗ No branch $branch here or on origin." >&2; exit 2; }
+if (( prepare )); then
+  # Work against the actual local tip, even when a previous push exists.
+  ref=$branch
+  git -C "$root" show-ref --verify --quiet "refs/heads/$branch" || exit 2
+  git -C "$root" merge-tree --write-tree "origin/$base" "$ref" >/dev/null
+  rc=$?
+  if (( rc == 0 )); then echo "Clean merge preview for $branch"; exit 0; fi
+  (( rc == 1 )) || exit 2
+fi
 if git -C "$root" merge-base --is-ancestor "origin/$base" "$ref"; then echo "✓ $branch already has origin/$base."; exit 0; fi
 wt=$(bash "$root/.claude/scripts/aes-wt.sh" open "$branch") || exit 2
 g() { git -C "$wt" "$@"; }
 [[ $ref == origin/* ]] && { g merge --ff-only -q "$ref" 2>/dev/null || true; }   # the worktree may be behind its remote
 
-if g merge --no-edit -q "origin/$base" >/dev/null 2>&1; then
+if [[ -n "$(g status --porcelain)" ]] || g rev-parse -q --verify MERGE_HEAD >/dev/null; then
+  echo "AES: preserve pending work before syncing $branch" >&2; exit 2
+fi
+if g -c rerere.enabled=true -c rerere.autoupdate=true merge --no-edit -q "origin/$base" >/dev/null 2>&1; then
   echo "✓ origin/$base merged into $branch, with no conflict."
 else
   mapfile -t files < <(g diff --name-only --diff-filter=U)
@@ -64,8 +77,7 @@ else
     echo "  Delegate the owner on $branch (aes-wt.sh delegate): \"git merge --no-edit origin/$base; resolve your files keeping"
     echo "  what both sides meant; your checks; git add (and git commit --no-edit, unless you are QA). Do not push.\""
     echo "  Then commit it if QA did it, and push it yourself (git push origin $branch)."
-    echo "  Files of more than one owner: the first one takes $base's version of the others' files (git checkout --theirs -- <file>)"
-    echo "  and commits; then each other owner re-applies the branch's own change to its file on top (git diff origin/$base...<old head> -- <file>)."
+    echo "  Files of more than one owner: coordinate one resolution and have each owner review their files."
     exit 1
   fi
   g commit -q --no-edit || { echo "✗ Could not commit the merge." >&2; exit 2; }

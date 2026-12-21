@@ -24,7 +24,7 @@ The `.checks` file is what the end-of-role gate runs **instead of** `ci/validate
 For a protocol client, ask for the **server's rejections** (NO/BAD, 4xx/5xx), not only transport errors (FL-SP-001-2 and FL-SP-001-4). Two of SP-001's three FAIL cycles came from that.
 
 ## 2. The tasks
-The cycle is a normal task's: programmer, guard, CI, verifier with its own evidence, and the human's approval. The verifier checks the prototype against the questions, with fake servers or with the real system if the human allows it. It judges the evidence, not code quality for production.
+Each prototype task requires a focused `TASK-NNN.checks` command. Record the hypothesis, measurement and decision once in the report. Link the report from the ADR and close. Do not write a parallel production acceptance plan. The cycle is a normal task's: programmer, guard, CI, verifier with its own evidence, and the human's approval. The verifier checks the prototype against the questions, with fake servers or with the real system if the human allows it. It judges the evidence, not code quality for production.
 
 ## 3. The run and the close (`spec/<ID>-close`)
 - **You (or the human) run the prototype** against the real system. You write `docs/spikes/<ID>.md`: each question with its answer and its evidence, and what stays to be defined. Then the ADR.

@@ -35,6 +35,10 @@
 # Exit: 0 fine · 1 nothing to do / red · 2 error · 3 stopped on conflicts that need their owners.
 set -uo pipefail
 root=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
+# Multiple orchestrators share the train manifest. Only its writer takes the lock.
+if [[ ${1:-status} != status && ${AES_LOCK_HELD_train:-} != 1 ]]; then
+  exec bash "$root/.claude/scripts/aes-lock.sh" train -- bash "$0" "$@"
+fi
 gh() { bash "$root/.claude/scripts/agent-gh.sh" "$@"; }
 slug=$(git -C "$root" remote get-url origin | sed -nE 's#.*github\.com[:/]([^/]+/[^/.]+)(\.git)?$#\1#p')
 state="$root/.aes/train/state"

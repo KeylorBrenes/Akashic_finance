@@ -14,10 +14,10 @@
 //                                                            an item in progress with no reservation is resumed
 //   node .claude/scripts/aes-items.mjs release <ID>          frees the reservation (at close)
 //   node .claude/scripts/aes-items.mjs overlap <ID>          (2.10.0) the files this item touches, or plans to,
-//        that another item in progress touches too. Before delegating QA, a task or a T0: the brief then tells
-//        the role not to edit them (add a function or a file instead), or the PR waits for the other one
+//        that another item in progress touches too. Before delegating QA, a task or a T0: check for shared
+//        contracts and declare real dependencies
 //        ("Depends on: #N"). What each item touches: its open branches' changes against origin/dev, and the
-//        surfaces of its tasks (specs/<ID>/*.scope). docs/ and specs/ are left out: each item writes its own.
+//        surfaces of its tasks (specs/<ID>/*.scope). Per-item records are excluded.
 //        Exit 1 if there is an overlap (aes-todo #105: US-006 and US-008 both changed one test helper).
 // Exit: 0, or 1 if claim fails or overlap finds one.
 import { execFileSync } from 'node:child_process';
@@ -62,6 +62,24 @@ const takenBy = (id) => {
 };
 
 const [cmd, arg] = process.argv.slice(2);
+// Allocations are permanent in this clone. A crash may leave a gap, never a duplicate.
+if (cmd === 'allocate') {
+  if (!/^[A-Z]{2,4}$/.test(arg ?? '')) throw Error('Usage: aes-items.mjs allocate <US|BUG|CH|…>');
+  const dir = join(root, '.aes', 'allocated');
+  mkdirSync(dir, { recursive: true });
+  const ids = [...byId.keys(), ...branches];
+  for (const ref of ['origin/dev', 'origin/main']) ids.push(git('show', ref + ':docs/backlog.md'));
+  let n = 0;
+  for (const text of ids) for (const m of text.matchAll(new RegExp(`\\b${arg}-(\\d+)\\b`, 'g'))) n = Math.max(n, Number(m[1]));
+  if (!Number.isSafeInteger(n + 1)) throw Error('Invalid item number');
+  for (;;) {
+    const id = arg + '-' + String(++n).padStart(3, '0');
+    try { mkdirSync(join(dir, id)); }
+    catch (e) { if (e.code === 'EEXIST') continue; throw e; }
+    console.log(id);
+    process.exit(0);
+  }
+}
 const relFilter = process.argv.includes('--release') ? process.argv[process.argv.indexOf('--release') + 1] : '';
 const state = (i) => {
   const missing = i.req.filter((r) => !DONE.has(norm(byId.get(r)?.status ?? '')));
@@ -72,7 +90,18 @@ const state = (i) => {
 
 if (cmd === 'claim' || cmd === 'release') {
   const id = arg; if (!id || !byId.has(id)) { console.error(`aes-items: ${id || '(none)'} is not in the backlog.`); process.exit(2); }
-  if (cmd === 'release') { rmSync(lockOf(id), { recursive: true, force: true }); console.log(`aes-items: ${id} released.`); process.exit(0); }
+  const session = process.env.AES_SESSION_ID || process.env.CODEX_THREAD_ID || '';
+  if (cmd === 'release') {
+    const owner = reservedBy(id);
+    const recorded = owner.match(/session=(\S+)/)?.[1];
+    if ((!owner || (recorded && session !== recorded)) && !process.argv.includes('--recover')) {
+      console.error('AES: reservation belongs to another session or is incomplete. Inspect before recovery.');
+      process.exit(1);
+    }
+    rmSync(lockOf(id), { recursive: true, force: true });
+    console.log(`aes-items: ${id} released.`);
+    process.exit(0);
+  }
   git('fetch', '-q', 'origin');
   const st = state(byId.get(id));
   const r = reservedBy(id);
@@ -82,19 +111,36 @@ if (cmd === 'claim' || cmd === 'release') {
   if (st.s === 'taken') console.log(`aes-items: ${id} is ${st.why}; resuming it.`);
   mkdirSync(locks, { recursive: true });
   try { mkdirSync(lockOf(id)); } catch { console.error(`aes-items: ${id} was reserved a moment ago by another session.`); process.exit(1); }
-  writeFileSync(join(lockOf(id), 'owner'), `pid=${process.ppid} since=${new Date().toISOString()}\n`);
+  writeFileSync(join(lockOf(id), 'owner'), `pid=${process.ppid} since=${new Date().toISOString()} session=${session}\n`);
   console.log(`aes-items: ${id} reserved for this session. Free it at close: node .claude/scripts/aes-items.mjs release ${id}`);
   process.exit(0);
 }
 
 if (cmd === 'overlap') {
   const id = arg; if (!id || !byId.has(id)) { console.error(`aes-items: ${id || '(none)'} is not in the backlog.`); process.exit(2); }
-  const skip = (p) => /^(docs|specs)\//.test(p);
+  const skip = (p) => /^docs\/records\//.test(p);
   const toRe = (g) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\/?/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]').replace(/\u0000/g, '.*') + '$');
   const prefix = (g) => g.split(/[*?[]/)[0];
   const touches = (x) => {
-    const refs = branches.filter((b) => b.startsWith('origin/') && new RegExp(`^origin/((qa|spec)/${x}($|-)|task/${x}/|chore/${x}-)`).test(b));
+    const refs = branches.filter((b) => new RegExp(`^(origin/)?((qa|spec)/${x}($|-)|task/${x}/|chore/${x}-)`).test(b));
     const files = new Set(), globs = new Set(), where = [];
+    for (const record of git('worktree', 'list', '--porcelain', '-z').split('\0\0')) {
+      const fields = record.split('\0');
+      const name = fields.find(v => v.startsWith('branch refs/heads/'))?.slice(18);
+      if (!refs.includes(name)) continue;
+      const cwd = fields[0].slice(9);
+      const pending = [...git('-C', cwd, 'diff', '--name-only', '-z', 'HEAD').split('\0'),
+                       ...git('-C', cwd, 'ls-files', '-o', '--exclude-standard', '-z').split('\0')];
+      for (const f of pending.filter(Boolean)) {
+        if (!skip(f)) files.add(f);
+        if (f.startsWith('specs/' + x + '/') && f.endsWith('.scope') && existsSync(join(cwd, f))) {
+          for (const line of readFileSync(join(cwd, f), 'utf8').split('\n')) {
+            const pattern = line.split('#')[0].trim();
+            if (pattern && !pattern.startsWith('!')) globs.add(pattern);
+          }
+        }
+      }
+    }
     for (const r of refs) {
       const changed = git('diff', '--name-only', `origin/dev...${r}`).split('\n').filter((p) => p && !skip(p));
       changed.forEach((p) => files.add(p)); if (changed.length) where.push(r.replace('origin/', ''));
@@ -117,18 +163,18 @@ if (cmd === 'overlap') {
     return [...out];
   };
   const mine = touches(id);
-  const others = items.filter((i) => i.id !== id && !DONE.has(norm(i.status)) && branchOf(i.id));
+  const others = items.filter((i) => i.id !== id && !DONE.has(norm(i.status)) && takenBy(i.id));
   let found = 0;
   for (const o of others) {
     const h = hit(mine, touches(o.id));
     if (!h.length) continue;
     found++;
-    console.log(`${id} and ${o.id} (in progress: ${branchOf(o.id).replace('origin/', '')}) touch the same:`);
+    console.log(`${id} and ${o.id} (in progress: ${takenBy(o.id)}) touch the same:`);
     for (const p of h.slice(0, 12)) console.log(`  ${p}`);
     if (h.length > 12) console.log(`  … ${h.length - 12} more`);
   }
   if (!found) { console.log(`aes-items: nothing ${id} touches is being changed by another item in progress.`); process.exit(0); }
-  console.log('Brief the role not to edit those files (add a function or a file instead), or make this PR wait for the other one (Depends on: #N).');
+  console.log('Advisory overlap. Check contracts. Only a confirmed incompatible task waits.');
   process.exit(1);
 }
 
