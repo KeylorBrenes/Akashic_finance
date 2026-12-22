@@ -1,0 +1,11 @@
+crates/finanzas-contract/src/lib.rs
+crates/finanzas-contract/tests/json.rs
+crates/finanzas-api/src/entities.rs
+crates/finanzas-api/src/problem.rs
+crates/finanzas-api/tests/routes.rs
+crates/finanzas-ui/src/api/entities.rs
+crates/finanzas-ui/src/cuentas/state.rs
+crates/finanzas-ui/src/cuentas/texts.rs
+crates/finanzas-ui/src/cuentas/view.rs
+crates/finanzas-ui/src/inicio/view.rs
+crates/finanzas-ui/src/shell.rs
