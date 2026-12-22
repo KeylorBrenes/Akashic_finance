@@ -35,7 +35,7 @@ function ask(prompt, model) {
     const finish = events.filter(e => e.type === 'step_finish').at(-1)?.part;
     check(finish?.reason === 'stop', 'Incomplete OpenCode response');
     const answer = events.filter(e => e.type === 'text').map(e => e.part.text).join('').trim();
-    return { ...JSON.parse(answer.replace(/^```(?:json)?\s*|\s*```$/g, '')), tokens: finish.tokens };
+    return { ...JSON.parse(answer.replace(/^```(?:json)?\s*|\s*```$/g, '')), tokens: finish.tokens, cost: finish.cost };
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 }
 
@@ -109,6 +109,10 @@ function review() {
         tokens = answer.tokens;
         metric.input = tokens?.input;
         metric.output = tokens?.output;
+        metric.timestamp = Date.now();
+        metric.cached = tokens?.cache?.read;
+        metric.reasoning = tokens?.reasoning;
+        metric.cost = answer.cost;
         check(Array.isArray(answer.findings) && Array.isArray(answer.resolved) &&
           answer.resolved.every(id => affected.some(f => f.id === id)), 'Invalid review or unknown resolution');
         for (const f of affected) {

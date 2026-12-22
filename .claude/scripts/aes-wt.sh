@@ -178,10 +178,10 @@ case "$cmd" in
     was_open=0
     clean_leftover "$(wt_path "$branch")"
     [[ -d "$(wt_path "$branch")" ]] && was_open=1
-    path=$("$0" open "$branch")
+    path=$(bash "$0" open "$branch")
     status=0
     (cd "$path" && "$@") || status=$?
-    if (( ! was_open )); then "$0" close "$branch" || status=1; fi
+    if (( ! was_open )); then bash "$0" close "$branch" || status=1; fi
     exit $status
     ;;
   delegate)

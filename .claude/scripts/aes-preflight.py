@@ -54,6 +54,7 @@ def workflow(path, job):
     checks['steps'] = steps
     # Keep compiler outputs and package stores outside the checked-out tree.
     checks.setdefault('env', {}).update({
+        'PIPX_BIN_DIR': '/usr/local/bin',
         'CARGO_TARGET_DIR': '/aes-cache/target', 'CARGO_HOME': '/aes-cache/cargo',
         'npm_config_cache': '/aes-cache/npm', 'PIP_CACHE_DIR': '/aes-cache/pip',
         'GOCACHE': '/aes-cache/go-build', 'GOMODCACHE': '/aes-cache/go-mod',

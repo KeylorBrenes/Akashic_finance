@@ -57,7 +57,9 @@ for path in "$@"; do
     if [[ "${GITHUB_ACTIONS:-}" == true ]]; then echo "::warning::$msg"; else echo "WARN [verify] $msg"; fi
   fi
   sed 's/^/   │ /' "$tmp/out" | tail -n 40
-  if [[ "$mode" == "green" && $status -ne 0 ]]; then
+  if [[ $status -eq 127 ]] || grep -aiq 'command not found' "$tmp/out"; then
+    echo "FAIL [verify] $path: missing command invalidates $mode evidence."; fail=1
+  elif [[ "$mode" == "green" && $status -ne 0 ]]; then
     echo "FAIL [verify] $path had to pass and exited with code $status."; fail=1
   elif [[ "$mode" == "red" && $status -eq 0 ]]; then
     echo "FAIL [verify] $path PASSES against the current code: it shows neither the defect nor the absence of the change (RED)."; fail=1

@@ -8,8 +8,7 @@
 //     .aes/costs.csv (tokens and estimated USD per role and model);
 //   - CI: with --ci, the durations of the workflow runs of the item's branches (gh run list);
 //   - start: --start, or else the first note of the item (.aes/items/<ID>/findings-pending.md); end: now.
-// What only the harness or the human knows is passed as arguments: Claude's cost (/cost or the usage
-// page), the Claude models per role, FAIL cycles, interventions and blocks.
+// What only the harness or the human knows is passed as arguments: optional overrides, the Claude models per role, FAIL cycles, interventions and blocks.
 //
 // Usage:
 //   node .claude/scripts/aes-metrics.mjs <ID> [--ci] [--write]
@@ -76,11 +75,13 @@ if (fs.existsSync(runsDir)) {
 }
 
 // --- Costs per role (aes-oc.sh) --------------------------------------------------------------------
+const threads = new Map();
 const roles = new Map();
 let ocUsd = 0;
 for (const line of read('.aes/costs.csv').split('\n').slice(1)) {
   const c = line.split(',');
   if (c[1] !== id) continue;
+  if (c[4]?.startsWith('codex:') && c[5]) threads.set(c[5], c[0]);
   const key = `${c[3]} ${c[4]}`;
   const r = roles.get(key) ?? { role: c[3], model: c[4], runs: 0, usd: 0 };
   r.runs++; r.usd += Number(c[12]) || 0; ocUsd += Number(c[12]) || 0; roles.set(key, r);
@@ -106,8 +107,8 @@ if (!start) {
   start = notes.map((l) => l.split('|')[1].trim()).filter((s) => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s)).sort()[0] ?? '';
 }
 if (!start && runs.length) start = stamp(new Date(Math.min(...runs.map((r) => r.first))));
-const end = stamp(new Date());
-const totalMs = start ? new Date() - new Date(start.replace(' ', 'T')) : 0;
+const end = opt("end") || stamp(new Date());
+const totalMs = start ? new Date(end) - new Date(start.replace(' ', 'T')) : 0;
 
 // --- Output ----------------------------------------------------------------------------------------
 console.log(`${T.runs}:`);
@@ -131,7 +132,6 @@ const models = [opt('models'), ocModels].filter(Boolean).join('; ');
 const ocRoles = [...roles.values()].filter((r) => !isCodex(r)), cxRoles = [...roles.values()].filter(isCodex);
 const ocCost = [ocRoles.length && `OpenCode USD ${ocUsd.toFixed(4)} (${ocRoles.map((r) => `${r.role} ${r.usd.toFixed(4)}`).join('; ')})`,
   cxRoles.length && `Codex: ${lang === 'es' ? 'cuota del plan' : 'plan quota'} (${cxRoles.map((r) => `${r.role} ${r.runs}`).join('; ')})`].filter(Boolean).join(' · ');
-const cost = [opt('claude') && `Claude ${opt('claude')}`, ocCost].filter(Boolean).join(' · ');
 // Durations are cumulative operation times. Concurrent worktrees overlap in wall time.
 function localEvents(folder) {
   const dir = path.join(common, folder);
@@ -150,6 +150,9 @@ function localEvents(folder) {
   return events;
 }
 const reviews = localEvents('aes-reviews');
+const {usage} = await import("./aes-usage.mjs");
+const automatic = await usage({main,common,id,env,opt,reviews,threads,read});
+const cost = [opt("claude") && `Claude ${opt("claude")}`, ocCost, ...automatic.filter(v => !opt("claude") || !v.startsWith("Claude "))].filter(Boolean).join(" · ");
 const builds = localEvents('aes-build-metrics');
 const duration = rows => (rows.reduce((sum, r) => sum + r.ms, 0) / 1000).toFixed(2) + 's';
 const measurements = [];

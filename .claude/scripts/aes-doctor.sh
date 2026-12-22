@@ -145,6 +145,19 @@ if section aes "AES tools"; then
   else bad "local CI requires the AES hook, Python with PyYAML, act and running Docker"; fi
   # Semgrep (05 §7), the same fixed version for every role (aes-todo FL-012).
   if [[ "${AES_SAST:-1}" != 0 ]]; then
+    image=$(git config --local --get aes.preflightImage || echo catthehacker/ubuntu:act-latest)
+    image_id=$(docker image inspect --format '{{.Id}}' "$image" 2>/dev/null || true)
+    probe="$(git rev-parse --path-format=absolute --git-common-dir)/aes-semgrep-probe"
+    key="$image_id/${AES_SEMGREP_VERSION:-1.187.0}/usr/local/bin"
+    if [[ -n "$image_id" && -f "$probe" && "$(cat "$probe")" == "$key" ]]; then
+      ok "Semgrep verified for this image and version"
+    elif docker run --rm -e PIPX_BIN_DIR=/usr/local/bin -e SEMGREP_ENABLE_VERSION_CHECK=0 \
+        "$image" bash -ec 'pipx install "semgrep==$1" >/dev/null && semgrep --version' _ "${AES_SEMGREP_VERSION:-1.187.0}"; then
+      [[ -z "$image_id" ]] || printf '%s\n' "$key" > "$probe"
+      ok "Semgrep available in $image"
+    else
+      bad "Semgrep installation or PATH failed in $image"
+    fi
     if bash .claude/scripts/aes-semgrep.sh install >/dev/null 2>&1; then
       ok "Semgrep ${AES_SEMGREP_VERSION:-1.187.0} (this machine's cache)"
     else

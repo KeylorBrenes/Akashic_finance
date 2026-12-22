@@ -70,6 +70,20 @@ if [[ "$AES_ROLE" =~ ^(qa|programmer|mechanic)$ && -f ci/aes-bom.sh ]]; then
     bash ci/aes-bom.sh "$(bash .claude/scripts/aes-base.sh 2>/dev/null || echo origin/dev)" || true
 fi
 
+if [[ "$AES_ROLE" == qa && -f tests/acceptance/package.json ]]; then
+  acceptance=tests/acceptance
+  # shellcheck disable=SC2329  # Invoked by check.
+  acceptance_check() (cd "$acceptance" && "$@")
+  tools=$(jq -er '(.dependencies + .devDependencies // {}) | keys | join(" ")' "$acceptance/package.json") || failures+=("cannot read acceptance dependencies")
+  for tool in $tools; do
+    if [[ $tool == prettier ]]; then
+      check format "acceptance formatting" acceptance_check node_modules/.bin/prettier --check . || true
+    elif [[ $tool == typescript && -f "$acceptance/tsconfig.json" ]]; then
+      check types "acceptance types" acceptance_check node_modules/.bin/tsc --noEmit || true
+    fi
+  done
+fi
+
 if [[ "$AES_ROLE" == "qa" || "$AES_ROLE" == "verifier" || "$AES_ROLE" == "auditor" ]]; then
   if (( ${#failures[@]} > 0 )); then
     printf 'AES [%s]: you cannot finish yet. %s\n' "$AES_ROLE" "${failures[*]}" >&2
