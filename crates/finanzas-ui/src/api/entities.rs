@@ -75,7 +75,7 @@ pub(crate) mod tests {
         api::health::tests::{Reply, serve},
         token::TokenUnavailable,
     };
-    use std::{net::TcpListener, sync::Mutex};
+    use std::sync::Mutex;
 
     pub(crate) struct Source(pub(crate) Mutex<Option<&'static str>>);
 
@@ -160,12 +160,8 @@ pub(crate) mod tests {
 
     #[test]
     fn conexion_rechazada() {
-        let addr = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap();
         assert_eq!(
-            list(&format!("http://{addr}"), &Source::new(Some("abc"))),
+            list("http://127.0.0.1:1", &Source::new(Some("abc"))),
             Err(EntityError::Network)
         );
     }

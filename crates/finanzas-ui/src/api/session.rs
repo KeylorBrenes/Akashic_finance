@@ -52,8 +52,11 @@ mod tests {
 
     #[test]
     fn conexion_rechazada() {
-        let (url, stop) = server(vec![]);
+        let (_, stop) = server(vec![]);
         assert!(stop().is_empty());
-        assert_eq!(fetch_session(&url, "abc"), Err(SessionError::Network));
+        assert_eq!(
+            fetch_session("http://127.0.0.1:1", "abc"),
+            Err(SessionError::Network)
+        );
     }
 }
