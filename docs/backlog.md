@@ -87,6 +87,7 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 | BUG-007 | Defect | — | Foco de teclado: «Reintentar» de Inicio no es parada de Tab (`inicio/view.rs`), y ante un 422 el formulario de entidades decide qué campo enfocar comparando el texto exacto del `detail` (US-002, F-15 preexistente y F-3) | — | 1 | P3 | REL-001 | Minor | Draft |
 | BUG-008 | Defect | — | El driver de interfaz repite en `CONTROLS` los ids de control que ya define `finanzas-ui`; un id nuevo que no se agregue ahí no se puede operar (US-002, R-6) | — | 1 | P3 | REL-001 | Minor | Draft |
 | CH-016 | Chore | — | Para que la demo y la prueba manual funcionen sin preparar nada a mano, necesitamos que `AES_DB_VALUE` en `aes.env` apunte a una base que exista (hoy `{db}` se reemplaza por una ruta temporal, la base no existe y la API responde 503) | — | 1 | P2 | — | — | Draft |
+| CH-017 | Chore | — | Configurar Codex Terra con esfuerzo medio para QA, programación y mecánica (Sol en las tareas difíciles), y Claude Sonnet para verificación; poner al día el perfil (T0) | — | 1 | P2 | — | — | Accepted |
 
 ## Epics
 | Épica | Qué hace el usuario |

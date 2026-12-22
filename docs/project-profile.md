@@ -1,6 +1,6 @@
 # Perfil del proyecto — Akashic Finanzas
 
-- **Versión de AES:** 2.15.0
+- **Versión de AES:** 2.23.2
 - **Idioma del proyecto (`AES_LANG`):** es
 - **Dueño del producto / aprobador humano:** el dueño (GitHub `GG_WellCoded`)
 - **Repositorio:** el de este checkout (`origin`)
@@ -11,21 +11,22 @@
 ## Roles: harness y modelo
 | Rol | Harness | Modelo | Invocación | Identidad con la que publica | Proveedor y términos de datos (06 §12) |
 |---|---|---|---|---|---|
-| Orquestador | Claude Code | Claude Opus 5.5 | sesión principal | app de los agentes | Anthropic |
-| QA | Codex CLI | `gpt-6.3-astra`, esfuerzo low | `.claude/scripts/aes-codex.sh run qa <rama>` | el orquestador publica | OpenAI, plan ChatGPT del dueño |
-| Programador | Codex CLI | `gpt-6.3-astra`, esfuerzo low | `.claude/scripts/aes-codex.sh run programmer <rama>` | el orquestador publica | OpenAI, plan ChatGPT del dueño |
-| Mecánico | Codex CLI | `gpt-6.3-astra`, esfuerzo low | `.claude/scripts/aes-codex.sh run mechanic <rama>` | el orquestador publica | OpenAI, plan ChatGPT del dueño |
-| Verificador | Claude Code (subagente) | Sonnet (alto: Opus) | subagente `verifier` | app de los agentes | Anthropic |
+| Orquestador | Claude Code | Claude Opus 5.6 | sesión principal | app de los agentes | Anthropic |
+| QA | Codex CLI | `gpt-6.1-terra`, esfuerzo medium | `.claude/scripts/aes-codex.sh run qa <rama>` | el orquestador publica | OpenAI, plan ChatGPT del dueño |
+| Programador | Codex CLI | `gpt-6.1-terra`, esfuerzo medium (alto: `gpt-6.2-sol`, medium) | `.claude/scripts/aes-codex.sh run programmer <rama>` | el orquestador publica | OpenAI, plan ChatGPT del dueño |
+| Mecánico | Codex CLI | `gpt-6.1-terra`, esfuerzo medium | `.claude/scripts/aes-codex.sh run mechanic <rama>` | el orquestador publica | OpenAI, plan ChatGPT del dueño |
+| Verificador | Claude Code (subagente) | Claude Sonnet 5.6 | subagente `verifier` | app de los agentes | Anthropic |
+| Segunda revisión | OpenCode, en la máquina local | `deepseek/deepseek-flash` | `.claude/scripts/aes-ocr.sh review` (la corre el verificador) | va en el informe del verificador | DeepSeek |
 
-Vinculación en `.claude/aes.env` (`AES_BIND_*`); el esfuerzo bajo está en `.codex/config.toml` (`model_reasoning_effort = "low"`). El verificador es de otra familia (Anthropic) que el programador (OpenAI).
+Vinculación en `.claude/aes.env` (`AES_BIND_*`), con el esfuerzo en la propia vinculación (`@medium`), que manda sobre `.codex/config.toml`. El verificador (Anthropic) y la segunda revisión (DeepSeek) son de otras familias que el programador (OpenAI).
 
 ### Niveles de modelo por tarea (06 §12.1)
 | Nivel | Cuándo se usa | Programador | Verificador | Proveedor |
 |---|---|---|---|---|
-| estándar | Por defecto | `codex:gpt-6.3-astra` (low) | `claude` (Sonnet) | OpenAI / Anthropic |
-| alto | Contexto muy grande, razonamiento entre muchas piezas, dos ciclos FAIL por defectos de código | `codex:gpt-6.3-astra` | `claude:opus` | OpenAI / Anthropic |
+| estándar | Por defecto | `codex:gpt-6.1-terra@medium` | `claude:sonnet` | OpenAI / Anthropic |
+| alto | Tarea difícil: contexto muy grande, razonamiento entre muchas piezas, dos ciclos FAIL por defectos de código | `codex:gpt-6.2-sol@medium` | `claude:sonnet` | OpenAI / Anthropic |
 
-Sin brecha de familias: en ambos niveles el programador es OpenAI y el verificador Anthropic. Brecha conocida: `aes-codex.sh` no elige el esfuerzo por nivel, así que el nivel alto del programador usa el mismo modelo y el esfuerzo de `.codex/config.toml` (low); lo que cambia en el nivel alto es el verificador (Opus).
+Sin brecha de familias: en ambos niveles el programador es OpenAI y el verificador Anthropic.
 
 Brechas de control de los roles en Codex (06 §12, punto 3): los hooks de AES corren por `.codex/hooks.json` → `codex-guard.sh`; `aes-codex.sh` comprueba después que corrieron y, si no, trata la ejecución como compuerta fallida.
 
@@ -84,7 +85,8 @@ Brechas de control de los roles en Codex (06 §12, punto 3): los hooks de AES co
 ## Revisión de código (05 §7.1)
 - Andamiaje: Open Code Review en modo delegación.
 - Reglas del proyecto: `.opencodereview/rule.json`.
-- Segunda revisión en CI: no (por ahora).
+- Segunda revisión: local, con OpenCode y DeepSeek (`aes-ocr.sh review`), a cargo del verificador; en la CI está apagada (`AES_OCR_REVIEW=0`).
+- CI local: el hook `pre-push` corre el job `checks` en un contenedor (`aes-preflight.py`, con `act`) antes de cada push; no reemplaza la CI remota.
 - Qué bloquea: un hallazgo crítico nuevo; el resto lo confirma el verificador.
 
 ## Diseño (10)
