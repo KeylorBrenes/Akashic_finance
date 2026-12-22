@@ -121,6 +121,8 @@ check_images() {
         command = option_value = 0
     }
     {
+        # Un identificador también consume el valor de una opción si está en su propia línea.
+        if (command && option_value && $0 ~ /^[[:space:]]*[[:alpha:]_][[:alnum:]_]*[[:space:]]*,/) option_value = 0
         while (docker && match($0, /["\047`][^"\047`]*["\047`]/)) {
             arg = substr($0, RSTART+1, RLENGTH-2)
             $0 = substr($0, RSTART+RLENGTH)
