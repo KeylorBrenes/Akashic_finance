@@ -27,4 +27,13 @@ runs:
     - uses: actions/setup-node@v7
       with:
         node-version: lts/*
+    # CH-019: the images the tests and the .verify checks use, from CI's own copies. The weekly audit uses none.
+    - name: Container images
+      if: ${{ github.workflow == 'aes' }}
+      shell: bash
+      env:
+        GHCR_TOKEN: ${{ github.token }}
+      run: |
+        bash ci/ci-images.sh pull public.ecr.aws/docker/library/postgres:17-alpine \
+          public.ecr.aws/docker/library/debian:bookworm-slim
     # ---------- end of the project's ----------

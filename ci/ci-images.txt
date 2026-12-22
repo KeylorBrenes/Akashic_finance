@@ -1,0 +1,6 @@
+# The container images CI pulls, by their source name (CH-019). ci/ci-images.sh keeps a copy of each one in
+# ghcr.io and CI pulls the copy. An image used in the repository and missing here fails CH-019-AC-04.verify.
+public.ecr.aws/docker/library/postgres:17-alpine
+public.ecr.aws/docker/library/rust:1.100.1-bookworm
+public.ecr.aws/docker/library/debian:bookworm-slim
+public.ecr.aws/vend/moby/buildkit:buildx-stable-1
