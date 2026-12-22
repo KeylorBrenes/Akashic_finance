@@ -1,11 +1,7 @@
+use super::client::client;
 use crate::token::TokenSource;
 use finanzas_contract::{Entity, NewEntity, Problem};
-use reqwest::{
-    Method, StatusCode,
-    blocking::{Client, Response},
-    redirect::Policy,
-};
-use std::time::Duration;
+use reqwest::{Method, StatusCode, blocking::Response};
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum EntityError {
@@ -56,11 +52,7 @@ fn send(
         .map_err(|_| EntityError::TokenUnavailable)?
         .filter(|value| !value.is_empty())
         .ok_or(EntityError::MissingToken)?;
-    let client = Client::builder()
-        .timeout(Duration::from_secs(3))
-        .redirect(Policy::none())
-        .build()
-        .map_err(|_| EntityError::Network)?;
+    let client = client().map_err(|_| EntityError::Network)?;
     let request = client
         .request(method, format!("{base_url}/api/entities"))
         .bearer_auth(token);
