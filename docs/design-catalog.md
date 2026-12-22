@@ -44,7 +44,7 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 - **Errores que envuelven otro error:** su `Display` incluye la causa (`#[error("…: {0}")]`); la causa va al registro (`%error`), nunca al cuerpo HTTP, que sigue siendo el Problem Details estático (BUG-001).
 - **Secretos:** el token se compara en tiempo constante (`subtle::ConstantTimeEq`), byte a byte y sin normalizar; nunca aparece en el registro ni en el `Display` de un error; el registro del rechazo lleva solo la ruta (US-001).
 - **Dependencias de una tarea:** las dev-dependencias que ya están en `[workspace.dependencies]` y que la nota pide para sus pruebas (`proptest`, `tracing-subscriber`) cuentan como autorizadas; toda dependencia directa nueva en un `Cargo.toml` se lista en la nota, aunque ya esté en `Cargo.lock` como transitiva (US-001, D-08 y D-09).
-- **Pruebas con base real:** un Postgres compartido en `127.0.0.1:55432` (contenedor `akashic-finanzas-acceptance-pg`) y una base de nombre único por prueba; nadie lo detiene al terminar.
+- **Pruebas con base real:** un Postgres compartido en `127.0.0.1:55432` (contenedor `akashic-finanzas-acceptance-pg`) y una base de nombre único por prueba; nadie lo detiene al terminar. La demo y la prueba manual usan el mismo Postgres: `ci/manual-server.mjs` (`AES_API_CMD`) crea una base `manual_<momento>_<pid>` por arranque y la borra al detenerse (CH-008).
 
 ## Reglas de nivel 1 que cubre la CI
 | Regla | Herramienta y configuración |

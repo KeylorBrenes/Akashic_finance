@@ -122,7 +122,7 @@ Brechas de control de los roles en Codex (06 §12, punto 3): los hooks de AES co
 - Experimentos en paralelo: apagados.
 - Aprobación humana de tareas verificadas: merge del PR con el informe del verificador publicado.
 - Prueba manual agéntica: API con `aes-probe.sh`; interfaz con `aes-probe.sh ui` por `AES_UI_DRIVER` y, en Windows, computer use de Claude Code con capturas.
-- Servidores: `aes-servers.sh` / `aes-lock.sh`; puerto por defecto 5080 (`AES_PORT_5080`).
+- Servidores: `aes-servers.sh` / `aes-lock.sh`; puerto por defecto 5080 (`AES_PORT_5080`); cada arranque crea su propia base vacía y la borra al detenerse (`ci/manual-server.mjs`, CH-008).
 - RED: `ci/red-check.mjs` sobre el informe JSON de Playwright.
 - Comandos de verificación por ítem: `specs/<ID>/*.verify`.
 - Entorno: `bash .claude/scripts/aes-doctor.sh` (Rust con compilación mínima, Node, Docker, Codex, Semgrep, OCR).
