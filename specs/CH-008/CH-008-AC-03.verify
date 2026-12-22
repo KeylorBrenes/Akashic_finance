@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+port=$(node <<'NODE'
+const server = require('node:net').createServer();
+server.listen(0, '127.0.0.1', () => {
+  console.log(server.address().port);
+  server.close();
+});
+NODE
+)
+export AES_DB_VALUE="postgres://finanzas:finanzas@127.0.0.1:${port}/{db}"
+export AES_WAIT_SECONDS=10
+if bash .claude/scripts/with-servers.sh -- true >"$tmp/output" 2>&1; then
+  echo 'El arranque anunció un servicio listo sin poder preparar la base.' >&2
+  exit 1
+fi
+if ! grep -Fq 'No se pudo preparar la base de la prueba manual:' "$tmp/output"; then
+  echo 'El arranque no informó que no se pudo preparar la base.' >&2
+  cat "$tmp/output" >&2
+  exit 1
+fi
+if grep -Fq 'finanzas:finanzas@' "$tmp/output"; then
+  echo 'La salida expuso las credenciales.' >&2
+  exit 1
+fi

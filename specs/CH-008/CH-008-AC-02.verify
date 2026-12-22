@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ ${1:-} == first || ${1:-} == second || ${1:-} == dropped ]]; then
+  node - "$1" <<'NODE'
+const fs = require('node:fs');
+const { Client } = require('./tests/acceptance/node_modules/pg');
+const config = fs.readFileSync('.claude/aes.env', 'utf8');
+const value = process.env.AES_DB_VALUE || config.match(/^AES_DB_VALUE=["']?([^"'\r\n]+)/m)?.[1];
+const token = config.match(/FINANZAS_DESKTOP_TOKEN=([^\s"]+)/)?.[1];
+if (!value || !token) throw new Error('Falta configuración de base o token');
+const db = new URL(value);
+db.pathname = '/postgres';
+const connect = async url => { const c = new Client({connectionString: url}); await c.connect(); return c; };
+const mode = process.argv[2];
+const marker = `Demo CH-008 ${process.pid}-${Date.now()}`;
+const headers = {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'};
+const endpoint = mode === 'dropped' ? null : new URL('/api/entities', process.env.AES_RUN_API_HEALTH);
+(async () => {
+  if (mode === 'second') {
+    const response = await fetch(endpoint, {headers});
+    if (!response.ok) throw new Error(`No se pudieron consultar las entidades: HTTP ${response.status}`);
+    if ((await response.json()).length !== 0) throw new Error('La nueva ejecución no empezó vacía');
+    return;
+  }
+  const admin = await connect(db.href);
+  try {
+    if (mode === 'dropped') {
+      const name = fs.readFileSync(`${process.env.CH008_TMP}/database`, 'utf8');
+      for (let attempt = 0; attempt < 30; attempt++) {
+        const result = await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [name]);
+        if (!result.rowCount) return;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      throw new Error('La base de la ejecución aún existe');
+    }
+    const response = await fetch(endpoint, {method: 'POST', headers, body: JSON.stringify({name: marker, senders: [`ch008-${process.pid}-${Date.now()}@example.com`]})});
+    if (!response.ok) throw new Error(`No se pudo registrar la entidad: HTTP ${response.status}`);
+    const databases = await admin.query("SELECT datname FROM pg_database WHERE datname ~ '^manual_'");
+    for (const {datname} of databases.rows) {
+      const url = new URL(db.href); url.pathname = `/${datname}`;
+      let client;
+      try {
+        client = await connect(url.href);
+        const result = await client.query('SELECT 1 FROM entities WHERE name = $1', [marker]);
+        if (result.rowCount) { fs.writeFileSync(`${process.env.CH008_TMP}/database`, datname); return; }
+      } catch (error) {
+        if (error.code !== '3D000' && error.code !== '42P01' && error.code !== '57P01') throw error;
+      } finally { if (client) await client.end(); }
+    }
+    throw new Error('No se encontró la base que contiene la entidad registrada');
+  } finally { await admin.end(); }
+})().catch(error => { console.error(error.message); process.exitCode = 1; });
+NODE
+  exit
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export CH008_TMP="$tmp"
+
+bash .claude/scripts/with-servers.sh -- bash "$0" first
+bash "$0" dropped
+bash .claude/scripts/with-servers.sh -- bash "$0" second
