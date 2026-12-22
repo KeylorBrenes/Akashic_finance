@@ -21,7 +21,7 @@
 //        Exit 1 if there is an overlap (aes-todo #105: US-006 and US-008 both changed one test helper).
 // Exit: 0, or 1 if claim fails or overlap finds one.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { effectiveStatus } from './aes-backlog.mjs';
 
@@ -112,6 +112,11 @@ if (cmd === 'claim' || cmd === 'release') {
   mkdirSync(locks, { recursive: true });
   try { mkdirSync(lockOf(id)); } catch { console.error(`aes-items: ${id} was reserved a moment ago by another session.`); process.exit(1); }
   writeFileSync(join(lockOf(id), 'owner'), `pid=${process.ppid} since=${new Date().toISOString()} session=${session}\n`);
+  if (process.env.AES_SESSION_ID && /^[A-Z]+-\d+$/.test(id)) {
+    const dir = join(git("rev-parse", "--path-format=absolute", "--git-common-dir"), "aes-usage");
+    mkdirSync(dir, {recursive:true});
+    appendFileSync(join(dir,id), process.env.AES_SESSION_ID + "\n");
+  }
   console.log(`aes-items: ${id} reserved for this session. Free it at close: node .claude/scripts/aes-items.mjs release ${id}`);
   process.exit(0);
 }
