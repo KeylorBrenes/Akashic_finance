@@ -90,6 +90,7 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 | CH-017 | Chore | — | Configurar Codex Terra con esfuerzo medio para QA, programación y mecánica (Sol en las tareas difíciles), y Claude Sonnet para verificación; poner al día el perfil (T0) | — | 1 | P2 | — | — | Accepted |
 | CH-018 | Chore | — | Para que cada commit se sostenga por sí solo, necesitamos que la revisión por commit (`stack_quick` en `ci/stack.sh`) también corra Clippy: hoy solo mira formato y tipos, y en BUG-005 dos commits que no pasaban Clippy se dieron por buenos (FL-BUG-005-5) | — | 1 | P3 | — | — | Draft |
 | CH-019 | Chore | — | Para que la CI no se caiga cuando un registro rechaza una descarga anónima, necesitamos que baje todas sus imágenes (`postgres`, `rust`, `debian` y BuildKit) con sesión iniciada, desde copias propias en `ghcr.io` que un trabajo programado mantiene al día; si no se pueden actualizar, sigue sirviendo la copia anterior. En #78, `public.ecr.aws` respondió `Data limit exceeded` y tumbó `listo_con_base` y `registra_y_lista_entidades` | — | 2 | P1 | — | — | Draft |
+| ST-001 | Stabilization | — | Lote de estabilización después de US-002: corregir juntos BUG-006 (medidas y ventanas estrechas), BUG-007 (foco de teclado) y BUG-008 (ids repetidos en el driver de interfaz) | — | 3 | P3 | REL-001 | — | Draft |
 
 ## Epics
 | Épica | Qué hace el usuario |
