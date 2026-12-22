@@ -88,6 +88,7 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 | BUG-008 | Defect | — | El driver de interfaz repite en `CONTROLS` los ids de control que ya define `finanzas-ui`; un id nuevo que no se agregue ahí no se puede operar (US-002, R-6) | — | 1 | P3 | REL-001 | Minor | Draft |
 | CH-016 | Chore | — | Para que la demo y la prueba manual funcionen sin preparar nada a mano, necesitamos que `AES_DB_VALUE` en `aes.env` apunte a una base que exista (hoy `{db}` se reemplaza por una ruta temporal, la base no existe y la API responde 503) | — | 1 | P2 | — | — | Draft |
 | CH-017 | Chore | — | Configurar Codex Terra con esfuerzo medio para QA, programación y mecánica (Sol en las tareas difíciles), y Claude Sonnet para verificación; poner al día el perfil (T0) | — | 1 | P2 | — | — | Accepted |
+| CH-018 | Chore | — | Para que cada commit se sostenga por sí solo, necesitamos que la revisión por commit (`stack_quick` en `ci/stack.sh`) también corra Clippy: hoy solo mira formato y tipos, y en BUG-005 dos commits que no pasaban Clippy se dieron por buenos (FL-BUG-005-5) | — | 1 | P3 | — | — | Draft |
 
 ## Epics
 | Épica | Qué hace el usuario |
