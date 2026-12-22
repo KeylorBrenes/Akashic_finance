@@ -173,7 +173,7 @@ mod tests {
                 assert!(lines.any(|line| line.is_empty()));
                 write!(
                     stream,
-                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
                 )
                 .unwrap();
@@ -266,7 +266,7 @@ mod tests {
                 reader.read_exact(&mut sent).unwrap();
                 bodies.push(String::from_utf8(sent).unwrap());
                 let reply = format!(
-                    "HTTP/1.1 {code} X\r\nContent-Length: {}\r\n\r\n{body}",
+                    "HTTP/1.1 {code} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
                 );
                 stream.write_all(reply.as_bytes()).unwrap();
