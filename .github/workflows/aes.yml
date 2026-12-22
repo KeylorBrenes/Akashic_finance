@@ -39,6 +39,7 @@ permissions:
   contents: read
   pull-requests: write   # remove old approvals after new commits
   issues: write          # read who put on each label and remove it (a PR's labels belong to its issue)
+  packages: read         # CI's own copies of its images (CH-019, ci/ci-images.sh)
 
 concurrency:
   group: aes-${{ github.ref }}

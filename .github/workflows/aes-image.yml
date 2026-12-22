@@ -30,6 +30,7 @@ on:
 
 permissions:
   contents: read
+  packages: read   # CI's own copies of its images (CH-019)
 
 concurrency:
   group: aes-image-${{ github.ref }}
@@ -49,11 +50,23 @@ jobs:
           else
             echo "::notice::No Dockerfile and compose.yaml yet (EN-001 TASK-003 adds them): nothing to check."
           fi
-      # CH-013: BuildKit from the public ECR mirror, not Docker Hub (anonymous pulls got 429 and auth errors).
+      # CH-019: every image comes from CI's own copy in ghcr.io, or from its source if the copy is missing.
+      # buildx tries to pull BuildKit's copy and, if it cannot, uses the image left here under that name.
+      - name: Images from CI's own copies
+        id: images
+        if: steps.has.outputs.image == 'true'
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          bash ci/ci-images.sh pull public.ecr.aws/docker/library/postgres:17-alpine \
+            public.ecr.aws/vend/moby/buildkit:buildx-stable-1
+          contexts=$(bash ci/ci-images.sh contexts public.ecr.aws/docker/library/rust:1.100.1-bookworm \
+            public.ecr.aws/docker/library/debian:bookworm-slim)
+          { echo "contexts<<EOF"; echo "$contexts"; echo "EOF"; } >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
         if: steps.has.outputs.image == 'true'
         with:
-          driver-opts: image=public.ecr.aws/vend/moby/buildkit:buildx-stable-1
+          driver-opts: image=ghcr.io/keylorbrenes/akashic_finance/vend/moby/buildkit:buildx-stable-1
       - name: Version from Cargo
         id: v
         if: steps.has.outputs.image == 'true'
@@ -72,6 +85,7 @@ jobs:
           context: .
           load: true
           tags: akashic-finanzas:ci
+          build-contexts: ${{ steps.images.outputs.contexts }}
           build-args: VERSION=${{ steps.v.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
