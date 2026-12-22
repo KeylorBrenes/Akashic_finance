@@ -1,0 +1,49 @@
+# aes: no-red flaky test
+#!/usr/bin/env bash
+set -uo pipefail
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+if ! cargo test --locked --no-run --message-format=json -p finanzas-ui-driver -p finanzas-ui > "$tmp/build.json"; then
+  echo 'Falló la compilación de las pruebas.' >&2
+  exit 1
+fi
+
+driver=$(jq -r 'select(.reason == "compiler-artifact" and .profile.test == true and (.target.src_path | endswith("/finanzas-ui-driver/src/main.rs"))) | .executable // empty' "$tmp/build.json" | tail -n 1)
+ui=$(jq -r 'select(.reason == "compiler-artifact" and .profile.test == true and (.target.src_path | endswith("/finanzas-ui/src/lib.rs"))) | .executable // empty' "$tmp/build.json" | tail -n 1)
+if [[ ! -x "$driver" || ! -x "$ui" ]]; then
+  echo 'No se encontraron ambos ejecutables de prueba.' >&2
+  exit 1
+fi
+
+run_one() {
+  local binary=$1 filter=$2 output=$3
+  "$binary" "$filter" > "$output" 2>&1
+  local status=$?
+  if (( status != 0 )) || ! grep -Eq 'test result: ok\. [1-9][0-9]* passed' "$output"; then
+    touch "$output.failed"
+  fi
+}
+
+for group in driver ui; do
+  if [[ $group == driver ]]; then binary=$driver; filter='runner::tests'; else binary=$ui; filter='api::'; fi
+  for ((batch=0; batch<5; batch++)); do
+    pids=()
+    for ((slot=0; slot<8; slot++)); do
+      run_one "$binary" "$filter" "$tmp/$group-$batch-$slot" &
+      pids+=("$!")
+    done
+    for pid in "${pids[@]}"; do wait "$pid"; done
+  done
+done
+
+failures=0
+for marker in "$tmp"/*.failed; do
+  [[ -e $marker ]] || continue
+  failures=$((failures + 1))
+  echo "Falló la corrida ${marker##*/}"
+  grep -E 'FAILED|panicked|test result:' "${marker%.failed}" || true
+done
+echo "Corridas fallidas: $failures de 80."
+(( failures == 0 ))
