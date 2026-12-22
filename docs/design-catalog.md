@@ -21,6 +21,7 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Formulario accesible: conserva lo escrito ante cualquier error y enfoca el campo o la acción que debe corregirse | `finanzas-ui/src/cuentas/form.rs`, `cuentas/state.rs` | AC-02 a AC-04: corregir o reintentar sin reescribir | US-002 |
 | Driver de interfaz: un control ausente o fuera de vista da `FAIL` de inmediato, y opera el Shell real (`goto cuentas`) | `finanzas-ui-driver/src/runner.rs` | Un error de prueba se distingue de un texto que no aparece (TASK-003, F-1) | US-002 |
 | Un solo cliente HTTP por proceso (`api::client::client()`, un `OnceLock`); un fallo al construirlo no se guarda, y el token viaja en cada consulta, nunca en el cliente | `finanzas-ui/src/api/client.rs` | Reutilizar conexiones y no levantar un hilo por consulta; toda consulta nueva del escritorio lo usa | BUG-005 |
+| Servidores falsos en las pruebas del cliente: responden `Connection: close` si atienden una consulta por conexión, y ninguna prueba suelta un puerto para usarlo después. Un servicio que rechaza la conexión es `http://127.0.0.1:1`; uno que se corta y vuelve conserva su `TcpListener` | `finanzas-ui-driver/src/runner.rs`, `finanzas-ui/src/api/` (pruebas) | El cliente compartido reutiliza conexiones, y otra prueba puede recibir un puerto soltado: las dos cosas daban fallas intermitentes | BUG-009 |
 
 ## Decidido no usar
 | Patrón o abstracción | Razón | Señal que haría reconsiderarlo | Desde |
