@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+[[ -f ci/ci-images.sh ]] || { echo 'Falta ci/ci-images.sh para usar el origen cuando falla una copia.'; exit 1; }
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export PATH="$tmp:$PATH" DOCKER_LOG="$tmp/docker.log"
+export GITHUB_REPOSITORY=Ejemplo/Finanzas GITHUB_ACTOR=pruebas GHCR_TOKEN=token-falso-ac02
+export ORIGIN=public.ecr.aws/docker/library/postgres:17-alpine
+export MIRROR=ghcr.io/ejemplo/finanzas/${ORIGIN#*/}
+unset ACT
+cat > "$tmp/docker" <<'DOCKER'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$DOCKER_LOG"
+case "$*" in
+    'login ghcr.io -u pruebas --password-stdin') [[ $(cat) == "$GHCR_TOKEN" ]];;
+    "pull $MIRROR"|"buildx imagetools inspect $MIRROR")
+        echo "$MIRROR: ${REGISTRY_ERROR:-manifest unknown}" >&2
+        exit 1;;
+    "pull $ORIGIN") [[ ${ORIGIN_AVAILABLE:-1} == 1 ]];;
+    "tag $ORIGIN $MIRROR") exit 0;;
+    *) exit 1;;
+esac
+DOCKER
+chmod +x "$tmp/docker"
+
+login='login ghcr.io -u pruebas --password-stdin'
+for registry_error in 'manifest unknown' 'denied'; do
+    : > "$DOCKER_LOG"
+    REGISTRY_ERROR=$registry_error bash ci/ci-images.sh pull "$ORIGIN" > "$tmp/out" 2>&1
+    printf '%s\n' "$login" "pull $MIRROR" "pull $ORIGIN" "tag $ORIGIN $MIRROR" > "$tmp/expected"
+    diff -u "$tmp/expected" "$DOCKER_LOG"
+    grep -F '::warning::' "$tmp/out" | grep -Fq "$ORIGIN"
+done
+
+: > "$DOCKER_LOG"
+ORIGIN_AVAILABLE=0 bash ci/ci-images.sh pull "$ORIGIN" > "$tmp/out" 2>&1
+printf '%s\n' "$login" "pull $MIRROR" "pull $ORIGIN" > "$tmp/expected"
+diff -u "$tmp/expected" "$DOCKER_LOG"
+[[ $(grep -F '::warning::' "$tmp/out" | grep -Fc "$ORIGIN") -ge 2 ]]
+
+: > "$DOCKER_LOG"
+bash ci/ci-images.sh contexts "$ORIGIN" > "$tmp/out" 2> "$tmp/err"
+printf '%s\n' "$login" "buildx imagetools inspect $MIRROR" > "$tmp/expected"
+diff -u "$tmp/expected" "$DOCKER_LOG"
+grep -F '::warning::' "$tmp/err" | grep -Fq "$ORIGIN"
+[[ ! -s "$tmp/out" ]]
+
+: > "$DOCKER_LOG"
+status=0
+bash ci/ci-images.sh pull public.ecr.aws/qa/imagen-fuera-de-lista:prueba > "$tmp/out" 2>&1 || status=$?
+[[ $status == 2 ]] || { echo "Una imagen fuera de la lista devolvió $status, se esperaba 2."; exit 1; }
+
+for command in pull contexts; do
+    : > "$DOCKER_LOG"
+    ACT=true GHCR_TOKEN= bash ci/ci-images.sh "$command" "$ORIGIN" > "$tmp/out" 2> "$tmp/err"
+    [[ ! -s "$DOCKER_LOG" && ! -s "$tmp/out" ]] ||
+        { echo "ACT ejecutó Docker o generó salida en $command."; exit 1; }
+done
