@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+shopt -s globstar
+perl -0777 -ne '
+  s/^\s*#\[cfg\(test\)\].*//ms;
+  s{//[^\n]*}{}g;
+  while (/\bpx\(\s*(-?\d[\d_]*(?:\.[\d_]*)?)/g) {
+    my $value = $1;
+    next unless $value =~ /[1-9]/;
+    print "$ARGV: medida literal $value\n";
+    $bad = 1;
+  }
+  END { exit 1 if $bad }
+' crates/finanzas-ui/src/**/*.rs
