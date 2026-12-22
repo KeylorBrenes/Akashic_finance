@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+test -d crates/finanzas-ui/src
+if grep -rEn '#[[:space:]]*\[[[:space:]]*allow[[:space:]]*\([[:space:]]*dead_code[[:space:]]*\)[[:space:]]*\]' crates/finanzas-ui/src; then
+  echo 'AC-02: se encontró una excepción dead_code'
+  exit 1
+else
+  resultado=$?
+  if [ "$resultado" -ne 1 ]; then
+    exit "$resultado"
+  fi
+fi
+echo 'AC-02: no hay excepciones dead_code'

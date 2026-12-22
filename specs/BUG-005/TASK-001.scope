@@ -1,0 +1,5 @@
+crates/finanzas-ui/src/api/client.rs
+crates/finanzas-ui/src/api/entities.rs
+crates/finanzas-ui/src/api/health.rs
+crates/finanzas-ui/src/api/session.rs
+crates/finanzas-ui/src/lib.rs
