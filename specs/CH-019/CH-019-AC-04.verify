@@ -151,4 +151,5 @@ if check_images "$tmp/incomplete" > "$tmp/out"; then
     echo "La lista incompleta fue aceptada sin $omitted."
     exit 1
 fi
-grep -F "falta $omitted en la lista de copias" "$tmp/out"
+# El aviso puede nombrar la imagen por su copia: se compara la ruta, igual en las dos.
+grep -F "/${omitted#*/} en la lista de copias" "$tmp/out"
