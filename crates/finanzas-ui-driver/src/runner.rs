@@ -173,7 +173,7 @@ mod tests {
                 assert!(lines.any(|line| line.is_empty()));
                 write!(
                     stream,
-                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
                 )
                 .unwrap();
@@ -208,17 +208,19 @@ mod tests {
     }
 
     #[test]
-    fn reintenta_tras_un_puerto_cerrado() {
-        let addr = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap();
+    fn reintenta_tras_un_corte_de_conexion() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let disconnect = thread::spawn(move || {
+            drop(listener.accept().unwrap());
+            listener
+        });
         let file = token();
         let mut runner = Runner::new(format!("http://{addr}"), 800, 100, Some(file.path().into()));
         runner.run(Step::Goto("inicio")).unwrap();
         runner.run(Step::Expect("No pude conectar")).unwrap();
         assert!(runner.run(Step::Absent("Reintentar")).is_err());
-        let server = serve(TcpListener::bind(addr).unwrap());
+        let server = serve(disconnect.join().unwrap());
         runner.run(Step::Click("Reintentar")).unwrap();
         runner.run(Step::Expect("Conectado")).unwrap();
         runner.run(Step::Absent("Reintentar")).unwrap();
@@ -266,7 +268,7 @@ mod tests {
                 reader.read_exact(&mut sent).unwrap();
                 bodies.push(String::from_utf8(sent).unwrap());
                 let reply = format!(
-                    "HTTP/1.1 {code} X\r\nContent-Length: {}\r\n\r\n{body}",
+                    "HTTP/1.1 {code} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
                 );
                 stream.write_all(reply.as_bytes()).unwrap();
