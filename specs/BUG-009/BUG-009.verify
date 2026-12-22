@@ -5,7 +5,8 @@ set -uo pipefail
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-if ! cargo test --locked --no-run --message-format=json -p finanzas-ui-driver -p finanzas-ui > "$tmp/build.json"; then
+# The whole workspace, as ci/stack.sh builds it: with -p, Cargo picks other features and rebuilds GPUI.
+if ! cargo test --workspace --locked --no-run --message-format=json > "$tmp/build.json"; then
   echo 'Falló la compilación de las pruebas.' >&2
   exit 1
 fi
