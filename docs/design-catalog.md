@@ -55,3 +55,4 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Sin advertencias | `cargo clippy -D warnings` |
 | Finales de línea LF en todas las máquinas | `.gitattributes` (CH-006) |
 | Alertas de dependencias solo de lo que se compila | `cargo_audit` en `ci/stack.sh` (D-11) |
+| Toda imagen que baja la CI tiene su copia propia en `ghcr.io` | `ci/ci-images.txt` y `ci/ci-images.sh`; lo comprueba `CH-019-AC-04.verify` (CH-019) |

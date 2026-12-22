@@ -40,7 +40,7 @@ Brechas de control de los roles en Codex (06 §12, punto 3): los hooks de AES co
 - Lenguaje y versión: Rust 1.100.1 (`rust-toolchain.toml`); TypeScript solo en `tests/acceptance`.
 - Framework: Axum + Tokio, utoipa, SQLx; GPUI + gpui-kit (versión fija); rmcp en REL-002.
 - Base de datos: PostgreSQL (contenedor propio del servicio).
-- Infraestructura/despliegue: imagen Docker multi-etapa + `compose.yaml` de desarrollo.
+- Infraestructura/despliegue: imagen Docker multi-etapa + `compose.yaml` de desarrollo. La CI baja las imágenes base de copias privadas en `ghcr.io`, que el workflow `ci-images` actualiza cada semana (CH-019).
 - Integraciones: Proton Bridge (IMAP), BCCR (tipo de cambio).
 
 ## Arquitectura y convenciones
