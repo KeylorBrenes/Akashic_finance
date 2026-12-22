@@ -1,13 +1,3 @@
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn devuelve_el_mismo_cliente() {
-        assert!(std::ptr::eq(
-            super::client().unwrap(),
-            super::client().unwrap()
-        ));
-    }
-}
 use reqwest::{blocking::Client, redirect::Policy};
 use std::{sync::OnceLock, time::Duration};
 
@@ -22,4 +12,15 @@ pub(super) fn client() -> reqwest::Result<&'static Client> {
         .redirect(Policy::none())
         .build()?;
     Ok(CLIENT.get_or_init(|| client))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn devuelve_el_mismo_cliente() {
+        assert!(std::ptr::eq(
+            super::client().unwrap(),
+            super::client().unwrap()
+        ));
+    }
 }
