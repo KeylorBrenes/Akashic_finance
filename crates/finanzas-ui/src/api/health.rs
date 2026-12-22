@@ -175,12 +175,8 @@ pub(crate) mod tests {
     }
     #[test]
     fn conexion_rechazada() {
-        let addr = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap();
         assert_eq!(
-            fetch_health(&format!("http://{addr}")),
+            fetch_health("http://127.0.0.1:1"),
             Err(HealthError::Network)
         );
     }
