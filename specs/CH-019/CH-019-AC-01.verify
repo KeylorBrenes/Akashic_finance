@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+[[ -f ci/ci-images.sh ]] || fail 'Falta ci/ci-images.sh para descargar copias con sesión.'
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export PATH="$tmp:$PATH" DOCKER_LOG="$tmp/docker.log"
+export GITHUB_REPOSITORY=Ejemplo/Finanzas GITHUB_ACTOR=pruebas GHCR_TOKEN=token-falso-ac01
+unset ACT
+cat > "$tmp/docker" <<'DOCKER'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$DOCKER_LOG"
+case "$*" in
+    'login ghcr.io -u pruebas --password-stdin')
+        [[ $(cat) == "$GHCR_TOKEN" ]] && touch "$DOCKER_LOG.session";;
+    'pull ghcr.io/ejemplo/finanzas/'*|'tag ghcr.io/ejemplo/finanzas/'*|\
+    'buildx imagetools inspect ghcr.io/ejemplo/finanzas/'*) [[ -f "$DOCKER_LOG.session" ]];;
+    *) exit 1;;
+esac
+DOCKER
+chmod +x "$tmp/docker"
+
+postgres=public.ecr.aws/docker/library/postgres:17-alpine
+rust=public.ecr.aws/docker/library/rust:1.100.1-bookworm
+debian=public.ecr.aws/docker/library/debian:bookworm-slim
+buildkit=public.ecr.aws/vend/moby/buildkit:buildx-stable-1
+mirror=ghcr.io/ejemplo/finanzas
+
+for command in pull contexts; do
+    : > "$DOCKER_LOG"
+    rm -f "$DOCKER_LOG.session"
+    if [[ $command == pull ]]; then
+        images=("$postgres" "$debian" "$buildkit")
+    else
+        images=("$rust" "$debian")
+    fi
+    bash ci/ci-images.sh "$command" "${images[@]}" > "$tmp/out" 2> "$tmp/err"
+    if grep -Fq -- "$GHCR_TOKEN" "$DOCKER_LOG" "$tmp/out" "$tmp/err"; then
+        fail "El token aparece en los argumentos o la salida de $command."
+    fi
+    printf '%s\n' 'login ghcr.io -u pruebas --password-stdin' > "$tmp/expected"
+    : > "$tmp/contexts"
+    for image in "${images[@]}"; do
+        copy="$mirror/${image#*/}"
+        if [[ $command == pull ]]; then
+            printf 'pull %s\ntag %s %s\n' "$copy" "$copy" "$image" >> "$tmp/expected"
+        else
+            printf 'buildx imagetools inspect %s\n' "$copy" >> "$tmp/expected"
+            printf '%s=docker-image://%s\n' "$image" "$copy" >> "$tmp/contexts"
+        fi
+    done
+    diff -u "$tmp/expected" "$DOCKER_LOG" || fail "Las operaciones de Docker de $command no coinciden con el contrato."
+    if [[ $command == contexts ]]; then
+        diff -u "$tmp/contexts" "$tmp/out" || fail 'Los contextos no apuntan a sus copias.'
+    fi
+done
+
+for workflow in .github/workflows/aes{,-image}.yml; do
+    awk '
+        /^permissions:[[:space:]]*(#.*)?$/ { permissions=1; next }
+        /^[^[:space:]#]/ { permissions=0 }
+        permissions && /^[[:space:]]+packages:[[:space:]]+read[[:space:]]*(#.*)?$/ { found=1 }
+        END { exit !found }
+    ' "$workflow" || fail "$workflow no concede packages: read."
+done
+
+stack=.github/actions/aes-stack/action.yml
+image=.github/workflows/aes-image.yml
+awk -v postgres="$postgres" -v debian="$debian" '
+    /^[[:space:]]*(#|$)/ { next }
+    /(^|[[:space:]])bash ci\/ci-images\.sh pull([[:space:]]|$)/ { step=1 }
+    step && index($0, postgres) { pg=1 }
+    step && index($0, debian) { slim=1 }
+    step && $0 !~ /\\[[:space:]]*$/ { step=0 }
+    END { exit !(pg && slim) }
+' "$stack" || fail 'aes-stack no solicita las copias de Postgres y Debian.'
+grep -Eq '^[[:space:]]*uses:[[:space:]]+\./\.github/actions/aes-stack([[:space:]]|$)' .github/workflows/aes.yml ||
+    fail 'El workflow aes no usa la acción aes-stack.'
+awk -v postgres="$postgres" -v buildkit="$buildkit" -v rust="$rust" -v debian="$debian" '
+    /^[[:space:]]*(#|$)/ { next }
+    /uses:[[:space:]]*docker\/setup-buildx-action@/ { setup=NR }
+    /bash ci\/ci-images\.sh pull([[:space:]]|$)/ { pull=NR; step="pull" }
+    /bash ci\/ci-images\.sh contexts([[:space:]]|$)/ { contexts=NR; step="contexts" }
+    step == "pull" && index($0, postgres) { pg=1 }
+    step == "pull" && index($0, buildkit) { kit=1 }
+    step == "contexts" && index($0, rust) { compiler=1 }
+    step == "contexts" && index($0, debian) { slim=1 }
+    step && $0 !~ /\\[[:space:]]*$/ && $0 !~ /ci-images\.sh contexts[[:space:]]*$/ { step="" }
+    /driver-opts:/ { options=1 }
+    options && index(tolower($0), "image=ghcr.io/") &&
+        index($0, substr(buildkit, index(buildkit, "/")+1)) { driver=1 }
+    /build-contexts:/ { input=NR; context_option=1 }
+    context_option && /steps\..*\.outputs\./ { output=1 }
+    context_option && $0 !~ /build-contexts:/ && !/^[[:space:]]*\$\{\{/ { context_option=0 }
+    END { exit !(pg && kit && pull < setup && driver && compiler && slim && contexts < input && output) }
+' "$image" || fail 'aes-image no conecta las copias con Buildx y los contextos de construcción.'

@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+[[ -f ci/ci-images.sh ]] || { echo 'Falta ci/ci-images.sh para actualizar las copias.'; exit 1; }
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export PATH="$tmp:$PATH" DOCKER_LOG="$tmp/docker.log" CI_IMAGES_WAIT=0
+export GITHUB_REPOSITORY=Ejemplo/Finanzas GITHUB_ACTOR=pruebas GHCR_TOKEN=token-falso-ac03
+unset ACT
+mapfile -t images < <(awk '{ sub(/#.*/, ""); if (NF) print $1 }' ci/ci-images.txt)
+[[ ${#images[@]} -ge 2 ]] || { echo 'Se necesitan dos orígenes para comprobar que sync continúa tras un fallo.'; exit 1; }
+export FAILED_IMAGE="${images[0]}"
+cat > "$tmp/docker" <<'DOCKER'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$DOCKER_LOG"
+case "$*" in
+    'login ghcr.io -u pruebas --password-stdin')
+        [[ ${LOGIN_AVAILABLE:-1} == 1 && $(cat) == "$GHCR_TOKEN" ]];;
+    "pull --platform linux/amd64 $FAILED_IMAGE") exit 1;;
+    'pull --platform linux/amd64 '*|'tag '*|'push '*) exit 0;;
+    *) exit 1;;
+esac
+DOCKER
+chmod +x "$tmp/docker"
+
+status=0
+bash ci/ci-images.sh sync > "$tmp/out" 2>&1 || status=$?
+[[ $status == 1 ]] || { echo "sync devolvió $status tras agotar los intentos, se esperaba 1."; exit 1; }
+grep -F '::error::' "$tmp/out" | grep -Fq "$FAILED_IMAGE"
+printf '%s\n' 'login ghcr.io -u pruebas --password-stdin' > "$tmp/expected"
+for image in "${images[@]}"; do
+    copy=ghcr.io/ejemplo/finanzas/${image#*/}
+    if [[ $image == "$FAILED_IMAGE" ]]; then
+        for attempt in {1..5}; do
+            printf 'pull --platform linux/amd64 %s\n' "$image"
+        done
+    else
+        printf 'pull --platform linux/amd64 %s\ntag %s %s\npush %s\n' "$image" "$image" "$copy" "$copy"
+    fi
+done >> "$tmp/expected"
+diff -u "$tmp/expected" "$DOCKER_LOG"
+
+: > "$DOCKER_LOG"
+status=0
+LOGIN_AVAILABLE=0 bash ci/ci-images.sh sync > "$tmp/out" 2>&1 || status=$?
+[[ $status == 1 ]] || { echo "sync devolvió $status sin sesión, se esperaba 1."; exit 1; }
+if [[ -s "$DOCKER_LOG" ]]; then
+    head -n 1 "$tmp/expected" | diff -u - "$DOCKER_LOG"
+fi
+
+workflow=.github/workflows/ci-images.yml
+grep -Eq '^[[:space:]]+schedule:[[:space:]]*($|#)' "$workflow" &&
+    grep -Eiq "^[[:space:]]*-[[:space:]]+cron:[[:space:]]+['\"]?[0-9]+[[:space:]]+[0-9]+[[:space:]]+\*[[:space:]]+\*[[:space:]]+([0-6]|sun|mon|tue|wed|thu|fri|sat)['\"]?([[:space:]]|$)" "$workflow" &&
+    grep -Eq '^[[:space:]]*(-[[:space:]]+)?run:[[:space:]]+bash ci/ci-images\.sh sync([[:space:]]|$)' "$workflow" ||
+    { echo 'Falta el trabajo semanal que ejecuta ci/ci-images.sh sync.'; exit 1; }
