@@ -24,8 +24,6 @@ pub(crate) fn list(base_url: &str, source: &dyn TokenSource) -> Result<Vec<Entit
     }
 }
 
-// The entity form of TASK-003 consumes the POST client.
-#[allow(dead_code)]
 pub(crate) fn create(
     base_url: &str,
     source: &dyn TokenSource,
