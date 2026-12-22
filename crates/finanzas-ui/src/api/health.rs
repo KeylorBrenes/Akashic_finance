@@ -1,6 +1,6 @@
+use super::client::client;
 use finanzas_contract::HealthResponse;
-use reqwest::{StatusCode, blocking::Client, redirect::Policy};
-use std::time::Duration;
+use reqwest::StatusCode;
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum HealthError {
@@ -11,10 +11,7 @@ pub(crate) enum HealthError {
 }
 
 pub(crate) fn fetch_health(base_url: &str) -> Result<HealthResponse, HealthError> {
-    let response = Client::builder()
-        .timeout(Duration::from_secs(3))
-        .redirect(Policy::none())
-        .build()
+    let response = client()
         .and_then(|client| client.get(format!("{base_url}/api/health")).send())
         .map_err(|_| HealthError::Network)?;
     if response.status() != StatusCode::OK {
