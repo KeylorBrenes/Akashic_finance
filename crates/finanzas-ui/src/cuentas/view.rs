@@ -176,7 +176,7 @@ fn page(content: Div, add: Option<AnyElement>, notice: &Option<String>) -> Div {
     let aviso = aviso.role(Role::Status).aria_label(message);
     let aviso = aviso.children(notice.as_ref().map(|message| text(message.clone())));
     let root = div().size_full().flex().flex_col().bg(Tea::PAPER);
-    let root = root.text_color(Tea::INK).text_size(px(17.));
+    let root = root.text_color(Tea::INK).text_size(px(BODY_SIZE));
     let root = root.p(px(SPACING[6])).gap(px(SPACING[4])).child(head);
     let root = root.child(div().w_full().border_t_1().border_color(Tea::LINE));
     let card = div().flex_1().bg(Tea::CARD).border_1();
@@ -187,7 +187,9 @@ fn page(content: Div, add: Option<AnyElement>, notice: &Option<String>) -> Div {
 
 fn heading() -> Div {
     let title = texts::TITLE;
-    let size = div().text_size(px(27.)).font_weight(FontWeight::SEMIBOLD);
+    let size = div()
+        .text_size(px(SECTION_SIZE))
+        .font_weight(FontWeight::SEMIBOLD);
     let title = size.child(title.test_text(title));
     let privacy = div().child(texts::PRIVACY.test_text(texts::PRIVACY));
     div()
@@ -224,7 +226,7 @@ fn status(state: &Listing, focus: &FocusHandle, cx: &mut Context<CuentasView>) -
 
 fn table(entities: &[Entity]) -> Div {
     let head = row(text(texts::ENTITY.into()), text(texts::SENDERS.into()));
-    let head = head.text_color(Tea::MUTED).text_size(px(14.));
+    let head = head.text_color(Tea::MUTED).text_size(px(CONTROL_SIZE));
     let rows = entities
         .iter()
         .map(|entity| row(text(entity.name.clone()), text(entity.senders.join(", "))));
@@ -232,7 +234,11 @@ fn table(entities: &[Entity]) -> Div {
 }
 
 fn row(name: impl IntoElement, senders: impl IntoElement) -> Div {
-    let name = div().w(px(220.)).min_w(px(0.)).child(name);
+    let name = div()
+        .w(px(NAME_COLUMN))
+        .max_w(relative(0.5))
+        .min_w(px(0.))
+        .child(name);
     let senders = div().flex_1().min_w(px(0.)).child(senders);
     let row = div().flex().gap(px(SPACING[5])).py(px(SPACING[2]));
     let row = row.border_b_1().border_color(Tea::LINE);
@@ -251,7 +257,7 @@ mod tests {
     use crate::{
         api::{
             entities::tests::Source,
-            health::tests::{Reply, serve},
+            health::tests::{HEALTH, Reply, SESSION, serve},
         },
         cuentas::texts,
     };
@@ -278,6 +284,65 @@ mod tests {
         window
             .try_find(id)
             .is_some_and(|element| element.focused() == Some(true))
+    }
+
+    #[gpui_kit::test]
+    fn muestra_nombre_y_remitente_dentro_de_una_ventana_de_360_px(cx: &mut TestAppContext) {
+        let (url, stop) = serve(vec![
+            Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
+            Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
+            Reply::new(
+                "GET",
+                "entities",
+                200,
+                concat!(
+                    r#"[{"id":"7","name":"BancoNacionalDeComercioInternacional","#,
+                    r#""senders":["notificaciones-de-tarjetas@alertas.banco-nacional.example"]},"#,
+                    r#"{"id":"8","name":"Banco","senders":["a@b.c"]}]"#
+                ),
+            ),
+        ]);
+        let token = Arc::new(Source::new(Some("abc")));
+        let (_, cx) = cx.add_window_view(|w, cx| crate::shell::root(url, token, w, cx));
+        let viewport = size(px(360.), px(900.));
+        cx.simulate_resize(viewport);
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            w.click("nav-cuentas", cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            let shown = test_support::texts(w);
+            let find = |expected| shown.iter().find(|text| text.text() == expected).unwrap();
+            let name = find("BancoNacionalDeComercioInternacional");
+            let sender = find("notificaciones-de-tarjetas@alertas.banco-nacional.example");
+            let single_line = find("Banco").bounds().size.height;
+            let measured = format!(
+                "nombre={:?}, remitente={:?}, una línea={single_line:?}",
+                name.bounds(),
+                sender.bounds()
+            );
+            for element in [name, sender] {
+                assert!(element.visible(), "{measured}");
+                let text = element.bounds();
+                assert!(
+                    text.origin.x >= px(0.) && text.right() <= viewport.width,
+                    "{measured}"
+                );
+                assert!(
+                    text.origin.y >= px(0.) && text.bottom() <= viewport.height,
+                    "{measured}"
+                );
+                assert!(text.size.height > single_line, "{measured}");
+            }
+            assert!(
+                sender.bounds().origin.x > name.bounds().right(),
+                "{measured}"
+            );
+        });
+        assert_eq!(stop().len(), 3);
     }
 
     #[gpui_kit::test]

@@ -70,12 +70,12 @@ impl Render for InicioView {
             .border_color(Tea::LINE)
             .rounded(px(CARD_RADIUS))
             .text_color(Tea::INK)
-            .text_size(px(17.))
+            .text_size(px(BODY_SIZE))
             .child(
                 div()
                     .id("app-title")
                     .test_support()
-                    .text_size(px(27.))
+                    .text_size(px(SECTION_SIZE))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(texts::TITLE.test_text(texts::TITLE)),
             )
