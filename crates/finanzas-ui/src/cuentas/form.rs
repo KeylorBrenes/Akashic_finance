@@ -5,9 +5,6 @@ use gpui_kit::base::input::{InputAccessibility, InputEditorStyle, InputState, Te
 use gpui_kit::base::{Input, TestTextExt, Textarea};
 use gpui_kit::{prelude::*, *};
 
-struct InputsReady;
-impl Global for InputsReady {}
-
 pub(crate) struct EntityForm {
     name: Entity<InputState>,
     senders: Entity<TextareaState>,
@@ -81,10 +78,7 @@ fn field(
 
 impl EntityForm {
     pub(crate) fn new<V: 'static>(window: &mut Window, cx: &mut Context<V>) -> Self {
-        if !cx.has_global::<InputsReady>() {
-            gpui_kit::init(cx);
-            cx.set_global(InputsReady);
-        }
+        crate::setup::init_once(cx);
         let name = cx.new(|cx| InputState::new(window, cx));
         name.update(cx, |input, _| {
             input.set_editor_style(ink());

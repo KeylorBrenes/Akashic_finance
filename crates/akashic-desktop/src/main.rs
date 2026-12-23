@@ -1,6 +1,6 @@
 mod keyring;
 mod save_token;
-use finanzas_ui::{config::api_url_from, shell::Shell, token::TokenSource};
+use finanzas_ui::{config::api_url_from, shell, token::TokenSource};
 use gpui_kit::{AppContext, TaskExt, WindowBounds, WindowOptions, application, px, size};
 use std::sync::Arc;
 
@@ -44,7 +44,7 @@ fn open_window() {
             let token: Arc<dyn TokenSource> = Arc::new(keyring::KeyringToken {
                 entry: keyring::entry(),
             });
-            cx.new(|cx| Shell::new(url, token, window, cx))
+            cx.new(|cx| shell::root(url, token, window, cx))
         })
         .detach_and_log_err(cx);
         cx.activate(true);

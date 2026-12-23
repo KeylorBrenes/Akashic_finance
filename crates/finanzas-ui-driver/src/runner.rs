@@ -1,5 +1,5 @@
 use crate::file_token::FileToken;
-use finanzas_ui::shell::Shell;
+use finanzas_ui::shell;
 use finanzas_ui_driver::step::Step;
 use gpui_kit::{base::test_support, test::TestWindowExt, *};
 use std::{fs, time::Duration};
@@ -31,7 +31,7 @@ impl Runner {
                 "inicio" => {
                     let mut app = TestAppContext::single();
                     let window = app
-                        .add_window(|w, c| Shell::new(self.url.clone(), self.token.clone(), w, c));
+                        .add_window(|w, c| shell::root(self.url.clone(), self.token.clone(), w, c));
                     let cx = VisualTestContext::from_window(window.into(), &app);
                     cx.simulate_resize(size(px(self.width as f32), px(768.)));
                     self.window = Some(cx);

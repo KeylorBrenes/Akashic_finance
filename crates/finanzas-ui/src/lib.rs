@@ -18,4 +18,5 @@ pub mod inicio {
     mod texts;
     pub mod view;
 }
+mod setup;
 pub mod shell;
