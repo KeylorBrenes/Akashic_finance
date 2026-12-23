@@ -15,7 +15,6 @@ pub(crate) const SENDERS_HINT: &str = "Una dirección por línea.";
 pub(crate) const SAVE: &str = "Guardar";
 pub(crate) const CANCEL: &str = "Cancelar";
 pub(crate) const SAVING: &str = "Guardando…";
-pub(crate) const NAME_REQUIRED: &str = "Escribí el nombre de la entidad.";
 const SAVE_FAILED: &str = "No pude guardar la entidad. Intentá de nuevo.";
 
 pub(crate) fn saved(name: &str) -> String {
@@ -33,7 +32,7 @@ pub(crate) fn form_status(state: &Submission) -> Option<String> {
 pub(crate) fn save_error(error: &EntityError) -> String {
     match error {
         EntityError::Network | EntityError::Http | EntityError::Body => SAVE_FAILED.into(),
-        EntityError::Invalid(detail) | EntityError::Conflict(detail) => detail.clone(),
+        EntityError::Invalid(detail, _) | EntityError::Conflict(detail) => detail.clone(),
         EntityError::TokenUnavailable | EntityError::MissingToken | EntityError::Rejected => {
             error_message(error)
         }
@@ -89,7 +88,7 @@ mod tests {
             "No pude leer el llavero del sistema"
         );
         assert_eq!(save_error(&EntityError::Conflict("c".into())), "c");
-        assert_eq!(save_error(&EntityError::Invalid("i".into())), "i");
+        assert_eq!(save_error(&EntityError::Invalid("i".into(), None)), "i");
     }
 
     #[test]

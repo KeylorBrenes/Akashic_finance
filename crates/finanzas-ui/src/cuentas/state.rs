@@ -72,8 +72,12 @@ impl Submission {
 
 fn failure(error: EntityError) -> (String, Field) {
     match error {
-        EntityError::Invalid(detail) if detail == texts::NAME_REQUIRED => (detail, Field::Name),
-        EntityError::Invalid(detail) | EntityError::Conflict(detail) => (detail, Field::Senders),
+        EntityError::Invalid(detail, field) => match field.as_deref() {
+            Some("name") => (detail, Field::Name),
+            Some("senders") => (detail, Field::Senders),
+            _ => (detail, Field::Save),
+        },
+        EntityError::Conflict(detail) => (detail, Field::Senders),
         other => (texts::save_error(&other), Field::Save),
     }
 }
@@ -98,21 +102,18 @@ mod tests {
         assert!(!state.start());
         assert_eq!(state.finish(Ok(banco())), Ok(banco()));
         assert_eq!(state, Submission::Idle);
+        let invalid = |field: Option<&str>| {
+            EntityError::Invalid("Revisá el dato.".into(), field.map(String::from))
+        };
         for (error, field, message) in [
+            (invalid(Some("name")), Field::Name, "Revisá el dato."),
+            (invalid(Some("senders")), Field::Senders, "Revisá el dato."),
+            (invalid(None), Field::Save, "Revisá el dato."),
+            (invalid(Some("otro")), Field::Save, "Revisá el dato."),
             (
-                EntityError::Invalid(texts::NAME_REQUIRED.into()),
-                Field::Name,
-                texts::NAME_REQUIRED,
-            ),
-            (
-                EntityError::Invalid("Agregá al menos un remitente.".into()),
+                EntityError::Conflict("Ya existe.".into()),
                 Field::Senders,
-                "Agregá al menos un remitente.",
-            ),
-            (
-                EntityError::Conflict("La dirección a@b.c ya pertenece a otra entidad.".into()),
-                Field::Senders,
-                "La dirección a@b.c ya pertenece a otra entidad.",
+                "Ya existe.",
             ),
             (
                 EntityError::Network,

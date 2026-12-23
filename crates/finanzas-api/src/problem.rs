@@ -6,11 +6,22 @@ use axum::{
 use finanzas_contract::Problem;
 
 pub(super) fn response(status: StatusCode, kind: &str, title: &str, detail: &str) -> Response {
+    response_with_field(status, kind, title, detail, None)
+}
+
+pub(super) fn response_with_field(
+    status: StatusCode,
+    kind: &str,
+    title: &str,
+    detail: &str,
+    field: Option<&str>,
+) -> Response {
     let problem = Problem {
         kind: kind.into(),
         title: title.into(),
         status: status.as_u16(),
         detail: detail.into(),
+        field: field.map(String::from),
     };
     (
         status,

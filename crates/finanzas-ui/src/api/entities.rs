@@ -9,7 +9,7 @@ pub(crate) enum EntityError {
     MissingToken,
     Rejected,
     Network,
-    Invalid(String),
+    Invalid(String, Option<String>),
     Conflict(String),
     Http,
     Body,
@@ -33,8 +33,11 @@ pub(crate) fn create(
     match response.status() {
         StatusCode::CREATED => response.json().map_err(|_| EntityError::Body),
         StatusCode::UNAUTHORIZED => Err(EntityError::Rejected),
-        StatusCode::UNPROCESSABLE_ENTITY => Err(EntityError::Invalid(problem(response)?)),
-        StatusCode::CONFLICT => Err(EntityError::Conflict(problem(response)?)),
+        StatusCode::UNPROCESSABLE_ENTITY => {
+            let problem = problem(response)?;
+            Err(EntityError::Invalid(problem.detail, problem.field))
+        }
+        StatusCode::CONFLICT => Err(EntityError::Conflict(problem(response)?.detail)),
         _ => Err(EntityError::Http),
     }
 }
@@ -61,11 +64,8 @@ fn send(
     request.send().map_err(|_| EntityError::Network)
 }
 
-fn problem(response: Response) -> Result<String, EntityError> {
-    response
-        .json::<Problem>()
-        .map(|problem| problem.detail)
-        .map_err(|_| EntityError::Body)
+fn problem(response: Response) -> Result<Problem, EntityError> {
+    response.json().map_err(|_| EntityError::Body)
 }
 
 #[cfg(test)]
@@ -179,7 +179,7 @@ pub(crate) mod tests {
         };
         let created = r#"{"id":"9","name":"Banco","senders":["a@b.c"]}"#;
         let invalid = r#"{"type":"https://akashic.local/problems/invalid-entity",
-"title":"Entidad no válida","status":422,"detail":"Revisá esta dirección: x"}"#;
+"title":"Entidad no válida","status":422,"detail":"Revisá esta dirección: x","field":"senders"}"#;
         let conflict = r#"{"type":"https://akashic.local/problems/sender-conflict",
 "title":"Remitente en uso","status":409,
 "detail":"La dirección a@b.c ya pertenece a otra entidad."}"#;
@@ -189,7 +189,10 @@ pub(crate) mod tests {
             (
                 422,
                 invalid,
-                Err(EntityError::Invalid("Revisá esta dirección: x".into())),
+                Err(EntityError::Invalid(
+                    "Revisá esta dirección: x".into(),
+                    Some("senders".into()),
+                )),
             ),
             (
                 409,

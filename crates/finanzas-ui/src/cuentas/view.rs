@@ -475,11 +475,11 @@ mod tests {
     #[gpui_kit::test]
     fn conserva_lo_escrito_y_enfoca_el_campo_segun_el_error(cx: &mut TestAppContext) {
         let duplicated = r#"{"type":"x/invalid-entity","title":"t","status":422,
-"detail":"La dirección a@x.y está repetida."}"#;
+"field":"senders","detail":"La dirección a@x.y está repetida."}"#;
         let conflict = r#"{"type":"x/sender-conflict","title":"t","status":409,
 "detail":"La dirección a@x.y ya pertenece a otra entidad."}"#;
         let name = r#"{"type":"x/invalid-entity","title":"t","status":422,
-"detail":"Escribí el nombre de la entidad."}"#;
+"field":"name","detail":"Escribí el nombre de la entidad."}"#;
         let created = r#"{"id":"8","name":"Banco Dos","senders":["a@x.y","A@x.y"]}"#;
         let replies = vec![
             Reply::new("POST", "entities", 422, duplicated),
@@ -498,7 +498,7 @@ mod tests {
                 "La dirección a@x.y ya pertenece a otra entidad.",
                 "entidad-remitentes",
             ),
-            (texts::NAME_REQUIRED, "entidad-nombre"),
+            ("Escribí el nombre de la entidad.", "entidad-nombre"),
             (
                 "No pude guardar la entidad. Intentá de nuevo.",
                 "guardar-entidad",
