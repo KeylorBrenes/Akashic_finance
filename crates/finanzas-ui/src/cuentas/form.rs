@@ -76,7 +76,9 @@ fn field(
     input: impl IntoElement,
 ) -> Div {
     let label = div().child(label.test_text(label)).text_color(Tea::MUTED);
-    // track_focus clona desde el registro compartido. El marco solo refleja el foco.
+    // The frame and editor share a focus handle, and track_focus copies tab_stop from
+    // the shared record. Register the frame with its stop off, then restore the editor's
+    // value immediately. A second stop for the same handle would trap Shift+Tab.
     let editor_stop = focus.tab_stop;
     let focus = focus.tab_stop(false);
     let frame = div().id(id).test_support().track_focus(&focus);

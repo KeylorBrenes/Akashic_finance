@@ -307,7 +307,7 @@ mod tests {
             Reply::new("GET", HEALTH.0, 500, ""),
             Reply::new("GET", HEALTH.0, 500, ""),
         ]);
-        // El reintento y el listado pueden llegar en cualquier orden.
+        // The retry and the account listing requests can arrive in either order.
         let (accounts_url, stop_accounts) = serve(vec![Reply::new(
             "GET",
             "entities",
