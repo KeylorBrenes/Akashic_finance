@@ -295,12 +295,17 @@ mod tests {
                 "GET",
                 "entities",
                 200,
-                r#"[{"id":"7","name":"Banco Uno","senders":["avisos@banco.example"]}]"#,
+                concat!(
+                    r#"[{"id":"7","name":"BancoNacionalDeComercioInternacional","#,
+                    r#""senders":["notificaciones-de-tarjetas@alertas.banco-nacional.example"]},"#,
+                    r#"{"id":"8","name":"Banco","senders":["a@b.c"]}]"#
+                ),
             ),
         ]);
         let token = Arc::new(Source::new(Some("abc")));
         let (_, cx) = cx.add_window_view(|w, cx| crate::shell::root(url, token, w, cx));
-        cx.simulate_resize(size(px(360.), px(768.)));
+        let viewport = size(px(360.), px(900.));
+        cx.simulate_resize(viewport);
         cx.run_until_parked();
         cx.update(|w, cx| {
             rendered(w, cx);
@@ -310,11 +315,32 @@ mod tests {
         cx.update(|w, cx| {
             rendered(w, cx);
             let shown = test_support::texts(w);
-            for expected in ["Banco Uno", "avisos@banco.example"] {
-                let text = shown.iter().find(|text| text.text() == expected).unwrap();
-                assert!(text.visible(), "{expected}");
-                assert!(text.bounds().right() <= px(360.), "{expected}");
+            let find = |expected| shown.iter().find(|text| text.text() == expected).unwrap();
+            let name = find("BancoNacionalDeComercioInternacional");
+            let sender = find("notificaciones-de-tarjetas@alertas.banco-nacional.example");
+            let single_line = find("Banco").bounds().size.height;
+            let measured = format!(
+                "nombre={:?}, remitente={:?}, una línea={single_line:?}",
+                name.bounds(),
+                sender.bounds()
+            );
+            for element in [name, sender] {
+                assert!(element.visible(), "{measured}");
+                let text = element.bounds();
+                assert!(
+                    text.origin.x >= px(0.) && text.right() <= viewport.width,
+                    "{measured}"
+                );
+                assert!(
+                    text.origin.y >= px(0.) && text.bottom() <= viewport.height,
+                    "{measured}"
+                );
+                assert!(text.size.height > single_line, "{measured}");
             }
+            assert!(
+                sender.bounds().origin.x > name.bounds().right(),
+                "{measured}"
+            );
         });
         assert_eq!(stop().len(), 3);
     }
