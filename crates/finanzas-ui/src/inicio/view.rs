@@ -23,7 +23,7 @@ impl InicioView {
             url,
             token,
             state: Connection::Checking,
-            retry: cx.focus_handle(),
+            retry: cx.focus_handle().tab_stop(true),
         };
         view.query(window, cx);
         view

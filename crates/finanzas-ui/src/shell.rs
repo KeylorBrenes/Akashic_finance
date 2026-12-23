@@ -319,6 +319,29 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn recorre_con_tab_el_reintento_de_inicio_en_error(cx: &mut TestAppContext) {
+        let (url, stop) = serve(vec![Reply::new("GET", HEALTH.0, 500, "")]);
+        let token = Arc::new(Source::new(Some("abc")));
+        let (_, cx) = cx.add_window_view(|w, cx| Shell::new(url, token, w, cx));
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            assert!(focused(w, "retry"));
+            for id in ["nav-inicio", "nav-cuentas", "retry"] {
+                w.focus_next(cx);
+                rendered(w, cx);
+                assert!(focused(w, id), "Tab hacia {id}");
+            }
+            for id in ["nav-cuentas", "nav-inicio", "retry"] {
+                w.focus_prev(cx);
+                rendered(w, cx);
+                assert!(focused(w, id), "Shift+Tab hacia {id}");
+            }
+        });
+        assert_eq!(stop().len(), 1);
+    }
+
+    #[gpui_kit::test]
     fn recorre_con_tab_la_navegacion_y_el_reintento_en_error(cx: &mut TestAppContext) {
         let (url, stop) = serve(vec![
             Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
