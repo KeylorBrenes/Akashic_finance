@@ -306,20 +306,22 @@ mod tests {
         let (url, stop) = serve(vec![
             Reply::new("GET", HEALTH.0, 500, ""),
             Reply::new("GET", HEALTH.0, 500, ""),
-            Reply::new(
-                "GET",
-                "entities",
-                200,
-                r#"[{"id":"7","name":"Banco Uno","senders":["avisos@banco.example"]}]"#,
-            ),
         ]);
+        // El reintento y el listado pueden llegar en cualquier orden.
+        let (accounts_url, stop_accounts) = serve(vec![Reply::new(
+            "GET",
+            "entities",
+            200,
+            r#"[{"id":"7","name":"Banco Uno","senders":["avisos@banco.example"]}]"#,
+        )]);
         let token = Arc::new(Source::new(Some("abc")));
-        let (_, cx) = cx.add_window_view(|w, cx| Shell::new(url, token, w, cx));
+        let (shell, cx) = cx.add_window_view(|w, cx| Shell::new(url, token, w, cx));
         cx.update(|w, cx| {
             rendered(w, cx);
             assert!(focused(w, "retry"));
             w.click("retry", cx);
             rendered(w, cx);
+            shell.update(cx, |shell, _| shell.url = accounts_url);
             w.click("nav-cuentas", cx);
             rendered(w, cx);
         });
@@ -330,7 +332,8 @@ mod tests {
             assert!(w.try_find("retry").is_none());
             assert!(focused(w, "nav-cuentas"));
         });
-        assert_eq!(stop().len(), 3);
+        assert_eq!(stop().len(), 2);
+        assert_eq!(stop_accounts().len(), 1);
     }
 
     #[gpui_kit::test]
