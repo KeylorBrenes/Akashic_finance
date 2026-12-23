@@ -220,30 +220,36 @@ async fn rechaza_altas_y_consultas_que_no_puede_completar() {
     let auth: &[&[u8]] = &[valid.as_bytes()];
     // Without a database: a rejected request never reaches it.
     let post = |json, status| send(DOWN, "POST", "/api/entities", auth, json, status);
-    for (json, detail) in [
+    for (json, detail, field) in [
         (
             r#"{"name":" ","senders":[]}"#,
             "Escribí el nombre de la entidad.",
+            "name",
         ),
         (
             r#"{"name":"a\u0000","senders":[]}"#,
             "Escribí el nombre de la entidad.",
+            "name",
         ),
         (
             r#"{"name":"a","senders":[]}"#,
             "Agregá al menos un remitente.",
+            "senders",
         ),
         (
             r#"{"name":"Luna","senders":["   "]}"#,
             "Completá la dirección del remitente.",
+            "senders",
         ),
         (
             r#"{"name":"a","senders":["a@b"," Sin-Arroba "]}"#,
             "Revisá esta dirección: Sin-Arroba",
+            "senders",
         ),
         (
             r#"{"name":"a","senders":["a@b"," A@B "]}"#,
             "La dirección a@b está repetida.",
+            "senders",
         ),
     ] {
         let problem = post(json, 422).await;
@@ -252,6 +258,7 @@ async fn rechaza_altas_y_consultas_que_no_puede_completar() {
             "https://akashic.local/problems/invalid-entity"
         );
         assert_eq!(problem["detail"], detail);
+        assert_eq!(problem["field"], field);
     }
     for json in ["", "{", r#"{"name":1,"senders":[]}"#, r#"{"name":"a"}"#] {
         post(json, 400).await;

@@ -47,7 +47,7 @@ pub(super) async fn create(
     let valid = validate(request).map_err(invalid)?;
     let created = state.db.create_entity(&valid.name, &valid.senders).await;
     let entity = created.map_err(|error| match error {
-        CreateEntityError::NoSenders => invalid(NO_SENDERS.into()),
+        CreateEntityError::NoSenders => invalid(sender_error(NO_SENDERS.into())),
         CreateEntityError::SenderTaken(address) => conflict(&address),
         CreateEntityError::Database(cause) => unavailable(cause),
     })?;
@@ -62,24 +62,41 @@ fn contract(entity: finanzas_store::Entity) -> Entity {
     }
 }
 
-/// The error is the detail shown to the user.
-fn validate(request: NewEntity) -> Result<ValidEntity, String> {
+struct ValidationError {
+    field: &'static str,
+    detail: String,
+}
+
+fn sender_error(detail: String) -> ValidationError {
+    ValidationError {
+        field: "senders",
+        detail,
+    }
+}
+
+fn validate(request: NewEntity) -> Result<ValidEntity, ValidationError> {
     let name = request.name.trim();
     // Postgres text cannot hold a NUL.
     if name.is_empty() || name.contains('\0') {
-        return Err("Escribí el nombre de la entidad.".into());
+        return Err(ValidationError {
+            field: "name",
+            detail: "Escribí el nombre de la entidad.".into(),
+        });
     }
     if request.senders.is_empty() {
-        return Err(NO_SENDERS.into());
+        return Err(sender_error(NO_SENDERS.into()));
     }
     let mut senders = BTreeSet::new();
     for written in &request.senders {
-        let address = normalize_address(written).ok_or_else(|| match written.trim() {
-            "" => "Completá la dirección del remitente.".into(),
-            rejected => format!("Revisá esta dirección: {rejected}"),
+        let address = normalize_address(written).ok_or_else(|| {
+            sender_error(match written.trim() {
+                "" => "Completá la dirección del remitente.".into(),
+                rejected => format!("Revisá esta dirección: {rejected}"),
+            })
         })?;
         if let Some(repeated) = senders.replace(address) {
-            return Err(format!("La dirección {repeated} está repetida."));
+            let detail = format!("La dirección {repeated} está repetida.");
+            return Err(sender_error(detail));
         }
     }
     Ok(ValidEntity {
@@ -121,12 +138,13 @@ fn unreadable() -> Response {
     )
 }
 
-fn invalid(detail: String) -> Response {
-    problem::response(
+fn invalid(error: ValidationError) -> Response {
+    problem::response_with_field(
         StatusCode::UNPROCESSABLE_ENTITY,
         "https://akashic.local/problems/invalid-entity",
         "Entidad no válida",
-        &detail,
+        &error.detail,
+        Some(error.field),
     )
 }
 
