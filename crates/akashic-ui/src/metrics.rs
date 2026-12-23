@@ -1,3 +1,38 @@
 pub const CARD_RADIUS: f32 = 16.;
 pub const BUTTON_RADIUS: f32 = 10.;
 pub const SPACING: [f32; 8] = [4., 8., 12., 16., 18., 24., 32., 40.];
+
+pub const SIDEBAR_WIDTH: f32 = 216.;
+pub const NARROW_WINDOW: f32 = 760.;
+pub const SECTION_SIZE: f32 = 27.;
+pub const SUBHEADING_SIZE: f32 = 22.;
+pub const BODY_SIZE: f32 = 17.;
+pub const CONTROL_SIZE: f32 = 14.;
+pub const BRAND_SIZE: f32 = 24.;
+pub const CONTROL_HEIGHT: f32 = 40.;
+pub const FORM_WIDTH: f32 = 480.;
+pub const NAME_COLUMN: f32 = 220.;
+
+#[cfg(test)]
+#[test]
+fn las_medidas_coinciden_con_los_tokens() {
+    let tokens: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../docs/design/tokens/akashic-tokens.json"
+    ))
+    .unwrap();
+    let desktop = &tokens["desktop"];
+    let typography = &tokens["typography"];
+    for (measure, token) in [
+        (SIDEBAR_WIDTH, &desktop["sidebar"]),
+        (
+            NARROW_WINDOW,
+            desktop["breakpoints"].as_array().unwrap().last().unwrap(),
+        ),
+        (SECTION_SIZE, &typography["section"][1]),
+        (SUBHEADING_SIZE, &typography["subheading"][1]),
+        (BODY_SIZE, &typography["body"][1]),
+        (CONTROL_SIZE, &typography["control"][1]),
+    ] {
+        assert_eq!(Some(f64::from(measure)), token.as_f64());
+    }
+}

@@ -59,9 +59,15 @@ pub(crate) fn button(
     let button = div().id(id).test_support();
     let button = button.track_focus(focus).role(Role::Button);
     let button = button.aria_label(label).cursor_pointer();
-    let button = button.flex().flex_none().items_center().min_h(px(40.));
+    let button = button
+        .flex()
+        .flex_none()
+        .items_center()
+        .min_h(px(CONTROL_HEIGHT));
     let button = button.px(px(SPACING[3])).py(px(SPACING[1]));
-    let button = button.text_size(px(14.)).font_weight(FontWeight::MEDIUM);
+    let button = button
+        .text_size(px(CONTROL_SIZE))
+        .font_weight(FontWeight::MEDIUM);
     let button = button.text_color(ink).rounded(px(BUTTON_RADIUS)).bg(fill);
     let button = button.border_2().border_color(edge);
     let button = button.focus(move |s| s.border_color(ring));
@@ -153,7 +159,9 @@ impl EntityForm {
         let region = region.role(Role::Status).aria_label(message);
         let region =
             region.children(status.map(|text| SharedString::from(text.clone()).test_text(text)));
-        let title = div().text_size(px(22.)).font_weight(FontWeight::SEMIBOLD);
+        let title = div()
+            .text_size(px(SUBHEADING_SIZE))
+            .font_weight(FontWeight::SEMIBOLD);
         let title = title.child(texts::FORM_TITLE.test_text(texts::FORM_TITLE));
         let buttons = div().flex().flex_wrap().gap(px(SPACING[2]));
         let (primary, secondary) = (Emphasis::Primary, Emphasis::Secondary);
@@ -171,7 +179,11 @@ impl EntityForm {
             &self.cancel,
             cancel,
         ));
-        let form = div().flex().flex_col().gap(px(SPACING[3])).max_w(px(480.));
+        let form = div()
+            .flex()
+            .flex_col()
+            .gap(px(SPACING[3]))
+            .max_w(px(FORM_WIDTH));
         let form = form
             .key_context("EntityForm")
             .on_action(|_: &NextField, window, cx| window.focus_next(cx))

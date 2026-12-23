@@ -115,12 +115,14 @@ impl Render for Shell {
         let acc = acc.focus(|s| s.border_color(Tea::WINE));
         let acc = acc.on_click(cx.listener(|s, _, w, c| s.go(Destination::Cuentas, w, c)));
         let acc = acc.child(ACCOUNTS.test_text(ACCOUNTS));
-        let brand = div().text_size(px(24.)).font_weight(FontWeight::SEMIBOLD);
+        let brand = div()
+            .text_size(px(BRAND_SIZE))
+            .font_weight(FontWeight::SEMIBOLD);
         let brand = brand.text_color(Tea::WINE).px(px(SPACING[5]));
         let brand = brand.py(px(SPACING[4])).child(BRAND.test_text(BRAND));
         let nav = div().flex().flex_col().gap(px(SPACING[1]));
         let nav = nav.px(px(SPACING[2])).child(home).child(acc);
-        let side = div().w(px(216.)).h_full().flex().flex_col();
+        let side = div().w(px(SIDEBAR_WIDTH)).h_full().flex().flex_col();
         let side = side.bg(Tea::SIDE).border_r_1().border_color(Tea::LINE);
         let side = side.child(brand).child(nav);
         let area = div().flex_1().h_full().min_w(px(0.));

@@ -176,7 +176,7 @@ fn page(content: Div, add: Option<AnyElement>, notice: &Option<String>) -> Div {
     let aviso = aviso.role(Role::Status).aria_label(message);
     let aviso = aviso.children(notice.as_ref().map(|message| text(message.clone())));
     let root = div().size_full().flex().flex_col().bg(Tea::PAPER);
-    let root = root.text_color(Tea::INK).text_size(px(17.));
+    let root = root.text_color(Tea::INK).text_size(px(BODY_SIZE));
     let root = root.p(px(SPACING[6])).gap(px(SPACING[4])).child(head);
     let root = root.child(div().w_full().border_t_1().border_color(Tea::LINE));
     let card = div().flex_1().bg(Tea::CARD).border_1();
@@ -187,7 +187,9 @@ fn page(content: Div, add: Option<AnyElement>, notice: &Option<String>) -> Div {
 
 fn heading() -> Div {
     let title = texts::TITLE;
-    let size = div().text_size(px(27.)).font_weight(FontWeight::SEMIBOLD);
+    let size = div()
+        .text_size(px(SECTION_SIZE))
+        .font_weight(FontWeight::SEMIBOLD);
     let title = size.child(title.test_text(title));
     let privacy = div().child(texts::PRIVACY.test_text(texts::PRIVACY));
     div()
@@ -224,7 +226,7 @@ fn status(state: &Listing, focus: &FocusHandle, cx: &mut Context<CuentasView>) -
 
 fn table(entities: &[Entity]) -> Div {
     let head = row(text(texts::ENTITY.into()), text(texts::SENDERS.into()));
-    let head = head.text_color(Tea::MUTED).text_size(px(14.));
+    let head = head.text_color(Tea::MUTED).text_size(px(CONTROL_SIZE));
     let rows = entities
         .iter()
         .map(|entity| row(text(entity.name.clone()), text(entity.senders.join(", "))));
@@ -232,7 +234,7 @@ fn table(entities: &[Entity]) -> Div {
 }
 
 fn row(name: impl IntoElement, senders: impl IntoElement) -> Div {
-    let name = div().w(px(220.)).min_w(px(0.)).child(name);
+    let name = div().w(px(NAME_COLUMN)).min_w(px(0.)).child(name);
     let senders = div().flex_1().min_w(px(0.)).child(senders);
     let row = div().flex().gap(px(SPACING[5])).py(px(SPACING[2]));
     let row = row.border_b_1().border_color(Tea::LINE);
