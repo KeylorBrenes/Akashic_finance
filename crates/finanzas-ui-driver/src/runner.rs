@@ -155,6 +155,7 @@ fn shot(name: &str, texts: Vec<(&str, String)>) -> std::io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::{Runner, Step};
+    use gpui_kit::{prelude::*, *};
     use std::{
         io::{BufRead, BufReader, Read, Write},
         net::TcpListener,
@@ -354,18 +355,39 @@ mod tests {
 
     #[test]
     fn un_control_ausente_o_fuera_de_vista_falla_de_inmediato() {
-        let (mut runner, server, _file) = on_accounts(240);
+        let (mut runner, server, _file) = on_accounts(800);
         let missing = runner.run(Step::Click("agregar-entidad"));
         assert_eq!(
             missing,
             Err("el control agregar-entidad no está en la pantalla".into())
         );
         runner.run(Step::Goto("cuentas")).unwrap();
+        runner.run(Step::Expect("Banco Uno")).unwrap();
+        server.join().unwrap();
+
+        struct HiddenControl(FocusHandle);
+        impl Render for HiddenControl {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().size_full().overflow_hidden().child(
+                    div()
+                        .id("agregar-entidad")
+                        .test_support()
+                        .track_focus(&self.0)
+                        .absolute()
+                        .left(px(200.))
+                        .size(px(40.)),
+                )
+            }
+        }
+        let mut app = TestAppContext::single();
+        let window = app.add_window(|_, cx| HiddenControl(cx.focus_handle()));
+        let cx = VisualTestContext::from_window(window.into(), &app);
+        cx.simulate_resize(size(px(100.), px(100.)));
+        runner.window = Some(cx);
         let hidden = runner.run(Step::Click("agregar-entidad"));
         assert_eq!(
             hidden,
             Err("el control agregar-entidad no está visible".into())
         );
-        server.join().unwrap();
     }
 }
