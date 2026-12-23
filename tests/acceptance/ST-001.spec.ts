@@ -2,6 +2,64 @@ import { expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { test } from './support/fixture';
 
+for (const recorrido of [
+  { titulo: 'dos pulsaciones de Tab', teclas: ['tab', 'tab'] },
+  { titulo: 'Mayús+Tab', teclas: ['shift-tab'] },
+]) {
+  test(
+    `BUG-010 Me muevo de Inicio a Cuentas con ${recorrido.titulo}`,
+    { tag: ['@ST-001', '@BUG-010'] },
+    async ({ servicio }) => {
+      const paso = await servicio.abrirCliente();
+      await paso(`expect "No pude conectar con la API en ${servicio.url}"`);
+      await paso('expect Reintentar');
+      for (const tecla of recorrido.teclas) await paso(`press ${tecla}`);
+      await paso('press enter');
+      await paso('expect "Cuentas y entidades"');
+      await paso(`absent "No pude conectar con la API en ${servicio.url}"`);
+    },
+  );
+}
+
+test(
+  'BUG-010 Vuelvo a Reintentar con tres pulsaciones de Tab y conecto con Enter',
+  { tag: ['@ST-001', '@BUG-010'] },
+  async ({ servicio }) => {
+    const paso = await servicio.abrirCliente();
+    await paso('expect Reintentar');
+    await paso('press tab');
+    await paso('press tab');
+    await paso('press tab');
+    await servicio.crearBase();
+    await servicio.iniciar();
+    await paso('press enter');
+    await paso('expect "Conectado a la API"');
+  },
+);
+
+test(
+  'BUG-010 Registro una entidad con su remitente al pasar a Guardar con Tab',
+  { tag: ['@ST-001', '@BUG-010'] },
+  async ({ servicio }) => {
+    await servicio.crearBase();
+    await servicio.iniciar();
+    const marca = randomUUID();
+    const nombre = `Banco ${marca}`;
+    const remitente = `avisos-${marca}@banco.example`;
+    const paso = await servicio.abrirCliente();
+    await paso('goto cuentas');
+    await paso('click agregar-entidad');
+    await paso('expect "Nueva entidad"');
+    await paso(`fill entidad-nombre "${nombre}"`);
+    await paso(`fill entidad-remitentes "${remitente}"`);
+    await paso('press tab');
+    await paso('press enter');
+    await paso(`expect "${nombre}"`);
+    await paso(`expect "${remitente}"`);
+    await paso('absent Cancelar');
+  },
+);
+
 for (const ancho of [360, 760]) {
   test(
     `BUG-006 Veo Cuentas y abro el alta con ${ancho} px`,

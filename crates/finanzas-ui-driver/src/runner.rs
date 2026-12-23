@@ -52,12 +52,8 @@ impl Runner {
             let ready = match step {
                 Expect(s) => texts.iter().any(|(_, t)| t.contains(s)),
                 Absent(s) => !texts.iter().any(|(_, t)| t.contains(s)),
-                Click(s) => cx
-                    .update(|w, c| operate(w, c, &texts, s, None))
-                    .map(|()| true)?,
-                Fill(s, v) => cx
-                    .update(|w, c| operate(w, c, &texts, s, Some(v)))
-                    .map(|()| true)?,
+                Click(s) => cx.update(|w, c| operate(w, c, s, None)).map(|()| true)?,
+                Fill(s, v) => cx.update(|w, c| operate(w, c, s, Some(v))).map(|()| true)?,
                 Wait(ms) => {
                     cx.executor().advance_clock(Duration::from_millis(ms));
                     true
@@ -80,28 +76,22 @@ impl Runner {
     }
 }
 
-const CONTROLS: [&str; 8] = [
-    "retry",
-    "nav-cuentas",
-    "cuentas-retry",
-    "agregar-entidad",
-    "guardar-entidad",
-    "cancelar-entidad",
-    "entidad-nombre",
-    "entidad-remitentes",
-];
-
-fn visible(w: &mut Window, c: &mut App) -> Vec<(&'static str, String)> {
+fn visible(w: &mut Window, c: &mut App) -> Vec<(String, String)> {
     test_support::begin_frame(w);
     w.render_frame(c);
+    let elements = test_support::snapshots(w);
     let mut result = Vec::new();
     for text in test_support::texts(w).iter().filter(|t| t.visible()) {
-        let ids = ["app-title", "api-status"].into_iter().chain(CONTROLS);
-        let owner = ids.into_iter().find(|id| {
-            let el = w.try_find(*id);
-            el.is_some_and(|el| text.path().starts_with(el.path()))
-        });
-        result.push((owner.unwrap_or(""), text.text().to_string()));
+        let owner = elements
+            .iter()
+            .filter(|el| text.path().starts_with(el.path()))
+            .filter_map(|el| match el.path().last() {
+                Some(ElementId::Name(id)) => Some((el.path().len(), id)),
+                _ => None,
+            })
+            .max_by_key(|(depth, _)| *depth);
+        let id = owner.map_or_else(String::new, |(_, id)| id.to_string());
+        result.push((id, text.text().to_string()));
     }
     result
 }
@@ -116,16 +106,25 @@ fn press(w: &mut Window, c: &mut App, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn operate(
-    w: &mut Window,
-    c: &mut App,
-    texts: &[(&str, String)],
-    name: &str,
-    fill: Option<&str>,
-) -> Result<(), String> {
-    let named = |id: &&str| *id == name || texts.iter().any(|(t, s)| t == id && s == name);
-    let id = CONTROLS.iter().find(|id| named(id));
-    let id = id.ok_or_else(|| format!("control {name} no disponible"))?;
+fn operate(w: &mut Window, c: &mut App, name: &str, fill: Option<&str>) -> Result<(), String> {
+    let elements = test_support::snapshots(w);
+    let mut controls = elements.iter().filter_map(|el| match el.path().last() {
+        Some(ElementId::Name(id)) => Some((el, id.as_ref())),
+        _ => None,
+    });
+    let id = controls
+        .clone()
+        .find(|(el, id)| *id == name && el.focused().is_some())
+        .or_else(|| {
+            let texts = test_support::texts(w);
+            controls.find(|(el, _)| {
+                texts.iter().any(|text| {
+                    text.visible() && text.text() == name && text.path().starts_with(el.path())
+                }) && el.focused().is_some()
+            })
+        })
+        .map(|(_, id)| id)
+        .ok_or_else(|| format!("el control {name} no está en la pantalla"))?;
     press(w, c, id)?;
     if let Some(value) = fill {
         w.press("ctrl-a", c);
@@ -140,7 +139,7 @@ fn operate(
     Ok(())
 }
 
-fn shot(name: &str, texts: Vec<(&str, String)>) -> std::io::Result<String> {
+fn shot(name: &str, texts: Vec<(String, String)>) -> std::io::Result<String> {
     let dir = std::env::temp_dir().join("finanzas-ui-driver");
     fs::create_dir_all(&dir)?;
     let path = dir.join(format!("{name}.txt"));
@@ -155,6 +154,10 @@ fn shot(name: &str, texts: Vec<(&str, String)>) -> std::io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::{Runner, Step};
+    use gpui_kit::{
+        Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Styled,
+        TestAppContext, TestSupportExt, VisualTestContext, Window, div, px, size,
+    };
     use std::{
         io::{BufRead, BufReader, Read, Write},
         net::TcpListener,
@@ -339,6 +342,37 @@ mod tests {
     }
 
     #[test]
+    fn vuelve_a_inicio_por_id_y_por_texto() {
+        for control in ["nav-inicio", "Inicio"] {
+            let (mut runner, server, _file) = on_accounts(800);
+            runner.run(Step::Goto("cuentas")).unwrap();
+            runner.run(Step::Expect("Banco Uno")).unwrap();
+            server.join().unwrap();
+            runner.run(Step::Click(control)).unwrap();
+            runner.run(Step::Expect("Akashic · Finanzas")).unwrap();
+        }
+    }
+
+    #[test]
+    fn el_estado_no_es_un_control_y_la_captura_conserva_su_id() {
+        let (mut runner, server, file) = on_accounts(800);
+        let name = file.path().file_name().unwrap().to_str().unwrap();
+        let shot = runner.run(Step::Shot(name)).unwrap();
+        let path = shot.strip_prefix(' ').unwrap();
+        let body = std::fs::read_to_string(path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert!(body.contains("app-title: Akashic · Finanzas\n"), "{body}");
+        assert!(body.contains("api-status: Conectado a la API"), "{body}");
+        assert_eq!(
+            runner.run(Step::Click("api-status")),
+            Err("el control api-status no está en la pantalla".into())
+        );
+        runner.run(Step::Goto("cuentas")).unwrap();
+        runner.run(Step::Expect("Banco Uno")).unwrap();
+        server.join().unwrap();
+    }
+
+    #[test]
     fn el_alta_cabe_en_anchos_estrechos() {
         for width in [640, 850] {
             let (mut runner, server, _file) = on_accounts(width);
@@ -354,18 +388,39 @@ mod tests {
 
     #[test]
     fn un_control_ausente_o_fuera_de_vista_falla_de_inmediato() {
-        let (mut runner, server, _file) = on_accounts(240);
+        let (mut runner, server, _file) = on_accounts(800);
         let missing = runner.run(Step::Click("agregar-entidad"));
         assert_eq!(
             missing,
             Err("el control agregar-entidad no está en la pantalla".into())
         );
         runner.run(Step::Goto("cuentas")).unwrap();
+        runner.run(Step::Expect("Banco Uno")).unwrap();
+        server.join().unwrap();
+
+        struct HiddenControl(FocusHandle);
+        impl Render for HiddenControl {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().size_full().overflow_hidden().child(
+                    div()
+                        .id("agregar-entidad")
+                        .test_support()
+                        .track_focus(&self.0)
+                        .absolute()
+                        .left(px(200.))
+                        .size(px(40.)),
+                )
+            }
+        }
+        let mut app = TestAppContext::single();
+        let window = app.add_window(|_, cx| HiddenControl(cx.focus_handle()));
+        let cx = VisualTestContext::from_window(window.into(), &app);
+        cx.simulate_resize(size(px(100.), px(100.)));
+        runner.window = Some(cx);
         let hidden = runner.run(Step::Click("agregar-entidad"));
         assert_eq!(
             hidden,
             Err("el control agregar-entidad no está visible".into())
         );
-        server.join().unwrap();
     }
 }
