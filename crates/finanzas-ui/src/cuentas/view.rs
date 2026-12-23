@@ -607,14 +607,57 @@ mod tests {
 
     #[gpui_kit::test]
     fn recorre_con_tab_los_campos_y_los_botones(cx: &mut TestAppContext) {
-        let (_, mut cx, stop) = open(cx, vec![]);
+        use crate::api::health::tests::{HEALTH, SESSION};
+        let created = r#"{"id":"8","name":"Banco Dos","senders":["a@x.y","b@x.y"]}"#;
+        let (url, stop) = serve(vec![
+            Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
+            Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
+            Reply::new("GET", "entities", 200, LISTED),
+            Reply::new("POST", "entities", 201, created),
+        ]);
+        let token = Arc::new(Source::new(Some("abc")));
+        let (_, cx) = cx.add_window_view(|w, cx| crate::shell::root(url, token, w, cx));
+        cx.run_until_parked();
         cx.update(|w, cx| {
-            for id in ["entidad-remitentes", "guardar-entidad", "cancelar-entidad"] {
-                w.focus_next(cx);
-                rendered(w, cx);
-                assert!(focused(w, id), "Tab hacia {id}");
-            }
+            rendered(w, cx);
+            w.click("nav-cuentas", cx);
         });
-        assert_eq!(stop().len(), 1);
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            w.click("agregar-entidad", cx);
+            rendered(w, cx);
+            assert!(focused(w, "entidad-nombre"));
+            w.input("Banco Dos", cx);
+            w.press("tab", cx);
+            rendered(w, cx);
+            assert!(focused(w, "entidad-remitentes"));
+            w.input("a@x.y", cx);
+            w.press("enter", cx);
+            w.input("b@x.y", cx);
+            for (key, id) in [
+                ("tab", "guardar-entidad"),
+                ("tab", "cancelar-entidad"),
+                ("shift-tab", "guardar-entidad"),
+                ("shift-tab", "entidad-remitentes"),
+                ("shift-tab", "entidad-nombre"),
+                ("shift-tab", "nav-cuentas"),
+                ("tab", "entidad-nombre"),
+                ("tab", "entidad-remitentes"),
+                ("tab", "guardar-entidad"),
+            ] {
+                w.press(key, cx);
+                rendered(w, cx);
+                assert!(focused(w, id), "{key} hacia {id}");
+            }
+            w.press("enter", cx);
+        });
+        cx.run_until_parked();
+        let seen = stop();
+        assert_eq!(seen.len(), 4);
+        assert_eq!(
+            seen[3].body,
+            r#"{"name":"Banco Dos","senders":["a@x.y","b@x.y"]}"#
+        );
     }
 }

@@ -5,6 +5,15 @@ use gpui_kit::base::input::{InputAccessibility, InputEditorStyle, InputState, Te
 use gpui_kit::base::{Input, TestTextExt, Textarea};
 use gpui_kit::{prelude::*, *};
 
+actions!(entity_form, [NextField, PreviousField]);
+
+pub(crate) fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("tab", NextField, Some("EntityForm > Input")),
+        KeyBinding::new("shift-tab", PreviousField, Some("EntityForm > Input")),
+    ]);
+}
+
 pub(crate) struct EntityForm {
     name: Entity<InputState>,
     senders: Entity<TextareaState>,
@@ -67,7 +76,11 @@ fn field(
     input: impl IntoElement,
 ) -> Div {
     let label = div().child(label.test_text(label)).text_color(Tea::MUTED);
+    // track_focus clona desde el registro compartido. El marco solo refleja el foco.
+    let editor_stop = focus.tab_stop;
+    let focus = focus.tab_stop(false);
     let frame = div().id(id).test_support().track_focus(&focus);
+    focus.tab_stop(editor_stop);
     let frame = frame.w_full().p(px(SPACING[1])).bg(Tea::CARD);
     let frame = frame.border_1().border_color(Tea::LINE);
     let frame = frame.rounded(px(BUTTON_RADIUS));
@@ -157,7 +170,11 @@ impl EntityForm {
             cancel,
         ));
         let form = div().flex().flex_col().gap(px(SPACING[3])).max_w(px(480.));
-        let form = form.child(title);
+        let form = form
+            .key_context("EntityForm")
+            .on_action(|_: &NextField, window, cx| window.focus_next(cx))
+            .on_action(|_: &PreviousField, window, cx| window.focus_prev(cx))
+            .child(title);
         let form = form.child(field("entidad-nombre", texts::NAME, name.0, name.1));
         let form = form.child(field("entidad-remitentes", texts::SENDERS, senders, area));
         form.child(region).child(buttons)
