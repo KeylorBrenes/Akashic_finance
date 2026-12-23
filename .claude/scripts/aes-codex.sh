@@ -117,7 +117,8 @@ ev1="$runs/$stamp.codex.jsonl"; ev2="$runs/$stamp.codex.retry.jsonl"; last="$run
 
 # The contract, without its frontmatter: Codex has no agent files of its own.
 contract=$(awk 'NR == 1 && /^---$/ { fm = 1; next } fm && /^---$/ { fm = 0; next } !fm' ".claude/agents/$role.md")
-prompt="$contract
+prompt="Delegated AES role: $role. The main-session orchestration rules do not apply to this role. Preserve project safeguards and follow this contract.
+$contract
 
 ---
 You are the AES $role role, following the contract above. Project language: ${AES_LANG:-en} (write everything in it). Item: $task. You are already in your own checkout of the branch $branch: do not switch branches, push or open PRs (the orchestrator does that). Read the files in specs/$item/ the contract indicates. AES's hooks check every command and edit (2.18.1, Akashic_finance FL-BUG-001-3, FL-BUG-004-1): run one simple command per call, never an inline script (python -c, node -e) or several commands joined with ';' or '&&'; change files only with your edit tool (a file with a UTF-8 BOM: bash ci/aes-bom.sh --fix). If a hook refuses something you need, report BLOCKED with the refused command. End with your final report in the contract's format, starting with the proposed status."
@@ -129,7 +130,8 @@ sandbox=${AES_CODEX_SANDBOX:-workspace-write}
 # source is the repository, reviewed like any code). The proof that they ran comes afterwards.
 args=(--json --cd "$wt" --sandbox "$sandbox" --dangerously-bypass-hook-trust --skip-git-repo-check)
 [[ "${AES_CODEX_TRUST:-1}" == 1 ]] && args+=(--trust)
-[[ -n "$model" ]] && args+=(--model "$model")
+model_args=(); [[ -n "$model" ]] && model_args=(--model "$model")
+args+=("${model_args[@]}")
 # Codex has no dedicated flag for the effort: the config key (also accepted by exec resume).
 effort_args=(); [[ -n "$effort" ]] && effort_args=(-c "model_reasoning_effort=$effort")
 args+=(${effort_args[@]+"${effort_args[@]}"})
@@ -160,13 +162,17 @@ record() {  # record <status> <event files…>
   read -r steps tin tout treas tcache <<< "${u:-0 0 0 0 0}"
   local csv=.aes/costs.csv
   [[ -f "$csv" ]] || echo "fecha_utc,elemento,rama,rol,modelo,sesion,pasos,entrada,salida,razonamiento,cache,usd_opencode,usd_estimado,estado" > "$csv"
-  printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,0,%s\n' "$stamp" "$item" "$branch" "$role" "codex:${model:-default}${effort:+@$effort}" "${thread:-}" \
+  observed=$(python3 "$root/.claude/scripts/aes-turns.py" "${thread:-}" "$steps") || observed=unknown
+  echo "Codex models by turn: $observed (requested: ${model:-default})" >&2
+  printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,0,%s\n' "$stamp" "$item" "$branch" "$role" "codex:$observed${effort:+@$effort}" "${thread:-}" \
     "$steps" "$tin" "$tout" "$treas" "$tcache" "$st" >> "$csv" || true
   COST_LINE="$steps turns · $tin input · $tout output · $treas reasoning · $tcache cached (the ChatGPT plan's quota, or your OpenAI key)"
 }
 
 echo "aes-codex: $role on $branch with codex${model:+ ($model)}${effort:+, effort $effort} (worktree $wt, sandbox $sandbox)" >&2
 : > "$runs/$stamp.err"; rc=0
+initial=$(git -C "$wt" rev-parse HEAD) || exit 3
+dirty=$(git -C "$wt" status --porcelain -- . ':!.aes') || exit 3
 codex_run "$ev1" "${args[@]}" --output-last-message "$last" "$prompt" || rc=$?
 thread=$(ev "$ev1" | jq -rs 'map(select(.type == "thread.started") | .thread_id) | first // ""')
 errors=$(ev "$ev1" | jq -rs 'map(select(.type == "turn.failed" or .type == "error") | (.error.message // .message // "error")) | join("\n")')
@@ -187,33 +193,52 @@ hooks_missing() {
   [[ -f "$wt/.aes/codex-hook-seen" ]] && return 1
   ev "$@" | jq -se 'any(.[]; .type == "item.completed" and (.item.type == "command_execution" or .item.type == "file_change"))' >/dev/null
 }
+# shellcheck disable=SC2016  # the backticks are part of the pattern
+blocked_re='(estado( propuesto)?|(proposed )?status)[^a-z]{0,4}[:=][[:space:]*`]*BLOCKED|^[[:space:]*`#-]*BLOCKED'
+empty_block() {
+  [[ $role == programmer || $role == qa ]] &&
+    [[ $(git -C "$wt" rev-parse HEAD) == "$initial" && -z "$dirty" ]] &&
+    [[ -z "$(git -C "$wt" status --porcelain -- . ':!.aes')" ]] &&
+    grep -qiE "$blocked_re" "$last" &&
+    ! grep -qiE 'permission denied|denegado|refused|quota|rate limit|missing credential|human decision' "$last"
+}
 status=ok files=("$ev1")
 if hooks_missing "${files[@]}"; then
   status=hooks-missing
   echo "aes-codex: the role ran commands or edited files and AES's hooks never ran: nothing checked its writes. Treated as a failed gate." >&2
   echo "aes-codex: open codex once in the project and trust its hooks with /hooks, or check .codex/hooks.json; then run the role again." >&2
-elif ! gate "$gatelog"; then
-  echo "aes-codex: the end-of-role gate failed; resuming the session once." >&2
-  msg="The AES end-of-role check failed:
+elif ! gate "$gatelog" || empty_block; then
+  echo "aes-codex: gate failed or empty BLOCKED; resuming the session once." >&2
+  msg="The gate failed or your BLOCKED report had no changes. Continue from the baseline within your role. Respect refusals and report a concrete blocker if you cannot proceed.
 $(cat "$gatelog")
 Fix it without touching protected tests or leaving the surface and give your final report again, or end with BLOCKED and the cause."
-  (cd "$wt" && AES_ROLE="$role" codex exec resume "$thread" --json --dangerously-bypass-hook-trust --skip-git-repo-check \
-     ${effort_args[@]+"${effort_args[@]}"} \
-     --output-last-message "$last" "$msg") > "$ev2" 2>> "$runs/$stamp.err" || true
+  rm -f "$last" "$wt/.aes/codex-hook-seen"
+  rc=0
+  codex_run "$ev2" resume "$thread" --json --dangerously-bypass-hook-trust --skip-git-repo-check \
+     "${model_args[@]}" "${effort_args[@]}" --output-last-message "$last" "$msg" || rc=$?
   files+=("$ev2")
+  if (( rc != 0 )) || ! ev "$ev2" | jq -se 'any(.[]; .type=="turn.completed") and all(.[]; .type!="turn.failed" and .type!="error")' >/dev/null; then
+    record codex-error "${files[@]}"
+    echo "Codex resume failed ($rc). Inspect $ev2" >&2
+    exit 4
+  fi
+  if hooks_missing "$ev2"; then status=hooks-missing; fi
+  if [[ ! -s "$last" ]]; then
+    ev "$ev2" | jq -rs '[.[] | select(.item.type == "agent_message") | .item.text] | last // ""' > "$last"
+    grep -q '[^[:space:]]' "$last" || status=blocked
+  fi
+  if empty_block; then echo "Second empty BLOCKED. Stop and ask the owner about a higher model tier." >&2; fi
   gate "$gatelog.2" || { status=gate-failed; gatelog="$gatelog.2"; }
 fi
 
 final=$(cat "$last" 2>/dev/null)
 [[ -n "$final" ]] || final=$(ev "${files[@]}" | jq -rs '[.[] | select(.type == "item.completed" and .item.type == "agent_message") | .item.text] | last // ""')
-# shellcheck disable=SC2016  # the backticks are part of the pattern
-blocked_re='(estado( propuesto)?|(proposed )?status)[^a-z]{0,4}[:=][[:space:]*`]*BLOCKED|^[[:space:]*`#-]*BLOCKED'
 [[ $status == ok ]] && grep -qiE "$blocked_re" <<< "$final" && status=blocked
 record "$status" "${files[@]}"
 
 base=$(cd "$wt" && bash .claude/scripts/aes-base.sh 2>/dev/null || echo origin/dev)
 {
-  echo "=== AES · $role · $branch · codex${model:+ $model}${effort:+ @$effort} ==="
+  echo "=== AES · $role · $branch · codex $observed${effort:+ @$effort} ==="
   echo "Gate status: $status"
   echo "Usage: $COST_LINE"
   echo "Session: $thread (events in $runs/)"

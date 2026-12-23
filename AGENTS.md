@@ -1,10 +1,18 @@
 # AGENTS.md — for Codex (and any agent that reads AGENTS.md)
 
+**Delegated AES roles:** if the launch prompt assigns a role and provides its
+contract, follow that contract and the project's shared safeguards. The rest
+of this file and the orchestrator instructions in CLAUDE.md apply only to
+the main session. Programmers may implement their task and QA may write tests
+within the assigned scope. Keep hooks enabled.
+
+## Main session only
+
 This project is managed with **AES** (https://github.com/KeylorBrenes/AES---Agent-Method). Its instructions
 are in **`CLAUDE.md`**, at the root, and they are yours too, whatever its name says: **read it in full before
 anything else**. This file only adds what differs when you, Codex, are the orchestrator (2.21.0).
 
-## You are the orchestrator
+## Main session responsibilities
 - The main session is the AES orchestrator, as Claude Code's is: `CLAUDE.md` → "At the start of each session".
 - The skills are in `.agents/skills/` (the same as `.claude/skills/`): `aes-inception`, `aes-cycle`,
   `aes-design-note`, `aes-stack`, `aes-harness`. To advance a backlog item, the `aes-cycle` skill.

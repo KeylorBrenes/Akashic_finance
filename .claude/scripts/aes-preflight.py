@@ -335,6 +335,15 @@ exec python3 "$(git rev-parse --show-toplevel)/.claude/scripts/aes-preflight.py"
         with hook.open('w', newline='\n') as stream:
             stream.write(body)
         hook.chmod(0o755)
+        # Git opens SSH before pre-push starts. Preserve custom transports.
+        if (not os.getenv('GIT_SSH') and not os.getenv('GIT_SSH_COMMAND')
+                and subprocess.run(['git', 'config', '--get', 'core.sshCommand'],
+                                   stdout=subprocess.DEVNULL).returncode == 1
+                and subprocess.run(['git', 'config', '--get', 'ssh.variant'],
+                                   stdout=subprocess.DEVNULL).returncode == 1
+                and git('remote') and 'origin' in git('remote').splitlines()
+                and re.match(r'^(ssh://|git@)', git('remote', 'get-url', '--push', 'origin'))):
+            git('config', '--local', 'core.sshCommand', 'ssh -o ServerAliveInterval=30')
         print('Enabled AES pre-push checks for this clone and its worktrees')
         return
     if args.hook:

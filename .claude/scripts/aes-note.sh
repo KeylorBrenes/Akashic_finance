@@ -133,10 +133,16 @@ case "$kind" in
     for r in "$root"/docs/records/*.md; do [[ -f "$r" ]] && logs+=("$r"); done
     (( ${#logs[@]} )) || { echo "No failures recorded yet."; exit 0; }
     # Each entry is a "## FL-…" heading with a "Proposed control" (or "Control propuesto") line.
-    total=$(cat "${logs[@]}" | grep -cE '^## FL-[0-9A-Z]' || true)
-    controls=$(cat "${logs[@]}" | grep -E '^- \*\*(Proposed control|Control propuesto|Control added|Control añadido):\*\*' || true)
-    det=$(grep -cE '\[(lint|type|arch|script|test|hook)\]' <<< "$controls" || true)
-    prose=$(grep -cE '\[prose' <<< "$controls" || true)
+    read -r total det prose < <(awk '
+      /^## FL-[0-9A-Z]/ {total++; active=1; next}
+      /^## / {active=0}
+      active && /^- [*][*](Proposed control|Control propuesto|Control added|Control añadido):[*][*]/ {
+        if (/\[(lint|type|arch|script|test|hook)\]/) det++
+        else if (/\[prose/) prose++
+        active=0
+      }
+      END {print total+0,det+0,prose+0}
+    ' "${logs[@]}")
     untagged=$(( total - det - prose ))
     pct=0; (( total > 0 )) && pct=$(( det * 100 / total ))
     echo "Failure controls: $total — deterministic $det ($pct %), prose $prose, without a layer (before 2.6) $untagged."
