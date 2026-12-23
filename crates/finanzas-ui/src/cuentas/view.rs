@@ -234,7 +234,11 @@ fn table(entities: &[Entity]) -> Div {
 }
 
 fn row(name: impl IntoElement, senders: impl IntoElement) -> Div {
-    let name = div().w(px(NAME_COLUMN)).min_w(px(0.)).child(name);
+    let name = div()
+        .w(px(NAME_COLUMN))
+        .max_w(relative(0.5))
+        .min_w(px(0.))
+        .child(name);
     let senders = div().flex_1().min_w(px(0.)).child(senders);
     let row = div().flex().gap(px(SPACING[5])).py(px(SPACING[2]));
     let row = row.border_b_1().border_color(Tea::LINE);
@@ -253,7 +257,7 @@ mod tests {
     use crate::{
         api::{
             entities::tests::Source,
-            health::tests::{Reply, serve},
+            health::tests::{HEALTH, Reply, SESSION, serve},
         },
         cuentas::texts,
     };
@@ -280,6 +284,39 @@ mod tests {
         window
             .try_find(id)
             .is_some_and(|element| element.focused() == Some(true))
+    }
+
+    #[gpui_kit::test]
+    fn muestra_nombre_y_remitente_dentro_de_una_ventana_de_360_px(cx: &mut TestAppContext) {
+        let (url, stop) = serve(vec![
+            Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
+            Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
+            Reply::new(
+                "GET",
+                "entities",
+                200,
+                r#"[{"id":"7","name":"Banco Uno","senders":["avisos@banco.example"]}]"#,
+            ),
+        ]);
+        let token = Arc::new(Source::new(Some("abc")));
+        let (_, cx) = cx.add_window_view(|w, cx| crate::shell::root(url, token, w, cx));
+        cx.simulate_resize(size(px(360.), px(768.)));
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            w.click("nav-cuentas", cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            let shown = test_support::texts(w);
+            for expected in ["Banco Uno", "avisos@banco.example"] {
+                let text = shown.iter().find(|text| text.text() == expected).unwrap();
+                assert!(text.visible(), "{expected}");
+                assert!(text.bounds().right() <= px(360.), "{expected}");
+            }
+        });
+        assert_eq!(stop().len(), 3);
     }
 
     #[gpui_kit::test]

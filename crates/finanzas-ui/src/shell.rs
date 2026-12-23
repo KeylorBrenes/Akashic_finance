@@ -87,7 +87,8 @@ impl Shell {
 }
 
 impl Render for Shell {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let narrow = window.viewport_size().width <= px(NARROW_WINDOW);
         let home_on = matches!(&self.screen, Screen::Inicio(_));
         let accounts_on = matches!(&self.screen, Screen::Cuentas(_));
         let home_bg = if home_on { Tea::BLUSH } else { Tea::SIDE };
@@ -115,34 +116,56 @@ impl Render for Shell {
         let acc = acc.focus(|s| s.border_color(Tea::WINE));
         let acc = acc.on_click(cx.listener(|s, _, w, c| s.go(Destination::Cuentas, w, c)));
         let acc = acc.child(ACCOUNTS.test_text(ACCOUNTS));
-        let brand = div()
-            .text_size(px(BRAND_SIZE))
-            .font_weight(FontWeight::SEMIBOLD);
-        let brand = brand.text_color(Tea::WINE).px(px(SPACING[5]));
-        let brand = brand.py(px(SPACING[4])).child(BRAND.test_text(BRAND));
-        let nav = div().flex().flex_col().gap(px(SPACING[1]));
-        let nav = nav.px(px(SPACING[2])).child(home).child(acc);
-        let side = div().w(px(SIDEBAR_WIDTH)).h_full().flex().flex_col();
-        let side = side.bg(Tea::SIDE).border_r_1().border_color(Tea::LINE);
-        let side = side.child(brand).child(nav);
-        let area = div().flex_1().h_full().min_w(px(0.));
+        let nav = div().flex().gap(px(SPACING[1])).child(home).child(acc);
+        let panel = div().flex().bg(Tea::SIDE).border_color(Tea::LINE);
+        let panel = if narrow {
+            panel
+                .w_full()
+                .flex_none()
+                .p(px(SPACING[0]))
+                .border_b_1()
+                .child(nav)
+        } else {
+            let brand = div()
+                .text_size(px(BRAND_SIZE))
+                .font_weight(FontWeight::SEMIBOLD);
+            let brand = brand.text_color(Tea::WINE).px(px(SPACING[5]));
+            let brand = brand.py(px(SPACING[4])).child(BRAND.test_text(BRAND));
+            panel
+                .w(px(SIDEBAR_WIDTH))
+                .h_full()
+                .flex_col()
+                .border_r_1()
+                .child(brand)
+                .child(nav.flex_col().px(px(SPACING[2])))
+        };
+        let area = div().flex_1().min_w(px(0.));
+        let area = if narrow {
+            area.w_full().min_h(px(0.))
+        } else {
+            area.h_full()
+        };
         let main = match &self.screen {
             Screen::Inicio(view) => area.child(view.clone()),
             Screen::Cuentas(view) => area.child(view.clone()),
         };
         let root = div().size_full().flex().bg(Tea::PAPER);
-        root.child(side).child(main)
+        root.when(narrow, |root| root.flex_col())
+            .child(panel)
+            .child(main)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Destination, Shell, root};
+    use super::{Destination, SPACING, Shell, root};
     use crate::api::{
         entities::tests::Source,
         health::tests::{HEALTH, Reply, SESSION, serve},
     };
-    use gpui_kit::{App, TestAppContext, Window, base::test_support, test::TestWindowExt};
+    use gpui_kit::{
+        App, TestAppContext, Window, base::test_support, px, size, test::TestWindowExt,
+    };
     use std::sync::Arc;
 
     fn rendered(window: &mut Window, cx: &mut App) -> Vec<String> {
@@ -169,6 +192,45 @@ mod tests {
             Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
             Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
         ]
+    }
+
+    #[gpui_kit::test]
+    fn adapta_la_navegacion_a_760_px_y_conserva_el_recorrido_de_tab(cx: &mut TestAppContext) {
+        let (url, stop) = serve(vec![
+            Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
+            Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
+            Reply::new("GET", "entities", 200, "[]"),
+        ]);
+        let token = Arc::new(Source::new(Some("abc")));
+        let (_, cx) = cx.add_window_view(|w, cx| root(url, token, w, cx));
+        cx.simulate_resize(size(px(1024.), px(768.)));
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            w.click("nav-cuentas", cx);
+        });
+        cx.run_until_parked();
+        for width in [1024., 360., 1024., 760., 761.] {
+            cx.simulate_resize(size(px(width), px(768.)));
+            cx.update(|w, cx| {
+                let shown = rendered(w, cx);
+                assert!(focused(w, "nav-cuentas"), "foco a {width} px");
+                let home = w.find("nav-inicio").bounds();
+                let accounts = w.find("nav-cuentas").bounds();
+                let content = w.find("entidades-aviso").bounds();
+                let narrow = width <= 760.;
+                assert_eq!(shown.iter().any(|text| text == "AKASHIC"), !narrow);
+                assert_eq!(home.origin.y == accounts.origin.y, narrow);
+                let sidebar = if narrow { 0. } else { 216. };
+                assert_eq!(content.origin.x, px(sidebar + SPACING[6]));
+                for id in ["agregar-entidad", "nav-inicio", "nav-cuentas"] {
+                    w.press("tab", cx);
+                    rendered(w, cx);
+                    assert!(focused(w, id), "Tab hacia {id} a {width} px");
+                }
+            });
+        }
+        assert_eq!(stop().len(), 3);
     }
 
     #[gpui_kit::test]
