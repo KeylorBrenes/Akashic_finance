@@ -90,6 +90,13 @@ if [[ "$AES_ROLE" == "qa" || "$AES_ROLE" == "verifier" || "$AES_ROLE" == "audito
     for fl in "${failed_logs[@]}"; do echo "--- ${fl%%|*} ---" >&2; tail -n 30 "${fl#*|}" >&2; rm -f "${fl#*|}"; done
     rm -f "$log"; exit 2
   fi
+  # Native read-only roles may never receive WorktreeRemove. Close only
+  # their own clean tree after the final checks. Headless launchers own theirs.
+  if [[ $AES_ROLE =~ ^(verifier|auditor)$ && -z ${AES_RUN_ID:-} && -n "$session" && "$root" != "$main" ]]; then
+    cd "$main" || exit 2
+    jq -n --arg s "$session" --arg w "$root" '{session_id:$s,worktree_path:$w}' |
+      bash "$main/.claude/hooks/worktree-remove.sh" || exit 2
+  fi
   rm -f "$log"; exit 0
 fi
 
