@@ -1,7 +1,0 @@
-crates/akashic-desktop/src/main.rs
-crates/finanzas-ui/src/cuentas/form.rs
-crates/finanzas-ui/src/cuentas/view.rs
-crates/finanzas-ui/src/lib.rs
-crates/finanzas-ui/src/setup.rs
-crates/finanzas-ui/src/shell.rs
-crates/finanzas-ui-driver/src/runner.rs

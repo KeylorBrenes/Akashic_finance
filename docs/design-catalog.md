@@ -19,9 +19,15 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Shell del escritorio: solo vive la pantalla visible, y la navegación mueve el foco a su ítem | `finanzas-ui/src/shell.rs` | Una consulta asíncrona de una pantalla oculta no puede mover el foco (TASK-002, F-11) | US-002 |
 | Solo se aplica la respuesta de la consulta más reciente (contador de consultas en la vista) | `finanzas-ui/src/cuentas/view.rs` | Una respuesta vieja no pisa el listado después de un alta (TASK-003, F-6) | US-002 |
 | Formulario accesible: conserva lo escrito ante cualquier error y enfoca el campo o la acción que debe corregirse | `finanzas-ui/src/cuentas/form.rs`, `cuentas/state.rs` | AC-02 a AC-04: corregir o reintentar sin reescribir | US-002 |
-| Driver de interfaz: un control ausente o fuera de vista da `FAIL` de inmediato, y opera el Shell real (`goto cuentas`) | `finanzas-ui-driver/src/runner.rs` | Un error de prueba se distingue de un texto que no aparece (TASK-003, F-1) | US-002 |
+| Driver de interfaz: encuentra los controles en lo que la pantalla registra (un elemento con id y foco propio), por id o por su texto, y opera la misma raíz que la aplicación. Un control ausente u oculto da `FAIL` de inmediato; por texto solo se encuentran los controles cuyo texto se ve | `finanzas-ui-driver/src/runner.rs` | Un control nuevo se puede operar sin tocar el driver, y un error de prueba se distingue de un texto que no aparece | US-002, ST-001 |
 | Un solo cliente HTTP por proceso (`api::client::client()`, un `OnceLock`); un fallo al construirlo no se guarda, y el token viaja en cada consulta, nunca en el cliente | `finanzas-ui/src/api/client.rs` | Reutilizar conexiones y no levantar un hilo por consulta; toda consulta nueva del escritorio lo usa | BUG-005 |
 | Servidores falsos en las pruebas del cliente: responden `Connection: close` si atienden una consulta por conexión, y ninguna prueba suelta un puerto para usarlo después. Un servicio que rechaza la conexión es `http://127.0.0.1:1`; uno que se corta y vuelve conserva su `TcpListener` | `finanzas-ui-driver/src/runner.rs`, `finanzas-ui/src/api/` (pruebas) | El cliente compartido reutiliza conexiones, y otra prueba puede recibir un puerto soltado: las dos cosas daban fallas intermitentes | BUG-009 |
+| La ventana monta `gpui_kit::base::Root` con `shell::root`, igual en la aplicación y en el driver; la biblioteca se prepara una sola vez en `setup::init_once` | `finanzas-ui/src/shell.rs`, `finanzas-ui/src/setup.rs` | `Root` es quien asocia Tab y Mayús+Tab, también sin nada enfocado | ST-001 |
+| Un formulario con campos de texto declara su contexto de teclado y sus acciones de campo siguiente y anterior | `finanzas-ui/src/cuentas/form.rs` | Los campos de la biblioteca usan Tab para la sangría y atraparían el foco | ST-001 |
+| Las pruebas de teclado pulsan la tecla (`w.press`) sobre `shell::root`; `focus_next` solo sirve para colocar el foco | `finanzas-ui` (pruebas) | Mover el foco por código ocultó desde EN-001 que Tab no funcionaba | ST-001 |
+| El 422 dice en `field` (dato opcional de Problem Details) qué campo de la petición corregir; los demás errores no lo llevan | `finanzas-contract/src/lib.rs`, `finanzas-api/src/problem.rs` | El cliente no interpreta el texto del mensaje | ST-001 |
+| Las medidas del escritorio son constantes de `akashic-ui`; una prueba compara con el JSON aprobado las que tienen token | `akashic-ui/src/metrics.rs` | Un solo lugar para cada medida | ST-001 |
+| Un solo corte de ancho, `NARROW_WINDOW` (760 px): el Shell lo lee al dibujar y cambia el contenedor del menú, no sus controles | `finanzas-ui/src/shell.rs` | El foco y el orden de Tab se conservan al cruzarlo | ST-001 |
 
 ## Decidido no usar
 | Patrón o abstracción | Razón | Señal que haría reconsiderarlo | Desde |
@@ -36,6 +42,8 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Que el escritorio lea su token de variables de entorno o de archivos | D-02 de US-001: solo el llavero del sistema; sin llavero, el cliente lo dice | El dueño lo pide | US-001 |
 | `keyring::set_default_credential_builder` en pruebas | Estado global entre pruebas en paralelo | — | US-001 |
 | `HEALTHCHECK` en la imagen | La imagen final no trae curl; el orquestador consulta `/api/ready` | Un orquestador que solo lea el estado de Docker | EN-001 |
+| Lista o constantes compartidas con los ids de los controles | Alguien tendría que ampliarla con cada control; la pantalla ya los registra | — | ST-001 |
+| Manejador propio de Tab en el Shell | `Root` de la biblioteca ya lo resuelve, también sin nada enfocado | — | ST-001 |
 
 ## Cómo se aplica el nivel 1 en este proyecto
 - **Configuración:** solo por variables de entorno, leídas con una función pura de búsqueda (`Config::from_lookup`, `api_url_from`), sin `std::env` dentro de la lógica.
@@ -56,3 +64,5 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Finales de línea LF en todas las máquinas | `.gitattributes` (CH-006) |
 | Alertas de dependencias solo de lo que se compila | `cargo_audit` en `ci/stack.sh` (D-11) |
 | Toda imagen que baja la CI tiene su copia propia en `ghcr.io` | `ci/ci-images.txt` y `ci/ci-images.sh`; lo comprueba `CH-019-AC-04.verify` (CH-019) |
+| Ninguna vista escribe medidas en píxeles a mano | `specs/ST-001/BUG-006.verify` (ST-001) |
+| Todo foco propio es parada de Tab, y el formulario no compara el texto de un error | `specs/ST-001/BUG-007.verify` (ST-001) |
