@@ -18,7 +18,11 @@ export type Servicio = {
   url: string;
   crearBase(): Promise<void>;
   iniciar(opciones?: Opciones): Promise<void>;
-  abrirCliente(valor?: string | null, direccion?: string): Promise<(paso: string) => Promise<void>>;
+  abrirCliente(
+    valor?: string | null,
+    direccion?: string,
+    ancho?: number,
+  ): Promise<(paso: string) => Promise<void>>;
 };
 
 export const test = base.extend<{ servicio: Servicio }>({
@@ -92,12 +96,16 @@ export const test = base.extend<{ servicio: Servicio }>({
       expect(server.exitCode).toBeNull();
     }
 
-    async function abrirCliente(valor: string | null = token, direccion = url) {
+    async function abrirCliente(valor: string | null = token, direccion = url, ancho?: number) {
       if (valor !== null) await guardarToken(valor);
-      const driver = spawn(requireBinary('finanzas-ui-driver'), ['--interactive'], {
-        env: { ...process.env, FINANZAS_API_URL: direccion, FINANZAS_UI_TOKEN_FILE: archivo },
-        stdio: ['pipe', 'pipe', 'inherit'],
-      });
+      const driver = spawn(
+        requireBinary('finanzas-ui-driver'),
+        [...(ancho === undefined ? [] : ['--width', String(ancho)]), '--interactive'],
+        {
+          env: { ...process.env, FINANZAS_API_URL: direccion, FINANZAS_UI_TOKEN_FILE: archivo },
+          stdio: ['pipe', 'pipe', 'inherit'],
+        },
+      );
       procesos.push(driver);
       const lines = createInterface({ input: driver.stdout })[Symbol.asyncIterator]();
       await once(driver, 'spawn');

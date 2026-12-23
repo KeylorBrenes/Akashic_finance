@@ -1,0 +1,5 @@
+crates/akashic-ui/src/metrics.rs
+crates/finanzas-ui/src/cuentas/form.rs
+crates/finanzas-ui/src/cuentas/view.rs
+crates/finanzas-ui/src/inicio/view.rs
+crates/finanzas-ui/src/shell.rs

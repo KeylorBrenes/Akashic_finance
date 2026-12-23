@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+shopt -s globstar
+perl -0777 -ne '
+  s/^\s*#\[cfg\(test\)\].*//ms;
+  s{//[^\n]*}{}g;
+  if (/\bcx\s*\.\s*focus_handle\(\)(?!\s*\.tab_stop\(true\))/) {
+    print "$ARGV: foco sin parada de Tab\n";
+    $bad = 1;
+  }
+  if ($ARGV =~ m{/cuentas/state\.rs$} && /\bNAME_REQUIRED\b|\bdetail\b[^;{}\n]*(?:==|!=)|(?:==|!=)\s*&?detail\b/) {
+    print "$ARGV: selección de campo por mensaje\n";
+    $bad = 1;
+  }
+  END { exit 1 if $bad }
+' crates/finanzas-ui/src/**/*.rs
