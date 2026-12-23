@@ -1,6 +1,10 @@
 use crate::{cuentas::view::CuentasView, inicio::view::InicioView, token::TokenSource};
 use akashic_ui::{metrics::*, theme::RosaDeTe as Tea};
-use gpui_kit::{base::TestTextExt, prelude::*, *};
+use gpui_kit::{
+    base::{Root, TestTextExt},
+    prelude::*,
+    *,
+};
 use std::sync::Arc;
 
 const BRAND: &str = "AKASHIC";
@@ -26,6 +30,16 @@ pub struct Shell {
     nav_cuentas: FocusHandle,
 }
 
+pub fn root(
+    url: String,
+    token: Arc<dyn TokenSource>,
+    window: &mut Window,
+    cx: &mut Context<Root>,
+) -> Root {
+    let shell = cx.new(|cx| Shell::new(url, token, window, cx));
+    Root::new(shell, window, cx)
+}
+
 impl Shell {
     pub fn new(
         url: String,
@@ -33,6 +47,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        crate::setup::init_once(cx);
         let inicio = cx.new(|cx| InicioView::new(url.clone(), token.clone(), window, cx));
         let (nav_inicio, nav_cuentas) = (
             cx.focus_handle().tab_stop(true),
@@ -120,7 +135,7 @@ impl Render for Shell {
 
 #[cfg(test)]
 mod tests {
-    use super::{Destination, Shell};
+    use super::{Destination, Shell, root};
     use crate::api::{
         entities::tests::Source,
         health::tests::{HEALTH, Reply, SESSION, serve},
@@ -291,20 +306,22 @@ mod tests {
         let (url, stop) = serve(vec![
             Reply::new("GET", HEALTH.0, 500, ""),
             Reply::new("GET", HEALTH.0, 500, ""),
-            Reply::new(
-                "GET",
-                "entities",
-                200,
-                r#"[{"id":"7","name":"Banco Uno","senders":["avisos@banco.example"]}]"#,
-            ),
         ]);
+        // The retry and the account listing requests can arrive in either order.
+        let (accounts_url, stop_accounts) = serve(vec![Reply::new(
+            "GET",
+            "entities",
+            200,
+            r#"[{"id":"7","name":"Banco Uno","senders":["avisos@banco.example"]}]"#,
+        )]);
         let token = Arc::new(Source::new(Some("abc")));
-        let (_, cx) = cx.add_window_view(|w, cx| Shell::new(url, token, w, cx));
+        let (shell, cx) = cx.add_window_view(|w, cx| Shell::new(url, token, w, cx));
         cx.update(|w, cx| {
             rendered(w, cx);
             assert!(focused(w, "retry"));
             w.click("retry", cx);
             rendered(w, cx);
+            shell.update(cx, |shell, _| shell.url = accounts_url);
             w.click("nav-cuentas", cx);
             rendered(w, cx);
         });
@@ -315,25 +332,26 @@ mod tests {
             assert!(w.try_find("retry").is_none());
             assert!(focused(w, "nav-cuentas"));
         });
-        assert_eq!(stop().len(), 3);
+        assert_eq!(stop().len(), 2);
+        assert_eq!(stop_accounts().len(), 1);
     }
 
     #[gpui_kit::test]
     fn recorre_con_tab_el_reintento_de_inicio_en_error(cx: &mut TestAppContext) {
         let (url, stop) = serve(vec![Reply::new("GET", HEALTH.0, 500, "")]);
         let token = Arc::new(Source::new(Some("abc")));
-        let (_, cx) = cx.add_window_view(|w, cx| Shell::new(url, token, w, cx));
+        let (_, cx) = cx.add_window_view(|w, cx| root(url, token, w, cx));
         cx.run_until_parked();
         cx.update(|w, cx| {
             rendered(w, cx);
             assert!(focused(w, "retry"));
             for id in ["nav-inicio", "nav-cuentas", "retry"] {
-                w.focus_next(cx);
+                w.press("tab", cx);
                 rendered(w, cx);
                 assert!(focused(w, id), "Tab hacia {id}");
             }
             for id in ["nav-cuentas", "nav-inicio", "retry"] {
-                w.focus_prev(cx);
+                w.press("shift-tab", cx);
                 rendered(w, cx);
                 assert!(focused(w, id), "Shift+Tab hacia {id}");
             }
@@ -349,7 +367,7 @@ mod tests {
             Reply::new("GET", "entities", 500, ""),
         ]);
         let token = Arc::new(Source::new(Some("abc")));
-        let (_, cx) = cx.add_window_view(|w, cx| Shell::new(url, token, w, cx));
+        let (_, cx) = cx.add_window_view(|w, cx| root(url, token, w, cx));
         cx.run_until_parked();
         cx.update(|w, cx| {
             w.click("nav-cuentas", cx);
@@ -360,14 +378,54 @@ mod tests {
             rendered(w, cx);
             assert!(focused(w, "cuentas-retry"));
             for id in ["nav-inicio", "nav-cuentas", "cuentas-retry"] {
-                w.focus_next(cx);
+                w.press("tab", cx);
                 rendered(w, cx);
                 assert!(focused(w, id), "Tab hacia {id}");
             }
             for id in ["nav-cuentas", "nav-inicio", "cuentas-retry"] {
-                w.focus_prev(cx);
+                w.press("shift-tab", cx);
                 rendered(w, cx);
                 assert!(focused(w, id), "Shift+Tab hacia {id}");
+            }
+        });
+        assert_eq!(stop().len(), 3);
+    }
+
+    #[gpui_kit::test]
+    fn recorre_con_tab_inicio_sin_foco_y_el_listado_de_cuentas(cx: &mut TestAppContext) {
+        let (url, stop) = serve(vec![
+            Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
+            Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
+            Reply::new("GET", "entities", 200, "[]"),
+        ]);
+        let token = Arc::new(Source::new(Some("abc")));
+        let (_, cx) = cx.add_window_view(|w, cx| root(url, token, w, cx));
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            for (key, id) in [("tab", "nav-inicio"), ("shift-tab", "nav-cuentas")] {
+                w.blur(cx);
+                rendered(w, cx);
+                assert!(w.focused(cx).is_none());
+                w.press(key, cx);
+                rendered(w, cx);
+                assert!(focused(w, id), "{key} hacia {id}");
+            }
+            w.click("nav-cuentas", cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            for (key, id) in [
+                ("tab", "agregar-entidad"),
+                ("tab", "nav-inicio"),
+                ("tab", "nav-cuentas"),
+                ("shift-tab", "nav-inicio"),
+                ("shift-tab", "agregar-entidad"),
+                ("shift-tab", "nav-cuentas"),
+            ] {
+                w.press(key, cx);
+                rendered(w, cx);
+                assert!(focused(w, id), "{key} hacia {id}");
             }
         });
         assert_eq!(stop().len(), 3);

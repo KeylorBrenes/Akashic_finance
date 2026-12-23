@@ -7,7 +7,7 @@ pub(crate) mod api {
 }
 pub mod config;
 pub(crate) mod cuentas {
-    mod form;
+    pub(crate) mod form;
     mod state;
     mod texts;
     pub(crate) mod view;
@@ -18,4 +18,5 @@ pub mod inicio {
     mod texts;
     pub mod view;
 }
+mod setup;
 pub mod shell;

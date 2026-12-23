@@ -1,5 +1,5 @@
 use crate::file_token::FileToken;
-use finanzas_ui::shell::Shell;
+use finanzas_ui::shell;
 use finanzas_ui_driver::step::Step;
 use gpui_kit::{base::test_support, test::TestWindowExt, *};
 use std::{fs, time::Duration};
@@ -31,7 +31,7 @@ impl Runner {
                 "inicio" => {
                     let mut app = TestAppContext::single();
                     let window = app
-                        .add_window(|w, c| Shell::new(self.url.clone(), self.token.clone(), w, c));
+                        .add_window(|w, c| shell::root(self.url.clone(), self.token.clone(), w, c));
                     let cx = VisualTestContext::from_window(window.into(), &app);
                     cx.simulate_resize(size(px(self.width as f32), px(768.)));
                     self.window = Some(cx);
@@ -54,6 +54,10 @@ impl Runner {
                 Absent(s) => !texts.iter().any(|(_, t)| t.contains(s)),
                 Click(s) => cx.update(|w, c| operate(w, c, s, None)).map(|()| true)?,
                 Fill(s, v) => cx.update(|w, c| operate(w, c, s, Some(v))).map(|()| true)?,
+                Press(key @ ("tab" | "shift-tab" | "enter" | "space" | "escape")) => {
+                    cx.update(|w, c| w.press(key, c));
+                    true
+                }
                 Wait(ms) => {
                     cx.executor().advance_clock(Duration::from_millis(ms));
                     true
@@ -339,6 +343,20 @@ mod tests {
         runner.run(Step::Goto("inicio")).unwrap();
         runner.run(Step::Expect("Conectado")).unwrap();
         (runner, server, file)
+    }
+
+    #[test]
+    fn pulsa_las_teclas_admitidas_y_rechaza_otras() {
+        let (mut runner, server, _file) = on_accounts(800);
+        assert_eq!(
+            runner.run(Step::Press("ctrl-")),
+            Err("control o tecla no disponible".into())
+        );
+        for key in ["tab", "space", "escape", "shift-tab", "enter"] {
+            runner.run(Step::Press(key)).unwrap();
+        }
+        runner.run(Step::Expect("Banco Uno")).unwrap();
+        server.join().unwrap();
     }
 
     #[test]
