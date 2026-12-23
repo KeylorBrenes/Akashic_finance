@@ -22,6 +22,7 @@
 - Textos, `type`, `title`, `status` y orden de validación: no cambian.
 - `field` en otros errores. Un 409 sigue enfocando los remitentes por su código.
 - Marcar visualmente el campo con error.
+- Que la tecla Tab mueva el foco: hoy no lo hace en ninguna pantalla (BUG-010, TASK-004). Aquí se comprueba el orden de las paradas con `focus_next` y `focus_prev`.
 - Medidas y ventanas estrechas (TASK-003) y el driver (TASK-001).
 
 ## Criterios que pone en verde
@@ -66,7 +67,7 @@ No hay rutas nuevas. `field` no aparece, ni como `null`, en 400, 401, 404, 405, 
 | 422 con `field: "senders"` | «Remitentes» | igual | sí |
 | 422 sin `field` o con otro valor | «Guardar» | igual | sí |
 | 409 | «Remitentes» | igual | sí |
-| Inicio en error, Tab desde «Cuentas» del menú | «Reintentar» de Inicio | — | sí, el que ya tiene |
+| Inicio en error, siguiente parada después de «Cuentas» del menú | «Reintentar» de Inicio | — | sí, el que ya tiene |
 
 ### Pruebas técnicas
 - Contrato: ida y vuelta de `Problem` con y sin `field`; sin `field`, el JSON no tiene esa clave, y un JSON que no la trae se lee como `None`.

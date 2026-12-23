@@ -6,7 +6,7 @@
 - **Agente asignado:** programador
 - **Nivel de modelo:** estándar
 - **Datos que ve el rol:** solo código
-- **Depende de:** TASK-001, TASK-002
+- **Depende de:** TASK-001, TASK-002, TASK-004
 - **Riesgo:** Bajo
 - **Ciclos FAIL acumulados:** 0
 
