@@ -54,6 +54,10 @@ impl Runner {
                 Absent(s) => !texts.iter().any(|(_, t)| t.contains(s)),
                 Click(s) => cx.update(|w, c| operate(w, c, s, None)).map(|()| true)?,
                 Fill(s, v) => cx.update(|w, c| operate(w, c, s, Some(v))).map(|()| true)?,
+                Press(key @ ("tab" | "shift-tab" | "enter" | "space" | "escape")) => {
+                    cx.update(|w, c| w.press(key, c));
+                    true
+                }
                 Wait(ms) => {
                     cx.executor().advance_clock(Duration::from_millis(ms));
                     true
@@ -339,6 +343,20 @@ mod tests {
         runner.run(Step::Goto("inicio")).unwrap();
         runner.run(Step::Expect("Conectado")).unwrap();
         (runner, server, file)
+    }
+
+    #[test]
+    fn pulsa_las_teclas_admitidas_y_rechaza_otras() {
+        let (mut runner, server, _file) = on_accounts(800);
+        assert_eq!(
+            runner.run(Step::Press("ctrl-")),
+            Err("control o tecla no disponible".into())
+        );
+        for key in ["tab", "space", "escape", "shift-tab", "enter"] {
+            runner.run(Step::Press(key)).unwrap();
+        }
+        runner.run(Step::Expect("Banco Uno")).unwrap();
+        server.join().unwrap();
     }
 
     #[test]
