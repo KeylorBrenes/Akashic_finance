@@ -36,7 +36,7 @@ Los códigos se comparan exactos, tras quitar los espacios de los extremos. El a
 | Sin token o con uno incorrecto | 401 de US-001 |
 | Barra final o método no admitido, con token | 404 y 405 del router |
 
-`last4` acepta exactamente cuatro cifras ASCII (`0`–`9`). **Lo escrito en `last4` nunca se repite** en `detail` ni en el registro del servicio. Un alias con caracteres de control (NUL, tabulación, salto de línea) se rechaza con «El alias tiene caracteres que no se pueden guardar.» (422, `field: "alias"`). El largo del alias se mide en caracteres Unicode (`chars`).
+`last4` acepta exactamente cuatro cifras ASCII (`0`–`9`). **Lo escrito en `last4` nunca se repite** en `detail` ni en el registro del servicio. Un alias con caracteres de control (NUL, tabulación, salto de línea) se rechaza con «El alias tiene caracteres que no se pueden guardar.» (422, `field: "alias"`). El largo del alias se mide en caracteres Unicode (`chars`). Un alias con 9 o más cifras ASCII seguidas, sin contar los espacios, guiones (`-`) y puntos que haya entre ellas, se rechaza con «El alias no puede llevar un número de cuenta o tarjeta.» (422, `field: "alias"`), sin repetirlo ni registrarlo (D-17). Dentro del alias, el orden es: vacío, largo, caracteres de control, cifras.
 
 ## Contrato de escritorio y driver
 

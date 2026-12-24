@@ -17,7 +17,7 @@ El contrato completo está en `plan.md` («Contrato HTTP») y los mensajes en `U
 | `finanzas-contract/src/accounts.rs`: `Account`, `NewAccount` | nueva | Tipos JSON del contrato, con `ToSchema` detrás de `openapi` |
 | `finanzas-store/src/accounts.rs`: `Account`, `NewAccount`, `CreateAccountError`, `Database::create_account`, `Database::list_accounts` | nueva | Escribir y leer cuentas |
 | `finanzas-api/src/accounts.rs`: `list`, `create`, `validate` | nueva | Validar en el borde y traducir al contrato HTTP |
-| `finanzas-api/src/entities.rs`: `normalize_address`, `unavailable` | existente | Pasan a `pub(super)` para reutilizarse; no cambian |
+| `finanzas-api/src/entities.rs`: `normalize_address`, `unavailable` | existente | Pasan a `pub(super)` para reutilizarse. `unavailable` registra «No se pudo completar la operación con la base», sin nombrar entidades (hallazgo F-3); la respuesta no cambia |
 | `finanzas-api/src/{lib,openapi}.rs` | existente | Registrar la ruta y publicarla |
 
 **Tabla `accounts`:** `id` igual que en `entities`; `entity_id` con referencia a `entities`; `alias`; `alias_key`; `kind`; `currency`; `last4` y `mailbox` anulables. Con estas restricciones:
@@ -34,6 +34,7 @@ El contrato completo está en `plan.md` («Contrato HTTP») y los mensajes en `U
 - `entity_id` presente que no sea un `i64` escrito solo con cifras se trata como entidad inexistente, pero después de validar los demás campos, igual que la llave foránea. Los dos casos dan la misma respuesta.
 - Los caracteres de control del alias se buscan **después** de recortar.
 - `last4`: cuatro bytes `is_ascii_digit`.
+- Alias con número de cuenta (D-17): función pura que recorre los caracteres; una cifra ASCII suma, un espacio (`char::is_whitespace`), `-` o `.` no cambia la cuenta, y cualquier otro la reinicia. Con 9 se rechaza. Va después del largo y de los caracteres de control.
 
 ## Patrón
 
@@ -44,6 +45,7 @@ Ninguno: código directo, igual que entidades. La unicidad la resuelve la base, 
 - No se crea un trait de repositorio ni una validación genérica para entidades y cuentas: dos usos con reglas distintas.
 - No se crea `finanzas-domain`: no hay reglas de dinero todavía.
 - `kind` y `currency` son `String` en el contrato: con un enum, un valor vacío o desconocido sería un 400 sin `field`, y el contrato pide 422.
+- El `NewAccount` del almacén conserva `String` en `kind`, `currency` y `last4` (hallazgo F-4): lo construye solo `validate`, y la base lo respalda con sus `CHECK`. Se reconsidera si aparece un segundo lugar que escriba cuentas.
 - No se consulta antes de insertar («¿existe la entidad?», «¿está repetida?»): dejaría una carrera.
 - No cambian `GET`/`POST /api/entities`, su JSON ni sus mensajes.
 - No se recorta ni se corrige `last4`, y no hay `GET /api/accounts/{id}`.
@@ -72,6 +74,9 @@ JSON ilegible o de otra forma (falta una clave obligatoria, un número en lugar 
 - **`finanzas-store/tests/accounts.rs`** (nuevo, usa `tests/common/mod.rs`):
   - 8 altas simultáneas de la misma cuenta dejan una;
   - **secuencias contra un modelo** (`proptest`, pocas decenas de casos): generar de 1 a 12 altas válidas sobre dos entidades, con alias de un grupo pequeño (`Débito`, `DÉBITO`, `débito`, `Debito`, `Otra`), los cinco tipos, las dos monedas y dígitos de `{0382, 9063, ninguno}`. El modelo es una lista de aceptadas que se recorre entera; compara el alias carácter por carácter con `char::to_lowercase`. Después de **cada** paso se comparan el resultado, la causa del rechazo y `list_accounts`. Si coinciden alias y datos, se admite cualquiera de las dos causas. Una sola base por ejecución de la propiedad y entidades nuevas en cada caso.
+- **Casos fijos** (hallazgo F-2: las secuencias generadas no siempre los alcanzan):
+  - en el almacén: misma tarjeta en la otra moneda aceptada, dos billeteras sin dígitos aceptadas, y una cuenta que no es billetera sin dígitos rechazada por la base;
+  - en `validate`: billetera sin dígitos aceptada; alias de 60 caracteres no ASCII aceptado y de 61 rechazado; alias con 8 cifras aceptado y con 9 rechazado, seguidas y separadas por espacio, guion y punto; 9 cifras partidas por una letra, aceptadas.
 - **Propiedades de `validate`** (dentro de `accounts.rs`): nunca entra en pánico con texto arbitrario; `last4` se acepta si y solo si, recortado, son cuatro cifras ASCII; un resultado válido vuelve a validarse igual.
 
 `finanzas-store` necesita `proptest.workspace = true` en `[dev-dependencies]`: **autorizada**. El `FAIL [dependencies]` del guard por ese motivo es esperado.
