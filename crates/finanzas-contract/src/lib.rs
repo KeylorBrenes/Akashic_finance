@@ -1,8 +1,10 @@
 //! Tipos compartidos entre el servicio de finanzas y sus clientes.
 use serde::{Deserialize, Serialize};
 
+mod accounts;
 mod entities;
 
+pub use accounts::{Account, NewAccount};
 pub use entities::{Entity, NewEntity};
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]

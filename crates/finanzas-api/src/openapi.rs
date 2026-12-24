@@ -1,4 +1,4 @@
-use super::{entities, health, session};
+use super::{accounts, entities, health, session};
 use axum::Json;
 use utoipa::OpenApi;
 use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
@@ -21,7 +21,9 @@ impl utoipa::Modify for Bearer {
         health::ready,
         session::session,
         entities::list,
-        entities::create
+        entities::create,
+        accounts::list,
+        accounts::create
     ),
     modifiers(&Bearer)
 )]
