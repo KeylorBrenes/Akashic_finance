@@ -112,7 +112,7 @@ impl Selector {
                 this.focus(window, cx);
                 this.set_open(!this.open, cx);
             }))
-            .child(shown.clone().test_text(shown))
+            .child(div().min_w(px(0.)).child(shown.clone().test_text(shown)))
     }
 
     fn option(&self, index: usize, choice: &Choice, cx: &mut Context<Self>) -> AnyElement {

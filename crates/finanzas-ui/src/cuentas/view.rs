@@ -1138,13 +1138,49 @@ mod tests {
         let invalid = r#"{"type":"x/invalid-account","title":"t","status":422,
 "detail":"Elegí la entidad.","field":"entity_id"}"#;
         let (mut cx, stop) = new_account(cx, vec![Reply::new("POST", "accounts", 422, invalid)]);
-        cx.update(|w, cx| w.click("guardar-cuenta", cx));
+        cx.update(|w, cx| {
+            press(w, cx, &["tab"]);
+            w.input("  Diaria  ", cx);
+            w.click("guardar-cuenta", cx);
+        });
         cx.run_until_parked();
         let sent = concat!(
-            r#"{"entity_id":"","alias":"","kind":"","#,
+            r#"{"entity_id":"","alias":"  Diaria  ","kind":"","#,
             r#""currency":"","last4":"","mailbox":""}"#
         );
         assert_eq!(stop()[4].body, sent);
+    }
+
+    #[gpui_kit::test]
+    fn el_tipo_elegido_no_se_sale_del_campo_en_anchos_estrechos(cx: &mut TestAppContext) {
+        let (mut cx, stop) = new_account(cx, vec![]);
+        cx.update(|w, cx| {
+            w.click("cuenta-tipo", cx);
+            rendered(w, cx);
+            press(w, cx, &["down", "down", "down", "down", "enter"]);
+        });
+        for width in [400., 360.] {
+            cx.simulate_resize(size(px(width), px(800.)));
+            cx.update(|w, cx| {
+                rendered(w, cx);
+                let field = w.find("cuenta-tipo");
+                let texts = test_support::texts(w);
+                let shown = texts.iter().find(|t| {
+                    t.text() == "Billetera digital" && t.path().starts_with(field.path())
+                });
+                let (text, field) = (shown.unwrap().bounds(), field.bounds());
+                assert!(
+                    text.left() >= field.left() && text.right() <= field.right(),
+                    "{width}: {text:?} en {field:?}"
+                );
+                assert!(
+                    text.top() >= field.top() && text.bottom() <= field.bottom(),
+                    "{width}: {text:?} en {field:?}"
+                );
+                assert!(field.right() <= w.find("cuenta-moneda").bounds().left());
+            });
+        }
+        assert_eq!(stop().len(), 4);
     }
 
     #[gpui_kit::test]
