@@ -542,6 +542,55 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn una_palabra_de_entidad_y_los_encabezados_no_se_parten_a_1280_px(cx: &mut TestAppContext) {
+        let (url, stop) = serve(vec![
+            Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
+            Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
+            Reply::new(
+                "GET",
+                "entities",
+                200,
+                r#"[{"id":"7","name":"Cooperativa","senders":["a@b.c"]}]"#,
+            ),
+            Reply::new(
+                "GET",
+                "accounts",
+                200,
+                concat!(
+                    r#"[{"id":"1","entity_id":"7","alias":"Compras","kind":"credit_card","#,
+                    r#""currency":"USD","last4":"0382","mailbox":"yo@ejemplo.cr"}]"#
+                ),
+            ),
+        ]);
+        let token = Arc::new(Source::new(Some("abc")));
+        let (_, cx) = cx.add_window_view(|w, cx| crate::shell::root(url, token, w, cx));
+        cx.simulate_resize(size(px(1280.), px(800.)));
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            w.click("nav-cuentas", cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            let table = w.find("cuentas-tabla").path().to_vec();
+            let painted = test_support::texts(w);
+            let height = |expected: &str| {
+                let cell = painted
+                    .iter()
+                    .find(|text| text.text() == expected && text.path().starts_with(&table));
+                cell.unwrap().bounds().size.height
+            };
+            assert_eq!(height("Cooperativa"), height("USD"));
+            let heading = height("Tipo");
+            for column in texts::COLUMNS {
+                assert_eq!(height(column), heading, "{column}");
+            }
+        });
+        assert_eq!(stop().len(), 4);
+    }
+
+    #[gpui_kit::test]
     fn muestra_entidades(cx: &mut TestAppContext) {
         let (url, stop) = serve(vec![
             Reply::new(

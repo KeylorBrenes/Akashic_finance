@@ -126,6 +126,8 @@ impl Selector {
             o.aria_active_descendant().bg(Tea::BLUSH)
         });
         let detail = choice.detail.clone().map(SharedString::from);
+        // The description tells apart two options with the same label.
+        let option = option.when_some(detail.clone(), |o, d| o.aria_description(d));
         let detail = detail.map(|detail| {
             let line = div().text_size(px(CONTROL_SIZE)).text_color(Tea::MUTED);
             line.child(detail.clone().test_text(detail))
@@ -392,6 +394,10 @@ mod tests {
             }
             keys(w, cx, &["enter"]);
             assert_eq!(options(w)[2], ("Opción 2".to_string(), true));
+            let detailed = w.within("uno").find(("option", 1_usize));
+            assert_eq!(detailed.description(), Some("detalle"));
+            let plain = w.within("uno").find(("option", 2_usize));
+            assert_eq!(plain.description(), None);
             assert!(texts(w, cx).iter().any(|text| text == "detalle"));
             // The driver finds an option under the field, and its texts under the option.
             let field = w.find("uno").path().to_vec();
