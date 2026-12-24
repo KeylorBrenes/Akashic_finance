@@ -4,7 +4,7 @@ use finanzas_contract::{Entity, NewEntity, Problem};
 use reqwest::{Method, StatusCode, blocking::Response};
 
 #[derive(Debug, PartialEq)]
-pub(crate) enum EntityError {
+pub(crate) enum ApiError {
     TokenUnavailable,
     MissingToken,
     Rejected,
@@ -15,12 +15,12 @@ pub(crate) enum EntityError {
     Body,
 }
 
-pub(crate) fn list(base_url: &str, source: &dyn TokenSource) -> Result<Vec<Entity>, EntityError> {
-    let response = send(base_url, source, Method::GET, None)?;
+pub(crate) fn list(base_url: &str, source: &dyn TokenSource) -> Result<Vec<Entity>, ApiError> {
+    let response = send(base_url, source, Method::GET, "entities", None)?;
     match response.status() {
-        StatusCode::OK => response.json().map_err(|_| EntityError::Body),
-        StatusCode::UNAUTHORIZED => Err(EntityError::Rejected),
-        _ => Err(EntityError::Http),
+        StatusCode::OK => response.json().map_err(|_| ApiError::Body),
+        StatusCode::UNAUTHORIZED => Err(ApiError::Rejected),
+        _ => Err(ApiError::Http),
     }
 }
 
@@ -28,44 +28,45 @@ pub(crate) fn create(
     base_url: &str,
     source: &dyn TokenSource,
     entity: &NewEntity,
-) -> Result<Entity, EntityError> {
-    let response = send(base_url, source, Method::POST, Some(entity))?;
+) -> Result<Entity, ApiError> {
+    let response = send(base_url, source, Method::POST, "entities", Some(entity))?;
     match response.status() {
-        StatusCode::CREATED => response.json().map_err(|_| EntityError::Body),
-        StatusCode::UNAUTHORIZED => Err(EntityError::Rejected),
+        StatusCode::CREATED => response.json().map_err(|_| ApiError::Body),
+        StatusCode::UNAUTHORIZED => Err(ApiError::Rejected),
         StatusCode::UNPROCESSABLE_ENTITY => {
             let problem = problem(response)?;
-            Err(EntityError::Invalid(problem.detail, problem.field))
+            Err(ApiError::Invalid(problem.detail, problem.field))
         }
-        StatusCode::CONFLICT => Err(EntityError::Conflict(problem(response)?.detail)),
-        _ => Err(EntityError::Http),
+        StatusCode::CONFLICT => Err(ApiError::Conflict(problem(response)?.detail)),
+        _ => Err(ApiError::Http),
     }
 }
 
-fn send(
+pub(super) fn send(
     base_url: &str,
     source: &dyn TokenSource,
     method: Method,
+    resource: &str,
     entity: Option<&NewEntity>,
-) -> Result<Response, EntityError> {
+) -> Result<Response, ApiError> {
     let token = source
         .read()
-        .map_err(|_| EntityError::TokenUnavailable)?
+        .map_err(|_| ApiError::TokenUnavailable)?
         .filter(|value| !value.is_empty())
-        .ok_or(EntityError::MissingToken)?;
-    let client = client().map_err(|_| EntityError::Network)?;
+        .ok_or(ApiError::MissingToken)?;
+    let client = client().map_err(|_| ApiError::Network)?;
     let request = client
-        .request(method, format!("{base_url}/api/entities"))
+        .request(method, format!("{base_url}/api/{resource}"))
         .bearer_auth(token);
     let request = match entity {
         Some(entity) => request.json(entity),
         None => request,
     };
-    request.send().map_err(|_| EntityError::Network)
+    request.send().map_err(|_| ApiError::Network)
 }
 
-fn problem(response: Response) -> Result<Problem, EntityError> {
-    response.json().map_err(|_| EntityError::Body)
+fn problem(response: Response) -> Result<Problem, ApiError> {
+    response.json().map_err(|_| ApiError::Body)
 }
 
 #[cfg(test)]
@@ -117,10 +118,10 @@ pub(crate) mod tests {
         let ok = r#"[{"id":"7","name":"Banco","senders":["a@b.c"]}]"#;
         for (code, body, expected) in [
             (200, ok, Ok(vec![entity])),
-            (401, "", Err(EntityError::Rejected)),
-            (500, "", Err(EntityError::Http)),
-            (200, "texto", Err(EntityError::Body)),
-            (200, r#"{"id":"7"}"#, Err(EntityError::Body)),
+            (401, "", Err(ApiError::Rejected)),
+            (500, "", Err(ApiError::Http)),
+            (200, "texto", Err(ApiError::Body)),
+            (200, r#"{"id":"7"}"#, Err(ApiError::Body)),
         ] {
             let (url, stop) = serve(vec![reply("GET", code, body)]);
             let source = Source::new(Some("abc"));
@@ -138,13 +139,13 @@ pub(crate) mod tests {
     fn lee_el_token_en_cada_operacion_y_rechaza_los_errores_locales() {
         let (url, stop) = serve(vec![reply("GET", 200, "[]"), reply("GET", 401, "")]);
         let source = Source::new(None);
-        assert_eq!(list(&url, &source), Err(EntityError::TokenUnavailable));
+        assert_eq!(list(&url, &source), Err(ApiError::TokenUnavailable));
         *source.0.lock().unwrap() = Some("");
-        assert_eq!(list(&url, &source), Err(EntityError::MissingToken));
+        assert_eq!(list(&url, &source), Err(ApiError::MissingToken));
         *source.0.lock().unwrap() = Some("abc");
         assert_eq!(list(&url, &source), Ok(vec![]));
         *source.0.lock().unwrap() = Some("otro");
-        assert_eq!(list(&url, &source), Err(EntityError::Rejected));
+        assert_eq!(list(&url, &source), Err(ApiError::Rejected));
         let seen = stop();
         assert_eq!(seen.len(), 2);
         assert_eq!(seen[0].auth.as_deref(), Some("Bearer abc"));
@@ -154,7 +155,7 @@ pub(crate) mod tests {
     #[test]
     fn sin_token_guardado_no_consulta() {
         let (url, stop) = serve(vec![]);
-        assert_eq!(list(&url, &Absent), Err(EntityError::MissingToken));
+        assert_eq!(list(&url, &Absent), Err(ApiError::MissingToken));
         assert!(stop().is_empty());
     }
 
@@ -162,7 +163,7 @@ pub(crate) mod tests {
     fn conexion_rechazada() {
         assert_eq!(
             list("http://127.0.0.1:1", &Source::new(Some("abc"))),
-            Err(EntityError::Network)
+            Err(ApiError::Network)
         );
     }
 
@@ -185,11 +186,11 @@ pub(crate) mod tests {
 "detail":"La dirección a@b.c ya pertenece a otra entidad."}"#;
         for (code, body, expected) in [
             (201, created, Ok(ok)),
-            (401, "", Err(EntityError::Rejected)),
+            (401, "", Err(ApiError::Rejected)),
             (
                 422,
                 invalid,
-                Err(EntityError::Invalid(
+                Err(ApiError::Invalid(
                     "Revisá esta dirección: x".into(),
                     Some("senders".into()),
                 )),
@@ -197,13 +198,13 @@ pub(crate) mod tests {
             (
                 409,
                 conflict,
-                Err(EntityError::Conflict(
+                Err(ApiError::Conflict(
                     "La dirección a@b.c ya pertenece a otra entidad.".into(),
                 )),
             ),
-            (503, "", Err(EntityError::Http)),
-            (201, "texto", Err(EntityError::Body)),
-            (409, "texto", Err(EntityError::Body)),
+            (503, "", Err(ApiError::Http)),
+            (201, "texto", Err(ApiError::Body)),
+            (409, "texto", Err(ApiError::Body)),
         ] {
             let (url, stop) = serve(vec![reply("POST", code, body)]);
             assert_eq!(create(&url, &Source::new(Some("abc")), &input), expected);

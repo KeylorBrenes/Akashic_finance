@@ -189,6 +189,7 @@ mod tests {
             Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
             Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
             entities,
+            Reply::new("GET", "accounts", 200, "[]"),
             Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
             Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
         ]
@@ -287,7 +288,7 @@ mod tests {
             );
             assert!(focused(w, "nav-inicio"));
         });
-        assert_eq!(stop().len(), 5);
+        assert_eq!(stop().len(), 6);
     }
 
     #[gpui_kit::test]
@@ -315,7 +316,7 @@ mod tests {
             assert!(shown.iter().any(|text| text == "Banco Uno"));
             assert!(focused(w, "nav-inicio"));
         });
-        assert_eq!(stop().len(), 3);
+        assert_eq!(stop().len(), 4);
     }
 
     #[gpui_kit::test]
@@ -362,7 +363,7 @@ mod tests {
             );
             assert!(focused(w, "nav-inicio"));
         });
-        assert_eq!(stop().len(), 5);
+        assert_eq!(stop().len(), 6);
     }
 
     #[gpui_kit::test]
@@ -372,12 +373,15 @@ mod tests {
             Reply::new("GET", HEALTH.0, 500, ""),
         ]);
         // The retry and the account listing requests can arrive in either order.
-        let (accounts_url, stop_accounts) = serve(vec![Reply::new(
-            "GET",
-            "entities",
-            200,
-            r#"[{"id":"7","name":"Banco Uno","senders":["avisos@banco.example"]}]"#,
-        )]);
+        let (accounts_url, stop_accounts) = serve(vec![
+            Reply::new(
+                "GET",
+                "entities",
+                200,
+                r#"[{"id":"7","name":"Banco Uno","senders":["avisos@banco.example"]}]"#,
+            ),
+            Reply::new("GET", "accounts", 200, "[]"),
+        ]);
         let token = Arc::new(Source::new(Some("abc")));
         let (shell, cx) = cx.add_window_view(|w, cx| Shell::new(url, token, w, cx));
         cx.update(|w, cx| {
@@ -397,7 +401,7 @@ mod tests {
             assert!(focused(w, "nav-cuentas"));
         });
         assert_eq!(stop().len(), 2);
-        assert_eq!(stop_accounts().len(), 1);
+        assert_eq!(stop_accounts().len(), 2);
     }
 
     #[gpui_kit::test]
@@ -507,6 +511,7 @@ mod tests {
                 200,
                 r#"[{"id":"7","name":"Banco Uno","senders":["avisos@banco.example"]}]"#,
             ),
+            Reply::new("GET", "accounts", 200, "[]"),
         ]);
         let token = Arc::new(Source::new(Some("abc")));
         let (_, cx) = cx.add_window_view(|w, cx| Shell::new(url, token, w, cx));
@@ -536,6 +541,6 @@ mod tests {
             assert!(w.try_find("cuentas-retry").is_none());
             assert!(focused(w, "nav-cuentas"));
         });
-        assert_eq!(stop().len(), 4);
+        assert_eq!(stop().len(), 5);
     }
 }

@@ -1,9 +1,12 @@
 use super::{
     form::{self, Emphasis, EntityForm},
-    state::{Field, Listing, Submission},
-    texts,
+    state::{self, Field, Listing, Submission},
+    table, texts,
 };
-use crate::{api::entities, token::TokenSource};
+use crate::{
+    api::{accounts, entities},
+    token::TokenSource,
+};
 use akashic_ui::{metrics::*, theme::RosaDeTe as Tea};
 use finanzas_contract::Entity;
 use gpui_kit::{base::TestTextExt, prelude::*, *};
@@ -50,7 +53,7 @@ impl CuentasView {
         self.queries += 1;
         let ticket = self.queries;
         let (url, token) = (self.url.clone(), self.token.clone());
-        let request = cx.background_spawn(async move { entities::list(&url, token.as_ref()) });
+        let request = cx.background_spawn(async move { accounts::load(&url, token.as_ref()) });
         cx.spawn_in(window, async move |view, cx| {
             let result = request.await;
             view.update_in(cx, move |view, window, cx| {
@@ -63,7 +66,7 @@ impl CuentasView {
                     cx.notify();
                     return;
                 }
-                if matches!(view.state, Listing::Failed(_)) {
+                if matches!(view.state, Listing::Failed(..)) {
                     window.focus(&view.retry, cx);
                 } else if retrying {
                     window.focus(&view.return_focus, cx);
@@ -93,7 +96,7 @@ impl CuentasView {
 
     fn close_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.form = None;
-        let failed = matches!(self.state, Listing::Failed(_));
+        let failed = matches!(self.state, Listing::Failed(..));
         window.focus(if failed { &self.retry } else { &self.add }, cx);
         cx.notify();
     }
@@ -123,7 +126,7 @@ impl CuentasView {
 
     fn saved(
         &mut self,
-        result: Result<Entity, entities::EntityError>,
+        result: Result<Entity, entities::ApiError>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -155,10 +158,10 @@ impl Render for CuentasView {
             return page(div().child(content), None, &self.notice);
         }
         let content = match &self.state {
-            Listing::Loaded(entities) if !entities.is_empty() => table(entities),
+            Listing::Loaded(book) if !book.entities.is_empty() => table::table(state::rows(book)),
             _ => status(&self.state, &self.retry, cx),
         };
-        let listed = !matches!(self.state, Listing::Failed(_) | Listing::Retrying);
+        let listed = !matches!(self.state, Listing::Failed(..) | Listing::Retrying);
         let open = cx.listener(Self::open_form);
         let primary = Emphasis::Primary;
         let add = form::button("agregar-entidad", texts::ADD, primary, &self.add, open);
@@ -209,7 +212,7 @@ fn status(state: &Listing, focus: &FocusHandle, cx: &mut Context<CuentasView>) -
         let block = block.role(Role::Status).aria_label(message);
         panel = panel.child(block.child(text.clone().test_text(text)));
     }
-    if matches!(state, Listing::Failed(_) | Listing::Retrying) {
+    if matches!(state, Listing::Failed(..) | Listing::Retrying) {
         let r = div().id("cuentas-retry").test_support();
         let r = r.track_focus(focus).role(Role::Button);
         let r = r.aria_label(texts::RETRY).cursor_pointer();
@@ -224,27 +227,6 @@ fn status(state: &Listing, focus: &FocusHandle, cx: &mut Context<CuentasView>) -
     panel
 }
 
-fn table(entities: &[Entity]) -> Div {
-    let head = row(text(texts::ENTITY.into()), text(texts::SENDERS.into()));
-    let head = head.text_color(Tea::MUTED).text_size(px(CONTROL_SIZE));
-    let rows = entities
-        .iter()
-        .map(|entity| row(text(entity.name.clone()), text(entity.senders.join(", "))));
-    div().flex().flex_col().w_full().child(head).children(rows)
-}
-
-fn row(name: impl IntoElement, senders: impl IntoElement) -> Div {
-    let name = div()
-        .w(px(NAME_COLUMN))
-        .max_w(relative(0.5))
-        .min_w(px(0.))
-        .child(name);
-    let senders = div().flex_1().min_w(px(0.)).child(senders);
-    let row = div().flex().gap(px(SPACING[5])).py(px(SPACING[2]));
-    let row = row.border_b_1().border_color(Tea::LINE);
-    row.child(name).child(senders)
-}
-
 fn text(value: String) -> impl IntoElement {
     let shared = SharedString::from(value.clone());
     shared.test_text(value)
@@ -253,7 +235,7 @@ fn text(value: String) -> impl IntoElement {
 #[cfg(test)]
 mod tests {
     use super::{CuentasView, Listing};
-    use crate::api::{entities::EntityError, health::tests::Seen};
+    use crate::api::{accounts::Source as Query, entities::ApiError, health::tests::Seen};
     use crate::{
         api::{
             entities::tests::Source,
@@ -263,8 +245,8 @@ mod tests {
     };
     use finanzas_contract::Entity as Saved;
     use gpui_kit::{
-        App, Entity, TestAppContext, VisualTestContext, Window, base::test_support, px, size,
-        test::TestWindowExt,
+        App, Entity, ScrollDelta, TestAppContext, VisualTestContext, Window, base::test_support,
+        point, px, size, test::TestWindowExt,
     };
     use std::sync::Arc;
 
@@ -301,6 +283,7 @@ mod tests {
                     r#"{"id":"8","name":"Banco","senders":["a@b.c"]}]"#
                 ),
             ),
+            Reply::new("GET", "accounts", 200, "[]"),
         ]);
         let token = Arc::new(Source::new(Some("abc")));
         let (_, cx) = cx.add_window_view(|w, cx| crate::shell::root(url, token, w, cx));
@@ -312,47 +295,155 @@ mod tests {
             w.click("nav-cuentas", cx);
         });
         cx.run_until_parked();
+        let name = "BancoNacionalDeComercioInternacional";
+        let sender = "notificaciones-de-tarjetas@alertas.banco-nacional.example";
+        let inside = |w: &mut Window, expected: &str| {
+            let shown = test_support::texts(w);
+            let element = shown.iter().find(|text| text.text() == expected).unwrap();
+            let text = element.bounds();
+            assert!(element.visible(), "{expected}: {text:?}");
+            assert!(
+                text.origin.x >= px(0.) && text.right() <= viewport.width,
+                "{expected}: {text:?}"
+            );
+            assert!(
+                text.origin.y >= px(0.) && text.bottom() <= viewport.height,
+                "{expected}: {text:?}"
+            );
+            text
+        };
         cx.update(|w, cx| {
             rendered(w, cx);
-            let shown = test_support::texts(w);
-            let find = |expected| shown.iter().find(|text| text.text() == expected).unwrap();
-            let name = find("BancoNacionalDeComercioInternacional");
-            let sender = find("notificaciones-de-tarjetas@alertas.banco-nacional.example");
-            let single_line = find("Banco").bounds().size.height;
-            let measured = format!(
-                "nombre={:?}, remitente={:?}, una línea={single_line:?}",
-                name.bounds(),
-                sender.bounds()
+            inside(w, texts::TITLE);
+            inside(w, texts::PRIVACY);
+            let single_line = inside(w, "Banco").size.height;
+            assert!(inside(w, name).size.height > single_line);
+            let page = w.find("entidades-aviso").bounds();
+            w.scroll(
+                "cuentas-tabla",
+                ScrollDelta::Pixels(point(px(-2000.), px(0.))),
+                cx,
             );
-            for element in [name, sender] {
-                assert!(element.visible(), "{measured}");
-                let text = element.bounds();
-                assert!(
-                    text.origin.x >= px(0.) && text.right() <= viewport.width,
-                    "{measured}"
-                );
-                assert!(
-                    text.origin.y >= px(0.) && text.bottom() <= viewport.height,
-                    "{measured}"
-                );
-                assert!(text.size.height > single_line, "{measured}");
-            }
-            assert!(
-                sender.bounds().origin.x > name.bounds().right(),
-                "{measured}"
-            );
+            rendered(w, cx);
+            assert!(inside(w, sender).size.height > single_line);
+            assert_eq!(w.find("entidades-aviso").bounds(), page);
         });
-        assert_eq!(stop().len(), 3);
+        assert_eq!(stop().len(), 4);
+    }
+
+    #[gpui_kit::test]
+    fn muestra_las_siete_columnas_y_una_cuenta_a_1280_px(cx: &mut TestAppContext) {
+        let (url, stop) = serve(vec![
+            Reply::new("GET", "entities", 200, LISTED),
+            Reply::new(
+                "GET",
+                "accounts",
+                200,
+                concat!(
+                    r#"[{"id":"1","entity_id":"7","alias":"Compras","kind":"credit_card","#,
+                    r#""currency":"USD","last4":"0382","mailbox":"yo@ejemplo.cr"}]"#
+                ),
+            ),
+        ]);
+        let token = Arc::new(Source::new(Some("abc")));
+        let (_, cx) =
+            cx.add_window_view(|w, cx| CuentasView::new(url, token, cx.focus_handle(), w, cx));
+        cx.simulate_resize(size(px(1280. - 216.), px(800.)));
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            let shown = rendered(w, cx);
+            let expected = [
+                "Entidad",
+                "Alias",
+                "Tipo",
+                "Moneda",
+                "Últimos 4",
+                "Buzón",
+                "Remitentes",
+                "Banco Uno",
+                "Compras",
+                "Crédito",
+                "USD",
+                "0382",
+                "yo@ejemplo.cr",
+                "a@b.c",
+            ];
+            assert!(shown.ends_with(&expected.map(String::from)), "{shown:?}");
+            let table = w.find("cuentas-tabla").bounds();
+            let last = test_support::texts(w);
+            assert!(last.last().unwrap().bounds().right() <= table.right());
+        });
+        assert_eq!(stop().len(), 2);
+    }
+
+    #[gpui_kit::test]
+    fn caben_cinco_cuentas_largas_en_una_ventana_de_1280_por_800(cx: &mut TestAppContext) {
+        macro_rules! account {
+            ($n:literal) => {
+                concat!(
+                    r#"{"id":""#,
+                    $n,
+                    r#"","entity_id":"7","kind":"digital_wallet","#,
+                    r#""alias":"Cuenta de gastos de la casa "#,
+                    $n,
+                    r#"","currency":"CRC","#,
+                    r#""last4":"4821","mailbox":"avisos-de-la-casa-"#,
+                    $n,
+                    r#"@ejemplo.cr"}"#
+                )
+            };
+        }
+        const FIVE: &str = concat!(
+            "[",
+            account!("1"),
+            ",",
+            account!("2"),
+            ",",
+            account!("3"),
+            ",",
+            account!("4"),
+            ",",
+            account!("5"),
+            "]"
+        );
+        let (url, stop) = serve(vec![
+            Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
+            Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
+            Reply::new("GET", "entities", 200, LISTED),
+            Reply::new("GET", "accounts", 200, FIVE),
+        ]);
+        let token = Arc::new(Source::new(Some("abc")));
+        let (_, cx) = cx.add_window_view(|w, cx| crate::shell::root(url, token, w, cx));
+        cx.simulate_resize(size(px(1280.), px(800.)));
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            w.click("nav-cuentas", cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            let shown = rendered(w, cx);
+            assert_eq!(shown.last().map(String::as_str), Some("a@b.c"));
+            let painted = test_support::texts(w);
+            assert!(painted.iter().all(|text| text.visible()), "{shown:?}");
+            let right = w.find("cuentas-tabla").bounds().right();
+            assert!(painted.last().unwrap().bounds().right() <= right);
+            assert!(shown.iter().any(|t| t == "avisos-de-la-casa-5@ejemplo.cr"));
+        });
+        assert_eq!(stop().len(), 4);
     }
 
     #[gpui_kit::test]
     fn muestra_entidades(cx: &mut TestAppContext) {
-        let (url, stop) = serve(vec![Reply::new(
-            "GET",
-            "entities",
-            200,
-            r#"[{"id":"7","name":"Banco Uno","senders":["a@b.c","d@e.f"]}]"#,
-        )]);
+        let (url, stop) = serve(vec![
+            Reply::new(
+                "GET",
+                "entities",
+                200,
+                r#"[{"id":"7","name":"Banco Uno","senders":["a@b.c","d@e.f"]}]"#,
+            ),
+            Reply::new("GET", "accounts", 200, "[]"),
+        ]);
         let (_, cx) = cx.add_window_view(|w, cx| {
             CuentasView::new(
                 url,
@@ -468,7 +559,10 @@ mod tests {
         cx: &mut TestAppContext,
         replies: Vec<Reply>,
     ) -> (Entity<CuentasView>, VisualTestContext, Stop) {
-        let mut all = vec![Reply::new("GET", "entities", 200, LISTED)];
+        let mut all = vec![
+            Reply::new("GET", "entities", 200, LISTED),
+            Reply::new("GET", "accounts", 200, "[]"),
+        ];
         all.extend(replies);
         let (url, stop) = serve(all);
         let (view, cx) = cx.add_window_view(|w, cx| {
@@ -532,7 +626,7 @@ mod tests {
         });
         let seen = stop();
         assert_eq!(
-            seen[1].body,
+            seen[2].body,
             r#"{"name":"Banco Dos","senders":["a@x.y","b@x.y"]}"#
         );
     }
@@ -590,8 +684,8 @@ mod tests {
             assert!(!shown.iter().any(|text| text == texts::CANCEL));
         });
         let seen = stop();
-        assert_eq!(seen.len(), 7);
-        for post in &seen[1..] {
+        assert_eq!(seen.len(), 8);
+        for post in &seen[2..] {
             let sent = r#"{"name":"Banco Dos","senders":["a@x.y","A@x.y"]}"#;
             assert_eq!(post.body, sent);
         }
@@ -600,11 +694,14 @@ mod tests {
     #[gpui_kit::test]
     fn al_guardar_con_el_listado_fallido_vuelve_a_cargar_y_enfoca_agregar(cx: &mut TestAppContext) {
         let relisted = r#"[{"id":"8","name":"Banco Dos","senders":["a@x.y"]}]"#;
-        let replies = vec![Reply::new("GET", "entities", 200, relisted)];
+        let replies = vec![
+            Reply::new("GET", "entities", 200, relisted),
+            Reply::new("GET", "accounts", 200, "[]"),
+        ];
         let (view, mut cx, stop) = open(cx, replies);
         cx.update(|w, cx| {
             view.update(cx, |view, cx| {
-                view.state = Listing::Failed(EntityError::Network);
+                view.state = Listing::Failed(Query::Entities, ApiError::Network);
                 view.submission.start();
                 let entity = Saved {
                     id: "8".into(),
@@ -622,7 +719,7 @@ mod tests {
         cx.update(|w, cx| {
             assert!(rendered(w, cx).iter().any(|text| text == "a@x.y"));
         });
-        assert_eq!(stop().len(), 2);
+        assert_eq!(stop().len(), 4);
     }
 
     fn fits(cx: &mut VisualTestContext, id: &'static str) {
@@ -642,7 +739,7 @@ mod tests {
         fits(&mut cx, "cancelar-entidad");
         cx.update(|w, cx| w.click("cancelar-entidad", cx));
         fits(&mut cx, "agregar-entidad");
-        assert_eq!(stop().len(), 1);
+        assert_eq!(stop().len(), 2);
     }
 
     #[gpui_kit::test]
@@ -667,7 +764,7 @@ mod tests {
             assert!(!shown.iter().any(|text| text == texts::CANCEL));
             assert!(focused(w, "agregar-entidad"));
         });
-        assert_eq!(stop().len(), 2);
+        assert_eq!(stop().len(), 3);
     }
 
     #[gpui_kit::test]
@@ -678,6 +775,7 @@ mod tests {
             Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
             Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
             Reply::new("GET", "entities", 200, LISTED),
+            Reply::new("GET", "accounts", 200, "[]"),
             Reply::new("POST", "entities", 201, created),
         ]);
         let token = Arc::new(Source::new(Some("abc")));
@@ -719,9 +817,9 @@ mod tests {
         });
         cx.run_until_parked();
         let seen = stop();
-        assert_eq!(seen.len(), 4);
+        assert_eq!(seen.len(), 5);
         assert_eq!(
-            seen[3].body,
+            seen[4].body,
             r#"{"name":"Banco Dos","senders":["a@x.y","b@x.y"]}"#
         );
     }

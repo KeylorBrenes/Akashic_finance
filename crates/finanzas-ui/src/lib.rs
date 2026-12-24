@@ -1,5 +1,6 @@
 pub mod token;
 pub(crate) mod api {
+    pub(crate) mod accounts;
     mod client;
     pub(crate) mod entities;
     pub(crate) mod health;
@@ -9,6 +10,7 @@ pub mod config;
 pub(crate) mod cuentas {
     pub(crate) mod form;
     mod state;
+    mod table;
     mod texts;
     pub(crate) mod view;
 }

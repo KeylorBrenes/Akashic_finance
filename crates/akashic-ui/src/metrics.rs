@@ -11,7 +11,10 @@ pub const CONTROL_SIZE: f32 = 14.;
 pub const BRAND_SIZE: f32 = 24.;
 pub const CONTROL_HEIGHT: f32 = 40.;
 pub const FORM_WIDTH: f32 = 480.;
-pub const NAME_COLUMN: f32 = 220.;
+/// Narrower than this, the accounts table scrolls sideways.
+pub const ACCOUNTS_TABLE_WIDTH: f32 = 900.;
+/// A longer list of choices scrolls.
+pub const SELECTOR_LIST_HEIGHT: f32 = 240.;
 
 #[cfg(test)]
 #[test]

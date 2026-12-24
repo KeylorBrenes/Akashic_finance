@@ -52,7 +52,10 @@ impl Runner {
                 Absent(s) => !texts.iter().any(|(_, t)| t.contains(s)),
                 Click(s) => cx.update(|w, c| operate(w, c, s, None)).map(|()| true)?,
                 Fill(s, v) => cx.update(|w, c| operate(w, c, s, Some(v))).map(|()| true)?,
-                Press(key @ ("tab" | "shift-tab" | "enter" | "space" | "escape")) => {
+                Select(id, text) => cx.update(|w, c| select(w, c, id, text)).map(|()| true)?,
+                Press(
+                    key @ ("tab" | "shift-tab" | "enter" | "space" | "escape" | "up" | "down"),
+                ) => {
                     cx.update(|w, c| w.press(key, c));
                     true
                 }
@@ -105,6 +108,47 @@ fn press(w: &mut Window, c: &mut App, id: &str) -> Result<(), String> {
         return Err(format!("el control {id} no está visible"));
     }
     w.click(id.to_owned(), c);
+    Ok(())
+}
+
+/// Opens the list `id` and picks its first option that shows exactly `text`.
+fn select(w: &mut Window, c: &mut App, id: &str, text: &str) -> Result<(), String> {
+    press(w, c, id)?;
+    test_support::begin_frame(w);
+    w.render_frame(c);
+    let elements = test_support::snapshots(w);
+    let name = ElementId::Name(id.to_owned().into());
+    let control = elements.iter().find(|el| el.path().last() == Some(&name));
+    let path = control.map_or(&[][..], |el| el.path());
+    let inside = elements.iter().filter(|el| el.path().starts_with(path));
+    let with_role = |role| inside.clone().filter(move |el| el.role() == Some(role));
+    let mut options: Vec<_> = with_role(Role::ListBoxOption).collect();
+    options.sort_by_key(|option| option.bounds().origin.y);
+    let texts = test_support::texts(w);
+    let shows = |path| {
+        texts
+            .iter()
+            .any(|t| t.text() == text && t.path().starts_with(path))
+    };
+    let Some(index) = options.iter().position(|option| shows(option.path())) else {
+        w.press("escape", c);
+        return Err(format!("la opción «{text}» no está en la lista {id}"));
+    };
+    let center = options[index].bounds().center();
+    let window = Bounds::new(Point::default(), w.viewport_size());
+    let in_view = window.contains(&center)
+        && with_role(Role::ListBox).any(|list| list.bounds().contains(&center));
+    match options[index].path().last() {
+        Some(option) if in_view => w.within(id.to_owned()).click(option.clone(), c),
+        // Out of view there is nothing to click: walk to it with the arrows.
+        _ => {
+            let ups = std::iter::repeat_n("up", options.len());
+            let downs = std::iter::repeat_n("down", index);
+            for key in ups.chain(downs).chain(["enter"]) {
+                w.press(key, c);
+            }
+        }
+    }
     Ok(())
 }
 
@@ -166,9 +210,17 @@ fn shot(
 #[cfg(test)]
 mod tests {
     use super::{HeadlessWindow, Runner, Step};
+    use gpui_kit::AnyElement;
     use gpui_kit::{
-        Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Styled,
-        TestSupportExt, Window, div, px, size,
+        Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Role,
+        StatefulInteractiveElement, Styled, TestSupportExt, Window,
+        base::{
+            Select, TestTextExt,
+            actions::{SelectDown, SelectUp},
+        },
+        div,
+        prelude::FluentBuilder,
+        px, size,
     };
     use std::{
         io::{BufRead, BufReader, Read, Write},
@@ -262,6 +314,7 @@ mod tests {
                 ),
                 ("GET /api/session", 200, r#"{"consumer":"escritorio"}"#),
                 ("GET /api/entities", 200, ENTITIES),
+                ("GET /api/accounts", 200, "[]"),
             ]
             .into_iter()
             .chain(writes)
@@ -298,7 +351,7 @@ mod tests {
         let file = token();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
-        let mut runner = Runner::new(url, 1000, 2000, Some(file.path().into()));
+        let mut runner = Runner::new(url, 1280, 2000, Some(file.path().into()));
         let writes = vec![
             ("POST /api/entities", 422, INVALID),
             ("POST /api/entities", 201, CREATED),
@@ -330,9 +383,9 @@ mod tests {
         runner.run(Step::Expect("uno@x.y")).unwrap();
         runner.run(Step::Absent("Cancelar")).unwrap();
         let bodies = server.join().unwrap();
-        assert_eq!(bodies[3], r#"{"name":"Banco Dos","senders":[]}"#);
+        assert_eq!(bodies[4], r#"{"name":"Banco Dos","senders":[]}"#);
         assert_eq!(
-            bodies[4],
+            bodies[5],
             r#"{"name":"Banco Dos","senders":["a@x.y","b@x.y"]}"#
         );
     }
@@ -435,6 +488,137 @@ mod tests {
             runner.run(Step::Expect("Agregar entidad")).unwrap();
             server.join().unwrap();
         }
+    }
+
+    /// A minimal list to pick from, with the roles and ids the step relies on.
+    struct Picker {
+        open: bool,
+        cursor: usize,
+        chosen: Option<usize>,
+        focus: FocusHandle,
+    }
+
+    impl Picker {
+        fn set_open(&mut self, open: bool) {
+            self.open = open;
+            self.cursor = self.chosen.unwrap_or(0);
+        }
+
+        fn pick(&mut self, index: usize, cx: &mut Context<Self>) {
+            self.chosen = Some(index);
+            self.open = false;
+            cx.notify();
+        }
+
+        fn option(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+            let name = format!("Opción {index}");
+            let detail = format!("a{index}@x.y, b{index}@x.y");
+            let option = div().id(("option", index)).test_support();
+            let option = option.role(Role::ListBoxOption).flex_none().h(px(50.));
+            option
+                .on_click(cx.listener(move |p, _, _, cx| p.pick(index, cx)))
+                .child(name.clone().test_text(name))
+                .child(detail.clone().test_text(detail))
+                .into_any_element()
+        }
+    }
+
+    impl Render for Picker {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let (this, confirm) = (cx.entity(), cx.entity());
+            let options: Vec<_> = (0..30).map(|i| self.option(i, cx)).collect();
+            let list = div().id("options").test_support().role(Role::ListBox);
+            let list = list.overflow_y_scroll().max_h(px(120.)).flex().flex_col();
+            let select = Select::new("lista")
+                .open(self.open)
+                .focus_handle(&self.focus)
+                .on_open_change(move |open, _, cx| this.update(cx, |p, _| p.set_open(open)))
+                .on_confirm(move |_, cx| confirm.update(cx, |p, cx| p.pick(p.cursor, cx)))
+                .child(
+                    div()
+                        .id("field")
+                        .h(px(40.))
+                        .on_click(cx.listener(|p, _, w, c| {
+                            p.focus.focus(w, c);
+                            p.set_open(!p.open);
+                            c.notify();
+                        })),
+                )
+                .when(self.open, |select| select.child(list.children(options)));
+            let up = cx.listener(|p, _: &SelectUp, _, _| p.cursor = p.cursor.saturating_sub(1));
+            let down = cx.listener(|p, _: &SelectDown, _, _| {
+                p.cursor = if p.open { (p.cursor + 1).min(29) } else { 0 };
+            });
+            div()
+                .size_full()
+                .on_action(up)
+                .on_action(down)
+                .child(select)
+        }
+    }
+
+    fn picker() -> (Runner, Entity<Picker>) {
+        let mut picker = None;
+        let window = HeadlessWindow::open(size(px(400.), px(800.)), |_, cx| {
+            gpui_kit::init(cx);
+            picker = Some(cx.entity());
+            Picker {
+                open: false,
+                cursor: 0,
+                chosen: None,
+                focus: cx.focus_handle(),
+            }
+        });
+        let mut runner = Runner::new(String::new(), 400, 100, None);
+        runner.window = Some(window.unwrap());
+        (runner, picker.unwrap())
+    }
+
+    fn chosen(runner: &mut Runner, picker: &Entity<Picker>) -> Option<usize> {
+        let cx = runner.window.as_mut().unwrap();
+        cx.update(|_, c| picker.read(c).chosen)
+    }
+
+    #[test]
+    fn elige_por_nombre_por_detalle_y_fuera_de_la_zona_visible() {
+        let (mut runner, picker) = picker();
+        for (text, index) in [
+            ("Opción 2", 2),
+            ("a4@x.y, b4@x.y", 4),
+            ("Opción 27", 27),
+            ("Opción 0", 0),
+        ] {
+            runner.run(Step::Select("lista", text)).unwrap();
+            assert_eq!(chosen(&mut runner, &picker), Some(index));
+            runner.run(Step::Absent("Opción 1")).unwrap();
+        }
+    }
+
+    #[test]
+    fn un_control_o_una_opcion_ausentes_fallan_y_la_lista_queda_cerrada() {
+        let (mut runner, picker) = picker();
+        assert_eq!(
+            runner.run(Step::Select("otra", "Opción 2")),
+            Err("el control otra no está en la pantalla".into())
+        );
+        for text in ["Opción 99", "Opción"] {
+            assert_eq!(
+                runner.run(Step::Select("lista", text)),
+                Err(format!("la opción «{text}» no está en la lista lista"))
+            );
+            runner.run(Step::Absent("Opción 1")).unwrap();
+        }
+        assert_eq!(chosen(&mut runner, &picker), None);
+    }
+
+    #[test]
+    fn las_flechas_recorren_la_lista_abierta() {
+        let (mut runner, picker) = picker();
+        runner.run(Step::Click("lista")).unwrap();
+        for key in ["down", "down", "up", "enter"] {
+            runner.run(Step::Press(key)).unwrap();
+        }
+        assert_eq!(chosen(&mut runner, &picker), Some(1));
     }
 
     #[test]
