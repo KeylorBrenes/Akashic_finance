@@ -51,15 +51,15 @@ Los códigos se comparan exactos, tras quitar los espacios de los extremos. El a
 ## Corte vertical
 
 1. Migración, almacén, contrato y API de cuentas.
-2. Consulta de cuentas en el cliente y tabla de siete columnas.
-3. Lista para elegir, formulario, driver y alta en el escritorio.
+2. Consulta de cuentas en el cliente, tabla de siete columnas y lista para elegir, con el paso `select` del driver.
+3. Formulario y alta en el escritorio.
 
 ## Tareas
 
 | ID | Resultado | Criterios | Depende de | Presupuesto de producción |
 |---|---|---|---|---|
-| [TASK-001](TASK-001.md) | Registrar y consultar cuentas por la API | AC-05 | ninguna | 280 |
-| [TASK-002](TASK-002.md) | Ver las cuentas en «Cuentas y entidades» | `none` (pruebas técnicas) | TASK-001 (contract) | 170 |
+| [TASK-001](TASK-001.md) | Registrar y consultar cuentas por la API | AC-05 | ninguna | 300 |
+| [TASK-002](TASK-002.md) | Ver las cuentas en «Cuentas y entidades», y la lista para elegir con su paso del driver | `none` (pruebas técnicas) | TASK-001 | 300 |
 | [TASK-003](TASK-003.md) | Registrar una cuenta desde el escritorio | AC-01 a AC-04 | TASK-002 | 300 |
 
 ## Riesgo y comprobaciones independientes (05 §3.1)
@@ -72,6 +72,7 @@ Los códigos se comparan exactos, tras quitar los espacios de los extremos. El a
 - **Dominio generado:** secuencias de altas sobre dos entidades, con pocos alias (variantes de mayúsculas, tildes y espacios), los cinco tipos, las dos monedas y pocos dígitos (incluido «sin dígitos»).
 - **Oráculo independiente:** un modelo en memoria, una lista de cuentas aceptadas que se recorre completa en cada alta. No usa la normalización ni las restricciones de producción.
 - **Contraejemplo mínimo:** `Débito` y luego `DÉBITO ` en la misma entidad: la segunda se rechaza. Las mismas en dos entidades distintas: las dos se aceptan.
+- **Pasadas adversariales** (`claude-sonnet-5-6`, esfuerzo medium, tres sesiones sin herramientas, 74 s en total): 13 + 9 + 11 propuestas, sin expectativas en conflicto. QA integra las válidas. Descartadas por el orquestador: las de «ß» y sigma final, porque fijarían particularidades de Unicode que la historia no pide.
 - **Concurrencia:** altas simultáneas de la misma cuenta dejan una sola.
 - **No aplica:** dinero (no hay montos), reintentos automáticos (no existen) y fuzzing P3 (no hay decodificador propio: el JSON lo lee `serde` y las reglas son predicados cortos cubiertos con `proptest`).
 
