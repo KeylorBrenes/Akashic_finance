@@ -16,7 +16,7 @@ Ninguna. Las 31 fallan contra el código actual. Las reglas de remitentes de US-
 
 - Últimos 4: 3, 5 y 16 cifras, letras, cifras no ASCII, signos, espacio interno, ceros a la izquierda; ausente, `null`, vacío y espacios según el tipo.
 - Alias: vacío, 1, 60 y 61 caracteres (con `ñ`, emojis y acentos combinados), tabulación, salto de línea, NUL, DEL y un control C1.
-- Alias con número (D-17): 16 cifras juntas y 9 separadas por espacio, guion, punto o varios a la vez se rechazan sin repetirlas ni anotarlas; «SINPE 8888-7777», «Visa 4821» y cifras cortadas por una letra se admiten. Solo por API: el ciclo de corrección del formulario ya está cubierto.
+- Alias con número (D-17): 16 cifras juntas y 9 separadas por espacio, guion, punto, `/`, `_`, raya (—) o una mezcla de signos se rechazan sin repetirlas ni anotarlas, ni como se escribieron ni con las cifras juntas (se quita todo lo que no sea cifra); solo una letra corta la cuenta: «SINPE 8888-7777», «Visa 4821» y cifras cortadas por una letra se admiten. Solo por API: el ciclo de corrección del formulario ya está cubierto.
 - Orden de los errores; entidad inexistente, `abc`, número fuera de rango y vacía.
 - Buzón: las formas inválidas de US-002; compartido entre cuentas.
 - Cuerpo mal formado con un número de tarjeta: ni en la respuesta ni en el registro.
@@ -60,7 +60,7 @@ Quedan también para las técnicas: los pasos `select` (fallos) y `press up|down
 
 ## Supuestos que necesitan decisión
 
-Resueltos en `US-003.md`: V1 → D-12, V2 → D-14, V3 → D-13, V4 → D-15, I1 a I5 → D-16.
+Resueltos en `US-003.md`: V1 → D-12, V2 → D-14, V3 → D-13, V4 → D-15, I1 a I5 → D-16. Qué signos separan las cifras de un número en el alias → D-17: cualquiera; solo una letra corta la cuenta.
 
 ### Visibles
 
@@ -85,7 +85,7 @@ Resueltos en `US-003.md`: V1 → D-12, V2 → D-14, V3 → D-13, V4 → D-15, I1
 
 Binarios compilados desde este worktree en el `target/` compartido (`CARGO_TARGET_DIR`). La prueba de D-17 recibe `404` donde espera 422: en esta rama no existe `/api/accounts`, así que el RED no distingue la regla de las cifras del resto del alta. Cada prueba falla por lo esperado: las de API reciben `404` donde esperan 200, 201, 400, 422 o 503 (la de altas simultáneas, ocho respuestas distintas de un 201 y siete 409); las de escritorio fallan con «el control agregar-cuenta no está en la pantalla», y la de los botones con `expect "Agregar cuenta": se agotó la espera`.
 
-Salida de `node ci/red-check.mjs red.json US-003 0 specs/US-003/US-003.md`:
+Salida de `node ci/red-check.mjs red.json US-003 0 specs/US-003/US-003.md` (la corrida completa; en ella la prueba de D-17 lleva su título anterior, «…aunque haya espacios, guiones o puntos…»):
 
 ```text
 Item: @US-003 | tests found: 31 | run: 31
@@ -157,4 +157,20 @@ Item: @US-003 | tests found: 31 | run: 31
 
 Traceability OK: 31 tests, all with a criterion from specs/US-003/US-003.md.
 RED confirmed: the 31 tests of @US-003 ran and failed. Check above that each one fails for the expected reason.
+```
+
+### Prueba de D-17 ampliada a cualquier signo
+
+Solo se volvió a correr esta prueba. Recibe `404` donde espera 422 en su primer caso. Salida de `node ci/red-check.mjs red.json US-003 0 specs/US-003/US-003.md`:
+
+```text
+Item: @US-003 | tests found: 1 | run: 1
+  - [failed] AC-02 La API rechaza un alias con 9 o más cifras seguidas, aunque entre ellas haya espacios o cualquier signo, sin repetirlo ni anotarlo, y admite los demás  →  Error: Cuenta 4111111111111111
+
+| Criterion | Test | Result against the base | First line of the failure |
+|---|---|---|---|
+| AC-02 | AC-02 La API rechaza un alias con 9 o más cifras seguidas, aunque entre ellas haya espacios o cualquier signo, sin repetirlo ni anotarlo, y admite los demás | failed | Error: Cuenta 4111111111111111 |
+
+Traceability OK: 1 tests, all with a criterion from specs/US-003/US-003.md.
+RED confirmed: the 1 tests of @US-003 ran and failed. Check above that each one fails for the expected reason.
 ```
