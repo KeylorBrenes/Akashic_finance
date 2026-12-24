@@ -6,7 +6,7 @@ Pruebas en `tests/acceptance/CH-020.spec.ts` (4). Cada una usa su propio `TMPDIR
 | Criterio | Prueba | Casos negativos y de borde |
 |---|---|---|
 | AC-01 | Capturas en Inicio y en Cuentas | Ruta `.png`, 1280 × 800, opaca, sin rojo y azul invertidos (tokens `side` y `paper` de Rosa de té). Inicio ≠ Cuentas, y la vuelta a Inicio es igual a la primera. El `.txt` sigue al lado (D-05). Sin pasos fallidos, sale con 0 |
-| AC-01 | Alta y nombre repetido | Repetir un nombre deja la última pantalla. La captura cambia al escribir en un campo |
+| AC-01 | Alta y nombre repetido | Repetir un nombre deja la última pantalla. La captura cambia al escribir en un campo: es lo único que comprueba lo escrito, porque `expect` solo lee los textos de la pantalla y no el contenido de un campo |
 | AC-02 | `--width` 640 y 1600 | Por debajo y por encima del ancho por defecto, con 800 de alto. El borde derecho tiene el color `paper`. Sin servicio |
 | AC-03 | Máquina que no puede dibujar | Imagen previa borrada, el otro archivo intacto, `FAIL` con causa no vacía, los pasos posteriores dan `ok`, sale con 1 |
 
@@ -48,12 +48,17 @@ Como el fixture compartido cambió, se corrió la regresión de EN-001, US-001, 
 
 Las aserciones sobre la imagen (tamaño, colores, diferencias) quedan después del primer fallo: solo se ejercitan en GREEN.
 
+## Corrección de una prueba y GREEN
+La prueba del alta tenía un `expect` del nombre recién escrito en `entidad-nombre`. No podía pasar nunca: la biblioteca de interfaz no registra lo que se escribe dentro de un campo (`FAIL expect "Banco Zeta": se agotó la espera`, en `dev` sin cambios en el driver). El RED no lo mostró porque la prueba fallaba antes, en la primera captura. Se quitó ese paso y no se agregó otra espera: `fill` ya espera a que la interfaz se asiente. Los demás `expect` de las 4 pruebas buscan textos fijos de la pantalla. El RED de arriba se volvió a correr después del cambio, con el mismo resultado.
+
+Contra la implementación de TASK-001 (su `target` en `CARGO_TARGET_DIR`), con `--repeat-each=5`: `20 passed (7.3s)`. Con esto S-01 y S-02 quedan comprobadas contra el producto en Linux.
+
 ## Suposiciones que necesitan decisión
 Ninguna es visible para el usuario del producto.
 
 | # | Tipo | Suposición | Opción propuesta |
 |---|---|---|---|
-| S-01 | interna | La esquina inferior izquierda con 1280 px es la barra lateral (`side`, `#f7dfe4`) y la inferior derecha, en los tres anchos, es fondo liso (`paper`, `#fff9f5`); tolerancia de 2 por canal. No se comprobó contra el producto | Aceptar. Si en GREEN difiere, decidir si es un defecto de la captura o si cambia el punto medido |
+| S-01 | interna | La esquina inferior izquierda con 1280 px es la barra lateral (`side`, `#f7dfe4`) y la inferior derecha, en los tres anchos, es fondo liso (`paper`, `#fff9f5`); tolerancia de 2 por canal. Comprobado en GREEN | Aceptar |
 | S-02 | interna | La misma pantalla dibujada dos veces da los mismos píxeles | Aceptar: sin eso no se puede afirmar qué pantalla muestra la captura |
 | S-03 | interna | Las pruebas de imagen (AC-01 y AC-02) se omiten en Windows, donde aplica AC-03 (fuera de alcance de la historia). La simulación de AC-03 es la de Linux | Aceptar |
 | S-04 | interna | Si el dibujo falla, el contrato no dice qué pasa con `<nombre>.txt`: no se comprueba | Aceptar |
