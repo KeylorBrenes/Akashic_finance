@@ -1,20 +1,22 @@
 # Plan de pruebas de aceptación — US-003
 
-Pruebas en `tests/acceptance/US-003.spec.ts`: 30, todas con `@US-003` y la etiqueta de su criterio. No hay `.verify`: los cinco criterios se comprueban con pruebas de aceptación.
+Pruebas en `tests/acceptance/US-003.spec.ts`: 31, todas con `@US-003` y la etiqueta de su criterio. No hay `.verify`: los cinco criterios se comprueban con pruebas de aceptación.
 
 ## Cambios en pruebas de otros ítems
 
 - Nuevo módulo compartido `tests/acceptance/support/entidades.ts` (`marca`, `normalizada`, `iniciar`, `alta`, `registrar`, tipo `Entidad`).
 - `US-002.spec.ts` los importa en lugar de definirlos. Ninguna aserción cambió; `@US-002` sigue en verde (15 de 15). Va en un commit `struct:` aparte.
+- Corrección D-17: `marca()` devuelve ahora solo letras (10, mismas cifras hexadecimales pasadas a `a`–`p`), para que ningún alias de la suite llegue por azar a 9 cifras. `@US-002` sigue en verde (15 de 15).
 
 ## Pruebas de caracterización
 
-Ninguna. Las 30 fallan contra el código actual. Las reglas de remitentes de US-002 solo se prueban aplicadas al buzón de una cuenta, que es comportamiento nuevo.
+Ninguna. Las 31 fallan contra el código actual. Las reglas de remitentes de US-002 solo se prueban aplicadas al buzón de una cuenta, que es comportamiento nuevo.
 
 ## Casos negativos y de borde
 
 - Últimos 4: 3, 5 y 16 cifras, letras, cifras no ASCII, signos, espacio interno, ceros a la izquierda; ausente, `null`, vacío y espacios según el tipo.
 - Alias: vacío, 1, 60 y 61 caracteres (con `ñ`, emojis y acentos combinados), tabulación, salto de línea, NUL, DEL y un control C1.
+- Alias con número (D-17): 16 cifras juntas y 9 separadas por espacio, guion, punto o varios a la vez se rechazan sin repetirlas ni anotarlas; «SINPE 8888-7777», «Visa 4821» y cifras cortadas por una letra se admiten. Solo por API: el ciclo de corrección del formulario ya está cubierto.
 - Orden de los errores; entidad inexistente, `abc`, número fuera de rango y vacía.
 - Buzón: las formas inválidas de US-002; compartido entre cuentas.
 - Cuerpo mal formado con un número de tarjeta: ni en la respuesta ni en el registro.
@@ -81,14 +83,14 @@ Resueltos en `US-003.md`: V1 → D-12, V2 → D-14, V3 → D-13, V4 → D-15, I1
 
 ## RED confirmado
 
-Binarios compilados desde este worktree en el `target/` compartido (`CARGO_TARGET_DIR`). Cada prueba falla por lo esperado: las de API reciben `404` donde esperan 200, 201, 400, 422 o 503 (la de altas simultáneas, ocho respuestas distintas de un 201 y siete 409); las de escritorio fallan con «el control agregar-cuenta no está en la pantalla», y la de los botones con `expect "Agregar cuenta": se agotó la espera`.
+Binarios compilados desde este worktree en el `target/` compartido (`CARGO_TARGET_DIR`). La prueba de D-17 recibe `404` donde espera 422: en esta rama no existe `/api/accounts`, así que el RED no distingue la regla de las cifras del resto del alta. Cada prueba falla por lo esperado: las de API reciben `404` donde esperan 200, 201, 400, 422 o 503 (la de altas simultáneas, ocho respuestas distintas de un 201 y siete 409); las de escritorio fallan con «el control agregar-cuenta no está en la pantalla», y la de los botones con `expect "Agregar cuenta": se agotó la espera`.
 
 Salida de `node ci/red-check.mjs red.json US-003 0 specs/US-003/US-003.md`:
 
 ```text
-Item: @US-003 | tests found: 30 | run: 30
+Item: @US-003 | tests found: 31 | run: 31
   - [failed] AC-01 Agrego una cuenta desde el escritorio, veo su fila completa, la entidad sin cuentas conserva la suya y sigue al volver a abrir el cliente  →  Error: click agregar-cuenta
-  - [failed] AC-01 Veo las filas agrupadas por entidad y en el orden de alta, con «—» en los datos que faltan  →  Error: alta de {"entity_id":"3","alias":"Zeta a8e0cbb9df","kind":"checking","currency":"USD","last4":"0001","mailbox":"comun-a8e0cbb9df@banco.example"}
+  - [failed] AC-01 Veo las filas agrupadas por entidad y en el orden de alta, con «—» en los datos que faltan  →  Error: alta de {"entity_id":"3","alias":"Zeta kapeamagnc","kind":"checking","currency":"USD","last4":"0001","mailbox":"comun-kapeamagnc@banco.example"}
   - [failed] AC-01 Registro una cuenta de cada tipo, en colones y en dólares, y cada fila muestra lo que elegí  →  Error: click agregar-cuenta
   - [failed] AC-01 Entre dos entidades con el mismo nombre elijo por sus remitentes y la cuenta queda en la elegida  →  Error: click agregar-cuenta
   - [failed] AC-01 «Agregar cuenta» aparece cuando ya hay una entidad y «Cancelar» vuelve al listado sin crear nada  →  Error: expect "Agregar cuenta"
@@ -102,26 +104,27 @@ Item: @US-003 | tests found: 30 | run: 30
   - [failed] AC-02 La API rechaza unos últimos 4 que no son exactamente cuatro cifras, sin repetirlos ni anotarlos, y conserva los ceros  →  Error: 123
   - [failed] AC-02 La API exige los últimos 4 en todos los tipos menos en una billetera digital  →  Error: credit_card
   - [failed] AC-02 La API admite un alias de 1 a 60 caracteres sin contar los extremos y rechaza los de control  →  Error: vacío
+  - [failed] AC-02 La API rechaza un alias con 9 o más cifras seguidas, aunque haya espacios, guiones o puntos, sin repetirlo ni anotarlo, y admite los demás  →  Error: Cuenta 4111111111111111
   - [failed] AC-02 La API informa lo que falta en orden: entidad, alias, tipo y moneda  →  Error: entity_id
   - [failed] AC-02 La API señala un dato inválido por vez y comprueba al final que la entidad exista  →  Error: kind
   - [failed] AC-02 La API aplica al buzón las reglas de los remitentes y deja que varias cuentas lo compartan  →  Error: sin-arroba
-  - [failed] AC-02 La API rechaza un cuerpo mal formado sin repetirlo ni anotar el número que traía  →  Error: {"entity_id":"1","alias":"Rota 98655f4cb4","kind":"savings","currency":"CRC","last4":4111111111111111}
-  - [failed] AC-03 La API rechaza el mismo alias en la entidad aunque cambien las mayúsculas o los espacios; las tildes y otra entidad no chocan  →  Error: alta de {"entity_id":"1","kind":"savings","currency":"CRC","alias":"Ahorro Ñandú f0dd7977ac","last4":"0001"}
-  - [failed] AC-03 La API rechaza el mismo tipo, moneda y últimos 4 en la entidad, también en una billetera, y admite la otra moneda  →  Error: alta de {"entity_id":"1","kind":"credit_card","currency":"CRC","last4":"0042","alias":"Tarjeta 22bc18e0f6"}
-  - [failed] AC-03 Dos billeteras sin dígitos del mismo tipo y moneda se admiten si el alias es distinto  →  Error: alta de {"entity_id":"1","kind":"digital_wallet","currency":"CRC","alias":"Uno 35ae5d423c"}
-  - [failed] AC-03 La API revisa todos los datos antes de avisar que la cuenta está repetida  →  Error: alta de {"entity_id":"1","alias":"Visa dc1f770009","kind":"credit_card","currency":"CRC","last4":"0042"}
+  - [failed] AC-02 La API rechaza un cuerpo mal formado sin repetirlo ni anotar el número que traía  →  Error: {"entity_id":"1","alias":"Rota aekicmjfnb","kind":"savings","currency":"CRC","last4":4111111111111111}
+  - [failed] AC-03 La API rechaza el mismo alias en la entidad aunque cambien las mayúsculas o los espacios; las tildes y otra entidad no chocan  →  Error: alta de {"entity_id":"1","kind":"savings","currency":"CRC","alias":"Ahorro Ñandú mdfncklgnk","last4":"0001"}
+  - [failed] AC-03 La API rechaza el mismo tipo, moneda y últimos 4 en la entidad, también en una billetera, y admite la otra moneda  →  Error: alta de {"entity_id":"1","kind":"credit_card","currency":"CRC","last4":"0042","alias":"Tarjeta iakoblknco"}
+  - [failed] AC-03 Dos billeteras sin dígitos del mismo tipo y moneda se admiten si el alias es distinto  →  Error: alta de {"entity_id":"1","kind":"digital_wallet","currency":"CRC","alias":"Uno holojpnigl"}
+  - [failed] AC-03 La API revisa todos los datos antes de avisar que la cuenta está repetida  →  Error: alta de {"entity_id":"1","alias":"Visa bmfipbmcdf","kind":"credit_card","currency":"CRC","last4":"0042"}
   - [failed] AC-03 Con altas simultáneas de la misma cuenta solo una queda, tanto por alias como por datos  →  Error: expect(received).toEqual(expected) // deep equality
-  - [failed] AC-03 En el formulario veo en qué coincide, corrijo y guardo sin volver a empezar, y la otra moneda sí se registra  →  Error: alta de {"entity_id":"1","alias":"Visa 7b13a1390f","kind":"credit_card","currency":"CRC","last4":"0042"}
+  - [failed] AC-03 En el formulario veo en qué coincide, corrijo y guardo sin volver a empezar, y la otra moneda sí se registra  →  Error: alta de {"entity_id":"1","alias":"Visa ipofnpbjki","kind":"credit_card","currency":"CRC","last4":"0042"}
   - [failed] AC-04 Si la escritura falla, la API responde un error genérico, no anota los dígitos y no queda la cuenta  →  Error: escritura que falla
   - [failed] AC-04 Si el servicio no puede completar el alta veo el error, conservo los datos, no se da por guardada y reintento  →  Error: click agregar-cuenta
   - [failed] AC-04 Si se pierde la respuesta del alta no se da por guardada y al reintentar no se duplica  →  Error: click agregar-cuenta
   - [failed] AC-05 Con un token válido registro cuentas por la API y las recupero con sus siete datos  →  Error: expect(received).toBe(expected) // Object.is equality
-  - [failed] AC-05 Sin token o con uno incorrecto la API rechaza consultar y registrar cuentas  →  Error: alta de {"entity_id":"1","kind":"savings","currency":"CRC","alias":"Protegida 3a65b4551a","last4":"4321"}
+  - [failed] AC-05 Sin token o con uno incorrecto la API rechaza consultar y registrar cuentas  →  Error: alta de {"entity_id":"1","kind":"savings","currency":"CRC","alias":"Protegida mcabghghhf","last4":"4321"}
 
 | Criterion | Test | Result against the base | First line of the failure |
 |---|---|---|---|
 | AC-01 | AC-01 Agrego una cuenta desde el escritorio, veo su fila completa, la entidad sin cuentas conserva la suya y sigue al volver a abrir el cliente | failed | Error: click agregar-cuenta |
-| AC-01 | AC-01 Veo las filas agrupadas por entidad y en el orden de alta, con «—» en los datos que faltan | failed | Error: alta de {"entity_id":"3","alias":"Zeta a8e0cbb9df","kind":"checking","currency":"USD","last4":"0001","mailbox":"c |
+| AC-01 | AC-01 Veo las filas agrupadas por entidad y en el orden de alta, con «—» en los datos que faltan | failed | Error: alta de {"entity_id":"3","alias":"Zeta kapeamagnc","kind":"checking","currency":"USD","last4":"0001","mailbox":"c |
 | AC-01 | AC-01 Registro una cuenta de cada tipo, en colones y en dólares, y cada fila muestra lo que elegí | failed | Error: click agregar-cuenta |
 | AC-01 | AC-01 Entre dos entidades con el mismo nombre elijo por sus remitentes y la cuenta queda en la elegida | failed | Error: click agregar-cuenta |
 | AC-01 | AC-01 «Agregar cuenta» aparece cuando ya hay una entidad y «Cancelar» vuelve al listado sin crear nada | failed | Error: expect "Agregar cuenta" |
@@ -135,22 +138,23 @@ Item: @US-003 | tests found: 30 | run: 30
 | AC-02 | AC-02 La API rechaza unos últimos 4 que no son exactamente cuatro cifras, sin repetirlos ni anotarlos, y conserva los ceros | failed | Error: 123 |
 | AC-02 | AC-02 La API exige los últimos 4 en todos los tipos menos en una billetera digital | failed | Error: credit_card |
 | AC-02 | AC-02 La API admite un alias de 1 a 60 caracteres sin contar los extremos y rechaza los de control | failed | Error: vacío |
+| AC-02 | AC-02 La API rechaza un alias con 9 o más cifras seguidas, aunque haya espacios, guiones o puntos, sin repetirlo ni anotarlo, y admite los demás | failed | Error: Cuenta 4111111111111111 |
 | AC-02 | AC-02 La API informa lo que falta en orden: entidad, alias, tipo y moneda | failed | Error: entity_id |
 | AC-02 | AC-02 La API señala un dato inválido por vez y comprueba al final que la entidad exista | failed | Error: kind |
 | AC-02 | AC-02 La API aplica al buzón las reglas de los remitentes y deja que varias cuentas lo compartan | failed | Error: sin-arroba |
-| AC-02 | AC-02 La API rechaza un cuerpo mal formado sin repetirlo ni anotar el número que traía | failed | Error: {"entity_id":"1","alias":"Rota 98655f4cb4","kind":"savings","currency":"CRC","last4":4111111111111111} |
-| AC-03 | AC-03 La API rechaza el mismo alias en la entidad aunque cambien las mayúsculas o los espacios; las tildes y otra entidad no chocan | failed | Error: alta de {"entity_id":"1","kind":"savings","currency":"CRC","alias":"Ahorro Ñandú f0dd7977ac","last4":"0001"} |
-| AC-03 | AC-03 La API rechaza el mismo tipo, moneda y últimos 4 en la entidad, también en una billetera, y admite la otra moneda | failed | Error: alta de {"entity_id":"1","kind":"credit_card","currency":"CRC","last4":"0042","alias":"Tarjeta 22bc18e0f6"} |
-| AC-03 | AC-03 Dos billeteras sin dígitos del mismo tipo y moneda se admiten si el alias es distinto | failed | Error: alta de {"entity_id":"1","kind":"digital_wallet","currency":"CRC","alias":"Uno 35ae5d423c"} |
-| AC-03 | AC-03 La API revisa todos los datos antes de avisar que la cuenta está repetida | failed | Error: alta de {"entity_id":"1","alias":"Visa dc1f770009","kind":"credit_card","currency":"CRC","last4":"0042"} |
+| AC-02 | AC-02 La API rechaza un cuerpo mal formado sin repetirlo ni anotar el número que traía | failed | Error: {"entity_id":"1","alias":"Rota aekicmjfnb","kind":"savings","currency":"CRC","last4":4111111111111111} |
+| AC-03 | AC-03 La API rechaza el mismo alias en la entidad aunque cambien las mayúsculas o los espacios; las tildes y otra entidad no chocan | failed | Error: alta de {"entity_id":"1","kind":"savings","currency":"CRC","alias":"Ahorro Ñandú mdfncklgnk","last4":"0001"} |
+| AC-03 | AC-03 La API rechaza el mismo tipo, moneda y últimos 4 en la entidad, también en una billetera, y admite la otra moneda | failed | Error: alta de {"entity_id":"1","kind":"credit_card","currency":"CRC","last4":"0042","alias":"Tarjeta iakoblknco"} |
+| AC-03 | AC-03 Dos billeteras sin dígitos del mismo tipo y moneda se admiten si el alias es distinto | failed | Error: alta de {"entity_id":"1","kind":"digital_wallet","currency":"CRC","alias":"Uno holojpnigl"} |
+| AC-03 | AC-03 La API revisa todos los datos antes de avisar que la cuenta está repetida | failed | Error: alta de {"entity_id":"1","alias":"Visa bmfipbmcdf","kind":"credit_card","currency":"CRC","last4":"0042"} |
 | AC-03 | AC-03 Con altas simultáneas de la misma cuenta solo una queda, tanto por alias como por datos | failed | Error: expect(received).toEqual(expected) // deep equality |
-| AC-03 | AC-03 En el formulario veo en qué coincide, corrijo y guardo sin volver a empezar, y la otra moneda sí se registra | failed | Error: alta de {"entity_id":"1","alias":"Visa 7b13a1390f","kind":"credit_card","currency":"CRC","last4":"0042"} |
+| AC-03 | AC-03 En el formulario veo en qué coincide, corrijo y guardo sin volver a empezar, y la otra moneda sí se registra | failed | Error: alta de {"entity_id":"1","alias":"Visa ipofnpbjki","kind":"credit_card","currency":"CRC","last4":"0042"} |
 | AC-04 | AC-04 Si la escritura falla, la API responde un error genérico, no anota los dígitos y no queda la cuenta | failed | Error: escritura que falla |
 | AC-04 | AC-04 Si el servicio no puede completar el alta veo el error, conservo los datos, no se da por guardada y reintento | failed | Error: click agregar-cuenta |
 | AC-04 | AC-04 Si se pierde la respuesta del alta no se da por guardada y al reintentar no se duplica | failed | Error: click agregar-cuenta |
 | AC-05 | AC-05 Con un token válido registro cuentas por la API y las recupero con sus siete datos | failed | Error: expect(received).toBe(expected) // Object.is equality |
-| AC-05 | AC-05 Sin token o con uno incorrecto la API rechaza consultar y registrar cuentas | failed | Error: alta de {"entity_id":"1","kind":"savings","currency":"CRC","alias":"Protegida 3a65b4551a","last4":"4321"} |
+| AC-05 | AC-05 Sin token o con uno incorrecto la API rechaza consultar y registrar cuentas | failed | Error: alta de {"entity_id":"1","kind":"savings","currency":"CRC","alias":"Protegida mcabghghhf","last4":"4321"} |
 
-Traceability OK: 30 tests, all with a criterion from specs/US-003/US-003.md.
-RED confirmed: the 30 tests of @US-003 ran and failed. Check above that each one fails for the expected reason.
+Traceability OK: 31 tests, all with a criterion from specs/US-003/US-003.md.
+RED confirmed: the 31 tests of @US-003 ran and failed. Check above that each one fails for the expected reason.
 ```

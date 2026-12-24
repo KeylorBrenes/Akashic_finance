@@ -69,6 +69,7 @@ Los códigos se comparan exactos, tras quitar los espacios de los extremos. El a
   2. Un alta rechazada (4xx o 5xx) deja el listado como estaba.
   3. En una entidad no hay dos cuentas con el mismo alias en minúsculas, ni dos con el mismo tipo, moneda y últimos 4 dígitos no vacíos.
   4. `last4` es nulo o son cuatro cifras ASCII; nulo solo en `digital_wallet`.
+  5. Ningún alias guardado tiene 9 o más cifras ASCII separadas solo por espacios, guiones o puntos (D-17).
 - **Dominio generado:** secuencias de altas sobre dos entidades, con pocos alias (variantes de mayúsculas, tildes y espacios), los cinco tipos, las dos monedas y pocos dígitos (incluido «sin dígitos»).
 - **Oráculo independiente:** un modelo en memoria, una lista de cuentas aceptadas que se recorre completa en cada alta. No usa la normalización ni las restricciones de producción.
 - **Contraejemplo mínimo:** `Débito` y luego `DÉBITO ` en la misma entidad: la segunda se rechaza. Las mismas en dos entidades distintas: las dos se aceptan.
