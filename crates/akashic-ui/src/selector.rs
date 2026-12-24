@@ -104,7 +104,7 @@ impl Selector {
         let shown = self.shown();
         let trigger = div().id("field").track_scroll(&self.field).cursor_pointer();
         let trigger = trigger.flex().items_center().min_h(px(CONTROL_HEIGHT));
-        let trigger = trigger.w_full().px(px(padding)).bg(Tea::CARD);
+        let trigger = trigger.w_full().p(px(padding)).bg(Tea::CARD);
         let trigger = trigger.border(ring).border_color(edge);
         let trigger = trigger.rounded(px(BUTTON_RADIUS)).text_color(ink);
         trigger
@@ -200,12 +200,13 @@ impl Render for Selector {
 #[cfg(test)]
 mod tests {
     use super::{Choice, Selector};
+    use crate::metrics::SPACING;
     use gpui_kit::{
         App, AppContext, Context, Entity, IntoElement, ParentElement, Render, Role, Styled,
         TestAppContext, VisualTestContext, Window, base::Root, base::test_support, div, px,
         test::TestWindowExt,
     };
-    use gpui_kit::{Modifiers, point};
+    use gpui_kit::{Bounds, Modifiers, Pixels, point};
 
     struct Pair {
         first: Entity<Selector>,
@@ -298,6 +299,30 @@ mod tests {
 
     fn value(selector: &Entity<Selector>, cx: &App) -> Option<String> {
         selector.read(cx).value().map(str::to_string)
+    }
+
+    /// The bounds of a field and of the text it shows.
+    fn measures(window: &mut Window, cx: &mut App, id: &'static str) -> [Bounds<Pixels>; 2] {
+        draw(window, cx);
+        let field = window.find(id);
+        let texts = test_support::texts(window);
+        let shown = texts
+            .iter()
+            .find(|text| text.text() == "Elegí" && text.path().starts_with(field.path()));
+        [field.bounds(), shown.unwrap().bounds()]
+    }
+
+    #[gpui_kit::test]
+    fn el_campo_mide_como_uno_de_texto_con_y_sin_foco(cx: &mut TestAppContext) {
+        let (_, _, cx) = pair(cx, 3);
+        cx.update(|w, cx| {
+            let [field, text] = measures(w, cx, "dos");
+            let around = 2. * (SPACING[1] + 1.);
+            assert_eq!(field.size.height, text.size.height + px(around));
+            keys(w, cx, &["tab"]);
+            assert!(focused(w, "dos"));
+            assert_eq!(measures(w, cx, "dos"), [field, text]);
+        });
     }
 
     #[gpui_kit::test]
