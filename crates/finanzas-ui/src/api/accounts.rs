@@ -18,7 +18,7 @@ pub(crate) enum Source {
 }
 
 pub(crate) fn list(base_url: &str, token: &dyn TokenSource) -> Result<Vec<Account>, ApiError> {
-    let response = entities::send(base_url, token, Method::GET, "accounts", None)?;
+    let response = entities::send(base_url, token, Method::GET, "accounts", |request| request)?;
     match response.status() {
         StatusCode::OK => response.json().map_err(|_| ApiError::Body),
         StatusCode::UNAUTHORIZED => Err(ApiError::Rejected),

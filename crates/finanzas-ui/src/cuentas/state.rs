@@ -90,14 +90,14 @@ impl Submission {
         idle
     }
 
-    pub(crate) fn finish(&mut self, result: Result<Entity, ApiError>) -> Result<Entity, Field> {
+    /// Ends a submission: a failure keeps its message and returns the field to focus.
+    pub(crate) fn finish<T, F>(&mut self, result: Result<T, (String, F)>) -> Result<T, F> {
         match result {
-            Ok(entity) => {
+            Ok(saved) => {
                 *self = Self::Idle;
-                Ok(entity)
+                Ok(saved)
             }
-            Err(error) => {
-                let (message, field) = failure(error);
+            Err((message, field)) => {
                 *self = Self::Failed(message);
                 Err(field)
             }
@@ -105,7 +105,7 @@ impl Submission {
     }
 }
 
-fn failure(error: ApiError) -> (String, Field) {
+pub(crate) fn entity_failure(error: ApiError) -> (String, Field) {
     match error {
         ApiError::Invalid(detail, field) => match field.as_deref() {
             Some("name") => (detail, Field::Name),
@@ -136,7 +136,8 @@ mod tests {
         assert!(state.start());
         assert_eq!(state, Submission::Saving);
         assert!(!state.start());
-        assert_eq!(state.finish(Ok(banco())), Ok(banco()));
+        let saved = Ok::<_, (String, Field)>(banco());
+        assert_eq!(state.finish(saved), Ok(banco()));
         assert_eq!(state, Submission::Idle);
         let invalid = |field: Option<&str>| {
             ApiError::Invalid("Revisá el dato.".into(), field.map(String::from))
@@ -163,7 +164,8 @@ mod tests {
             ),
         ] {
             assert!(state.start());
-            assert_eq!(state.finish(Err(error)), Err(field));
+            let failed = Err::<Entity, _>(entity_failure(error));
+            assert_eq!(state.finish(failed), Err(field));
             assert_eq!(state, Submission::Failed(message.into()));
             assert!(state.start(), "se puede reintentar tras un error");
             state = Submission::Idle;

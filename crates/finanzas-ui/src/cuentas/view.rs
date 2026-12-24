@@ -130,7 +130,10 @@ impl CuentasView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match self.submission.finish(result) {
+        match self
+            .submission
+            .finish(result.map_err(state::entity_failure))
+        {
             Ok(entity) => {
                 self.notice = Some(texts::saved(&entity.name));
                 if !self.state.add(entity) {
