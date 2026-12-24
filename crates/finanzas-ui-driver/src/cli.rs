@@ -9,7 +9,7 @@ impl<'a> Cli<'a> {
     pub fn parse(args: &'a [&'a str]) -> Result<Self, &'static str> {
         let (width, steps) = match args {
             ["--width", value, rest @ ..] => (value.parse().map_err(|_| "ancho inválido")?, rest),
-            _ => (1024, args),
+            _ => (1280, args),
         };
         if width == 0 || steps.is_empty() {
             return Err("se requiere ancho positivo y pasos o --interactive");
@@ -42,7 +42,9 @@ mod tests {
         let cli = Cli::parse(&["--width", "640", "goto", "inicio"]).unwrap();
         assert_eq!(cli.width, 640);
         assert_eq!(cli.steps, ["goto", "inicio"]);
-        assert!(Cli::parse(&["--interactive"]).unwrap().steps.is_empty());
+        let cli = Cli::parse(&["--interactive"]).unwrap();
+        assert_eq!(cli.width, 1280);
+        assert!(cli.steps.is_empty());
         for width in ["0", "-1", "abc"] {
             assert!(Cli::parse(&["--width", width, "--interactive"]).is_err());
         }

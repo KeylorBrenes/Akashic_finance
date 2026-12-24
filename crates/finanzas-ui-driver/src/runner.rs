@@ -1,8 +1,8 @@
-use crate::file_token::FileToken;
+use crate::{file_token::FileToken, window::HeadlessWindow};
 use finanzas_ui::shell;
 use finanzas_ui_driver::step::Step;
 use gpui_kit::{base::test_support, test::TestWindowExt, *};
-use std::{fs, time::Duration};
+use std::{fs, io::ErrorKind, time::Duration};
 use std::{path::PathBuf, sync::Arc};
 
 pub struct Runner {
@@ -10,7 +10,7 @@ pub struct Runner {
     token: Arc<FileToken>,
     width: u32,
     timeout: u64,
-    window: Option<VisualTestContext>,
+    window: Option<HeadlessWindow>,
 }
 
 impl Runner {
@@ -29,12 +29,10 @@ impl Runner {
         if let Goto(screen) = step {
             match screen {
                 "inicio" => {
-                    let mut app = TestAppContext::single();
-                    let window = app
-                        .add_window(|w, c| shell::root(self.url.clone(), self.token.clone(), w, c));
-                    let cx = VisualTestContext::from_window(window.into(), &app);
-                    cx.simulate_resize(size(px(self.width as f32), px(768.)));
-                    self.window = Some(cx);
+                    let size = size(px(self.width as f32), px(800.));
+                    let (url, token) = (self.url.clone(), self.token.clone());
+                    let window = HeadlessWindow::open(size, |w, c| shell::root(url, token, w, c))?;
+                    self.window = Some(window);
                 }
                 "cuentas" => {
                     let cx = self.window.as_mut().ok_or("falta goto inicio")?;
@@ -59,10 +57,10 @@ impl Runner {
                     true
                 }
                 Wait(ms) => {
-                    cx.executor().advance_clock(Duration::from_millis(ms));
+                    cx.advance_clock(Duration::from_millis(ms));
                     true
                 }
-                Shot(name) => return shot(name, texts).map_err(|e| e.to_string()),
+                Shot(name) => return shot(cx, name, texts),
                 _ => return Err("control o tecla no disponible".into()),
             };
             if ready {
@@ -72,7 +70,7 @@ impl Runner {
                 return Err("se agotó la espera".into());
             }
             let delta = remaining.min(50);
-            cx.executor().advance_clock(Duration::from_millis(delta));
+            cx.advance_clock(Duration::from_millis(delta));
             remaining -= delta;
         }
         cx.run_until_parked();
@@ -143,28 +141,39 @@ fn operate(w: &mut Window, c: &mut App, name: &str, fill: Option<&str>) -> Resul
     Ok(())
 }
 
-fn shot(name: &str, texts: Vec<(String, String)>) -> std::io::Result<String> {
+fn shot(
+    window: &mut HeadlessWindow,
+    name: &str,
+    texts: Vec<(String, String)>,
+) -> Result<String, String> {
     let dir = std::env::temp_dir().join("finanzas-ui-driver");
-    fs::create_dir_all(&dir)?;
-    let path = dir.join(format!("{name}.txt"));
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(format!("{name}.png"));
+    match fs::remove_file(&path) {
+        Err(e) if e.kind() != ErrorKind::NotFound => return Err(e.to_string()),
+        _ => {}
+    }
     let body: String = texts
         .into_iter()
         .map(|(id, t)| format!("{id}: {t}\n"))
         .collect();
-    fs::write(&path, body)?;
+    fs::write(dir.join(format!("{name}.txt")), body).map_err(|e| e.to_string())?;
+    let image = window.capture(Window::render_to_image)?;
+    image.save(&path).map_err(|e| e.to_string())?;
     Ok(format!(" {}", path.display()))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Runner, Step};
+    use super::{HeadlessWindow, Runner, Step};
     use gpui_kit::{
         Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Styled,
-        TestAppContext, TestSupportExt, VisualTestContext, Window, div, px, size,
+        TestSupportExt, Window, div, px, size,
     };
     use std::{
         io::{BufRead, BufReader, Read, Write},
         net::TcpListener,
+        path::Path,
         thread,
     };
 
@@ -376,9 +385,12 @@ mod tests {
         let (mut runner, server, file) = on_accounts(800);
         let name = file.path().file_name().unwrap().to_str().unwrap();
         let shot = runner.run(Step::Shot(name)).unwrap();
-        let path = shot.strip_prefix(' ').unwrap();
-        let body = std::fs::read_to_string(path).unwrap();
-        std::fs::remove_file(path).unwrap();
+        let image = Path::new(shot.strip_prefix(' ').unwrap());
+        assert!(shot.ends_with(&format!("{name}.png")), "{shot}");
+        let texts = image.with_file_name(format!("{name}.txt"));
+        let body = std::fs::read_to_string(&texts).unwrap();
+        std::fs::remove_file(image).unwrap();
+        std::fs::remove_file(texts).unwrap();
         assert!(body.contains("app-title: Akashic · Finanzas\n"), "{body}");
         assert!(body.contains("api-status: Conectado a la API"), "{body}");
         assert_eq!(
@@ -388,6 +400,27 @@ mod tests {
         runner.run(Step::Goto("cuentas")).unwrap();
         runner.run(Step::Expect("Banco Uno")).unwrap();
         server.join().unwrap();
+    }
+
+    #[test]
+    fn una_captura_imposible_falla_y_borra_la_anterior() {
+        let (mut runner, server, file) = on_accounts(800);
+        let name = file.path().file_name().unwrap().to_str().unwrap();
+        let shot = runner.run(Step::Shot(name)).unwrap();
+        let image = Path::new(shot.strip_prefix(' ').unwrap());
+        assert!(image.exists());
+        runner.run(Step::Goto("cuentas")).unwrap();
+        runner.run(Step::Expect("Banco Uno")).unwrap();
+        server.join().unwrap();
+        runner.width = 1_000_000;
+        runner.run(Step::Goto("inicio")).unwrap();
+        let error = runner.run(Step::Shot(name)).unwrap_err();
+        assert!(
+            error.starts_with("no se pudo dibujar la ventana: "),
+            "{error}"
+        );
+        assert!(!image.exists());
+        std::fs::remove_file(image.with_file_name(format!("{name}.txt"))).unwrap();
     }
 
     #[test]
@@ -430,11 +463,10 @@ mod tests {
                 )
             }
         }
-        let mut app = TestAppContext::single();
-        let window = app.add_window(|_, cx| HiddenControl(cx.focus_handle()));
-        let cx = VisualTestContext::from_window(window.into(), &app);
-        cx.simulate_resize(size(px(100.), px(100.)));
-        runner.window = Some(cx);
+        let window = HeadlessWindow::open(size(px(100.), px(100.)), |_, cx| {
+            HiddenControl(cx.focus_handle())
+        });
+        runner.window = Some(window.unwrap());
         let hidden = runner.run(Step::Click("agregar-entidad"));
         assert_eq!(
             hidden,
