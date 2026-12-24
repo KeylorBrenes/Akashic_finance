@@ -1,4 +1,4 @@
-use finanzas_contract::{HealthResponse, Problem, ReadyResponse};
+use finanzas_contract::{Account, HealthResponse, Problem, ReadyResponse};
 use proptest::prelude::*;
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -21,4 +21,23 @@ proptest! {
         assert_eq!(serde_json::to_value(&problem).unwrap()["type"], problem.kind);
         roundtrip(problem);
     }
+}
+
+#[test]
+fn una_cuenta_sin_digitos_ni_buzon_conserva_sus_siete_claves() {
+    let cuenta = Account {
+        id: "7".into(),
+        entity_id: "3".into(),
+        alias: "Monedero".into(),
+        kind: "digital_wallet".into(),
+        currency: "CRC".into(),
+        last4: None,
+        mailbox: None,
+    };
+    let json = serde_json::json!({
+        "id":"7","entity_id":"3","alias":"Monedero","kind":"digital_wallet",
+        "currency":"CRC","last4":null,"mailbox":null
+    });
+    assert_eq!(serde_json::to_value(&cuenta).unwrap(), json);
+    roundtrip(cuenta);
 }

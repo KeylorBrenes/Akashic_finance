@@ -108,7 +108,7 @@ fn validate(request: NewEntity) -> Result<ValidEntity, ValidationError> {
 /// The form a sender is compared and stored in, or `None` if it is not a plain ASCII mailbox.
 /// The whole address takes up to 254 bytes, which also keeps it within a key, and each domain
 /// label up to 63. The local part has no limit of its own.
-fn normalize_address(written: &str) -> Option<String> {
+pub(super) fn normalize_address(written: &str) -> Option<String> {
     let address = written.trim().to_ascii_lowercase();
     let (local, domain) = address.split_once('@')?;
     let valid =
@@ -157,8 +157,8 @@ fn conflict(address: &str) -> Response {
     )
 }
 
-fn unavailable(error: DbError) -> Response {
-    tracing::warn!(%error, "No se pudo completar la operación con entidades");
+pub(super) fn unavailable(error: DbError) -> Response {
+    tracing::warn!(%error, "No se pudo completar la operación con la base");
     problem::response(
         StatusCode::SERVICE_UNAVAILABLE,
         "about:blank",

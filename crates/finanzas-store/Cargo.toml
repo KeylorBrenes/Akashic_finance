@@ -7,3 +7,6 @@ edition.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
