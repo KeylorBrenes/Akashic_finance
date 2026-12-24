@@ -121,7 +121,7 @@ Brechas de control de los roles en Codex (06 §12, punto 3): los hooks de AES co
 - Migraciones: SQLx con versión de fecha y hora (`sqlx migrate add`), nunca el número siguiente a mano.
 - Experimentos en paralelo: apagados.
 - Aprobación humana de tareas verificadas: merge del PR con el informe del verificador publicado.
-- Prueba manual agéntica: API con `aes-probe.sh`; interfaz con `aes-probe.sh ui` por `AES_UI_DRIVER` y, en Windows, computer use de Claude Code con capturas.
+- Prueba manual agéntica: API con `aes-probe.sh`; interfaz con `aes-probe.sh ui` por `AES_UI_DRIVER`. Su paso `shot` guarda una imagen de la ventana (1280 × 800, el tamaño de las capturas aprobadas), sin abrir nada en el escritorio: el verificador la abre y la compara con la pantalla aprobada (CH-020). Para que el cliente se conecte, el driver necesita `FINANZAS_API_URL` y `FINANZAS_UI_TOKEN_FILE`. En Windows no hay imagen: computer use de Claude Code con capturas.
 - Servidores: `aes-servers.sh` / `aes-lock.sh`; puerto por defecto 5080 (`AES_PORT_5080`); cada arranque crea su propia base vacía y la borra al detenerse (`ci/manual-server.mjs`, CH-008).
 - RED: `ci/red-check.mjs` sobre el informe JSON de Playwright.
 - Comandos de verificación por ítem: `specs/<ID>/*.verify`.

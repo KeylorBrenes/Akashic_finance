@@ -38,7 +38,7 @@ Lo que queda por decidir aquí es **cómo se prueba** (el corredor de aceptació
 - **Unitarias y de integración:** `cargo test` (con `proptest` para propiedades; base temporal por prueba).
 - **Aceptación de la API:** **Playwright Test** (TypeScript) en `tests/acceptance/`, con su `request` contra el binario ya construido, etiquetas `@US-NNN` / `@US-NNN-AC-NN`. Así funcionan tal cual las herramientas de AES (RED confirmado, trazabilidad, `--grep`).
 - **Aceptación de la interfaz — driver (AES_UI_DRIVER):** un binario Rust del workspace (`finanzas-ui-driver`) que monta las **vistas reales** del cliente sobre la plataforma de prueba de GPUI (sin ventana), contra la API real, y ejecuta los pasos de `aes-probe.sh ui` (`goto`, `fill`, `click`, `expect`, `shot`) por identificador de elemento. Las pruebas de Playwright lo invocan como proceso. Corre igual en Windows y en la CI de Linux sin pantalla. EN-001 lo prueba con un flujo.
-- **Prueba manual agéntica en Windows:** computer use de Claude Code sobre la app compilada (capa 2 del brief), con capturas en el informe del verificador.
+- **Prueba manual agéntica en Windows:** computer use de Claude Code sobre la app compilada (capa 2 del brief), con capturas en el informe del verificador. En Linux no hace falta: desde CH-020 el paso `shot` del driver guarda una imagen de la ventana, dibujada sin pantalla (con GPU, o por software en la CI).
 
 ## Alternativas consideradas
 
