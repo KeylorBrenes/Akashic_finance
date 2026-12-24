@@ -377,6 +377,63 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn caben_cinco_cuentas_largas_en_una_ventana_de_1280_por_800(cx: &mut TestAppContext) {
+        macro_rules! account {
+            ($n:literal) => {
+                concat!(
+                    r#"{"id":""#,
+                    $n,
+                    r#"","entity_id":"7","kind":"digital_wallet","#,
+                    r#""alias":"Cuenta de gastos de la casa "#,
+                    $n,
+                    r#"","currency":"CRC","#,
+                    r#""last4":"4821","mailbox":"avisos-de-la-casa-"#,
+                    $n,
+                    r#"@ejemplo.cr"}"#
+                )
+            };
+        }
+        const FIVE: &str = concat!(
+            "[",
+            account!("1"),
+            ",",
+            account!("2"),
+            ",",
+            account!("3"),
+            ",",
+            account!("4"),
+            ",",
+            account!("5"),
+            "]"
+        );
+        let (url, stop) = serve(vec![
+            Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
+            Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
+            Reply::new("GET", "entities", 200, LISTED),
+            Reply::new("GET", "accounts", 200, FIVE),
+        ]);
+        let token = Arc::new(Source::new(Some("abc")));
+        let (_, cx) = cx.add_window_view(|w, cx| crate::shell::root(url, token, w, cx));
+        cx.simulate_resize(size(px(1280.), px(800.)));
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            w.click("nav-cuentas", cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            let shown = rendered(w, cx);
+            assert_eq!(shown.last().map(String::as_str), Some("a@b.c"));
+            let painted = test_support::texts(w);
+            assert!(painted.iter().all(|text| text.visible()), "{shown:?}");
+            let right = w.find("cuentas-tabla").bounds().right();
+            assert!(painted.last().unwrap().bounds().right() <= right);
+            assert!(shown.iter().any(|t| t == "avisos-de-la-casa-5@ejemplo.cr"));
+        });
+        assert_eq!(stop().len(), 4);
+    }
+
+    #[gpui_kit::test]
     fn muestra_entidades(cx: &mut TestAppContext) {
         let (url, stop) = serve(vec![
             Reply::new(
