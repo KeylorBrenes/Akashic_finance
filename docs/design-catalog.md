@@ -30,6 +30,13 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Un solo corte de ancho, `NARROW_WINDOW` (760 px): el Shell lo lee al dibujar y cambia el contenedor del menú, no sus controles | `finanzas-ui/src/shell.rs` | El foco y el orden de Tab se conservan al cruzarlo | ST-001 |
 | El driver abre las vistas en una ventana sin pantalla (`HeadlessWindow`, sobre `HeadlessAppContext`) con las fuentes del sistema y dibujo real, a escala 1. Sin dibujo, la ventana abre igual y solo falla `shot`, con su causa | `finanzas-ui-driver/src/window.rs` | `VisualTestContext` no admite un dibujo, y el verificador necesita ver la ventana | CH-020 |
 | Las pruebas de una captura comparan zonas lisas con los tokens, y dos capturas de la misma pantalla entre sí; nunca con imágenes guardadas | `tests/acceptance/CH-020.spec.ts`, `support/png.ts` | Las fuentes cambian de una máquina a otra | CH-020 |
+| Unicidad por restricción con nombre y columna normalizada (`accounts_alias` sobre `alias_key`, `accounts_identity`), y el error decidido por `constraint()`; `alias_key` se calcula en un solo lugar, al escribir | `migrations/20261224180249_create_accounts.sql`, `finanzas-store/src/accounts.rs` | Altas simultáneas sin consulta previa, y saber cuál de dos reglas chocó | US-003 |
+| Un 409 lleva `field` si el conflicto puede venir de más de un campo (amplía la regla de ST-001) | `finanzas-api/src/accounts.rs` | El cliente enfoca sin interpretar el mensaje | US-003 |
+| Todo campo de texto libre que pueda recibir un número de cuenta o tarjeta lo rechaza sin repetirlo ni registrarlo; el tipo de la petición no deriva `Debug` | `finanzas-api/src/accounts.rs`, `finanzas-contract/src/accounts.rs` | Un número completo no debe quedar guardado ni en un registro (D-17) | US-003 |
+| Lista para elegir: `Selector` sobre `gpui_kit::base::Select`, con el foco siempre en el campo. **Sin `content_focus_handle`**: al confirmar, deja el teclado en una lista ya cerrada | `akashic-ui/src/selector.rs` | La usarán también el alta de movimientos, las categorías y la moneda | US-003 |
+| El driver elige de una lista con `select <id> "<texto>"`, por los roles accesibles y no por ids internos | `finanzas-ui-driver/src/runner.rs` | Dos listas o dos opciones homónimas se distinguen por el texto que muestran | US-003 |
+| Lo que muestra una tabla lo decide una función pura (`rows`), con «—» para un dato ausente; la vista solo dibuja | `finanzas-ui/src/cuentas/state.rs`, `cuentas/table.rs` | Las vistas no tienen lógica | US-003 |
+| Un solo formulario abierto a la vez (`enum Form`); los formularios comparten campo, columna, pie y envío (`form.rs`, `Submission::finish`) | `finanzas-ui/src/cuentas/` | Dos formularios con el mismo comportamiento de teclado y de error | US-003 |
 
 ## Decidido no usar
 | Patrón o abstracción | Razón | Señal que haría reconsiderarlo | Desde |
@@ -47,6 +54,9 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Lista o constantes compartidas con los ids de los controles | Alguien tendría que ampliarla con cada control; la pantalla ya los registra | — | ST-001 |
 | Manejador propio de Tab en el Shell | `Root` de la biblioteca ya lo resuelve, también sin nada enfocado | — | ST-001 |
 | Preparar el dibujo del driver solo si hay un `shot` | Con `--interactive` no se sabe antes, y cuesta décimas de segundo por arranque | La suite de aceptación se acerca a su presupuesto | CH-020 |
+| Enum en el contrato para tipo y moneda de una cuenta | Un valor vacío o desconocido sería un 400 sin `field`, y el formulario necesita saber qué campo corregir | Un consumidor de la API que no sea el formulario | US-003 |
+| Validar o limitar lo que se escribe en el cliente | La API es la única autoridad; dos validaciones se separan con el tiempo | El dueño pide aviso mientras escribe | US-003 |
+| Formulario genérico por configuración | Dos formularios con campos distintos; lo común ya son funciones | Un tercero con la misma forma | US-003 |
 
 ## Cómo se aplica el nivel 1 en este proyecto
 - **Configuración:** solo por variables de entorno, leídas con una función pura de búsqueda (`Config::from_lookup`, `api_url_from`), sin `std::env` dentro de la lógica.
