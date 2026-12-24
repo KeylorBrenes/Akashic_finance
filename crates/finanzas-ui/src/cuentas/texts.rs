@@ -25,10 +25,15 @@ pub(crate) const SENDERS_HINT: &str = "Una dirección por línea.";
 pub(crate) const SAVE: &str = "Guardar";
 pub(crate) const CANCEL: &str = "Cancelar";
 pub(crate) const SAVING: &str = "Guardando…";
-const SAVE_FAILED: &str = "No pude guardar la entidad. Intentá de nuevo.";
+pub(crate) const SAVE_FAILED: &str = "No pude guardar la entidad. Intentá de nuevo.";
+pub(crate) const ACCOUNT_SAVE_FAILED: &str = "No pude guardar la cuenta. Intentá de nuevo.";
 
 pub(crate) fn saved(name: &str) -> String {
     format!("Entidad registrada: {name}")
+}
+
+pub(crate) fn account_saved(alias: &str) -> String {
+    format!("Cuenta registrada: {alias}")
 }
 
 pub(crate) fn kind_name(kind: &str) -> &str {
@@ -50,10 +55,11 @@ pub(crate) fn form_status(state: &Submission) -> Option<String> {
     }
 }
 
-pub(crate) fn save_error(error: &ApiError) -> String {
+/// `failed` says what could not be saved.
+pub(crate) fn save_error(error: &ApiError, failed: &str) -> String {
     match error {
-        ApiError::Network | ApiError::Http | ApiError::Body => SAVE_FAILED.into(),
-        ApiError::Invalid(detail, _) | ApiError::Conflict(detail) => detail.clone(),
+        ApiError::Network | ApiError::Http | ApiError::Body => failed.into(),
+        ApiError::Invalid(detail, _) | ApiError::Conflict(detail, _) => detail.clone(),
         ApiError::TokenUnavailable | ApiError::MissingToken | ApiError::Rejected => {
             error_message(Source::Entities, error)
         }
@@ -112,22 +118,26 @@ mod tests {
         );
         assert_eq!(saved("Banco"), "Entidad registrada: Banco");
         for error in [ApiError::Network, ApiError::Http, ApiError::Body] {
-            assert_eq!(save_error(&error), SAVE_FAILED);
+            assert_eq!(save_error(&error, SAVE_FAILED), SAVE_FAILED);
+            assert_eq!(save_error(&error, ACCOUNT_SAVE_FAILED), ACCOUNT_SAVE_FAILED);
         }
         assert_eq!(
-            save_error(&ApiError::Rejected),
+            save_error(&ApiError::Rejected, ACCOUNT_SAVE_FAILED),
             "La API rechazó el token de este cliente"
         );
         assert_eq!(
-            save_error(&ApiError::MissingToken),
+            save_error(&ApiError::MissingToken, SAVE_FAILED),
             error_message(Source::Entities, &ApiError::MissingToken)
         );
         assert_eq!(
-            save_error(&ApiError::TokenUnavailable),
+            save_error(&ApiError::TokenUnavailable, SAVE_FAILED),
             "No pude leer el llavero del sistema"
         );
-        assert_eq!(save_error(&ApiError::Conflict("c".into())), "c");
-        assert_eq!(save_error(&ApiError::Invalid("i".into(), None)), "i");
+        let conflict = ApiError::Conflict("c".into(), None);
+        assert_eq!(save_error(&conflict, SAVE_FAILED), "c");
+        let invalid = ApiError::Invalid("i".into(), None);
+        assert_eq!(save_error(&invalid, SAVE_FAILED), "i");
+        assert_eq!(account_saved("Diaria"), "Cuenta registrada: Diaria");
     }
 
     #[test]

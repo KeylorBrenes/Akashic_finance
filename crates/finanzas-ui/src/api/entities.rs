@@ -13,7 +13,7 @@ pub(crate) enum ApiError {
     Rejected,
     Network,
     Invalid(String, Option<String>),
-    Conflict(String),
+    Conflict(String, Option<String>),
     Http,
     Body,
 }
@@ -46,7 +46,10 @@ pub(super) fn created(response: Response) -> Result<Response, ApiError> {
             let problem = problem(response)?;
             Err(ApiError::Invalid(problem.detail, problem.field))
         }
-        StatusCode::CONFLICT => Err(ApiError::Conflict(problem(response)?.detail)),
+        StatusCode::CONFLICT => {
+            let problem = problem(response)?;
+            Err(ApiError::Conflict(problem.detail, problem.field))
+        }
         _ => Err(ApiError::Http),
     }
 }
@@ -205,6 +208,7 @@ pub(crate) mod tests {
                 conflict,
                 Err(ApiError::Conflict(
                     "La dirección a@b.c ya pertenece a otra entidad.".into(),
+                    None,
                 )),
             ),
             (503, "", Err(ApiError::Http)),

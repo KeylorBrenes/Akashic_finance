@@ -5,6 +5,12 @@ use crate::api::{
 };
 use finanzas_contract::{Account, Entity};
 
+impl Book {
+    pub(crate) fn add_account(&mut self, account: Account) {
+        self.accounts.push(account);
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub(crate) enum Listing {
     Loading,
@@ -74,6 +80,17 @@ pub(crate) enum Field {
     Save,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum AccountField {
+    Entity,
+    Alias,
+    Kind,
+    Currency,
+    Last4,
+    Mailbox,
+    Save,
+}
+
 #[derive(Debug, PartialEq)]
 pub(crate) enum Submission {
     Idle,
@@ -112,8 +129,33 @@ pub(crate) fn entity_failure(error: ApiError) -> (String, Field) {
             Some("senders") => (detail, Field::Senders),
             _ => (detail, Field::Save),
         },
-        ApiError::Conflict(detail) => (detail, Field::Senders),
-        other => (texts::save_error(&other), Field::Save),
+        ApiError::Conflict(detail, _) => (detail, Field::Senders),
+        other => (texts::save_error(&other, texts::SAVE_FAILED), Field::Save),
+    }
+}
+
+pub(crate) fn account_failure(error: ApiError) -> (String, AccountField) {
+    match error {
+        ApiError::Invalid(detail, field) | ApiError::Conflict(detail, field) => {
+            (detail, account_field(field.as_deref()))
+        }
+        other => {
+            let message = texts::save_error(&other, texts::ACCOUNT_SAVE_FAILED);
+            (message, AccountField::Save)
+        }
+    }
+}
+
+/// The field a Problem Details `field` names.
+fn account_field(name: Option<&str>) -> AccountField {
+    match name {
+        Some("entity_id") => AccountField::Entity,
+        Some("alias") => AccountField::Alias,
+        Some("kind") => AccountField::Kind,
+        Some("currency") => AccountField::Currency,
+        Some("last4") => AccountField::Last4,
+        Some("mailbox") => AccountField::Mailbox,
+        _ => AccountField::Save,
     }
 }
 
@@ -148,7 +190,7 @@ mod tests {
             (invalid(None), Field::Save, "Revisá el dato."),
             (invalid(Some("otro")), Field::Save, "Revisá el dato."),
             (
-                ApiError::Conflict("Ya existe.".into()),
+                ApiError::Conflict("Ya existe.".into(), None),
                 Field::Senders,
                 "Ya existe.",
             ),
@@ -170,6 +212,45 @@ mod tests {
             assert!(state.start(), "se puede reintentar tras un error");
             state = Submission::Idle;
         }
+    }
+
+    #[test]
+    fn cada_error_del_alta_de_cuenta_tiene_su_mensaje_y_su_campo() {
+        let failed = "No pude guardar la cuenta. Intentá de nuevo.";
+        let rejected = "La API rechazó el token de este cliente";
+        let at = |field: &str| Some(field.to_string());
+        for (field, expected) in [
+            (at("entity_id"), AccountField::Entity),
+            (at("alias"), AccountField::Alias),
+            (at("kind"), AccountField::Kind),
+            (at("currency"), AccountField::Currency),
+            (at("last4"), AccountField::Last4),
+            (at("mailbox"), AccountField::Mailbox),
+            (at("otro"), AccountField::Save),
+            (None, AccountField::Save),
+        ] {
+            for error in [ApiError::Invalid, ApiError::Conflict] {
+                let error = error("Corregí.".into(), field.clone());
+                assert_eq!(account_failure(error), ("Corregí.".into(), expected));
+            }
+        }
+        for (error, message) in [
+            (ApiError::Network, failed),
+            (ApiError::Http, failed),
+            (ApiError::Body, failed),
+            (ApiError::Rejected, rejected),
+        ] {
+            let expected = (message.to_string(), AccountField::Save);
+            assert_eq!(account_failure(error), expected);
+        }
+    }
+
+    #[test]
+    fn agrega_la_cuenta_al_final_de_las_de_su_entidad() {
+        let mut loaded = book(vec![banco()], vec![account("1", "a")]);
+        loaded.add_account(account("1", "b"));
+        let aliases: Vec<_> = rows(&loaded).into_iter().map(|r| r[1].clone()).collect();
+        assert_eq!(aliases, ["a", "b"]);
     }
 
     #[test]
@@ -279,6 +360,15 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn el_detalle_de_la_api_llega_intacto_y_un_campo_ajeno_va_a_guardar(
+            detail in ".{0,40}",
+            field in "[A-Z]{0,8}",
+        ) {
+            let error = ApiError::Conflict(detail.clone(), Some(field));
+            prop_assert_eq!(account_failure(error), (detail, AccountField::Save));
+        }
+
         #[test]
         fn cada_cuenta_sale_una_vez_y_toda_entidad_aparece(
             count in 0..5usize,
