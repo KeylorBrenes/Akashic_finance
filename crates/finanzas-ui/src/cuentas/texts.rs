@@ -11,15 +11,15 @@ pub(crate) const ADD: &str = "Agregar entidad";
 pub(crate) const FORM_TITLE: &str = "Nueva entidad";
 pub(crate) const NAME: &str = "Nombre";
 pub(crate) const SENDERS: &str = "Remitentes";
-pub(crate) const COLUMNS: [&str; 7] = [
-    ENTITY,
-    "Alias",
-    "Tipo",
-    "Moneda",
-    "Últimos 4",
-    "Buzón",
-    SENDERS,
-];
+pub(crate) const ADD_ACCOUNT: &str = "Agregar cuenta";
+pub(crate) const ACCOUNT_FORM_TITLE: &str = "Nueva cuenta";
+pub(crate) const ALIAS: &str = "Alias";
+pub(crate) const KIND: &str = "Tipo";
+pub(crate) const CURRENCY: &str = "Moneda";
+pub(crate) const LAST4: &str = "Últimos 4";
+pub(crate) const MAILBOX: &str = "Buzón (opcional)";
+pub(crate) const CHOOSE: &str = "Elegí";
+pub(crate) const COLUMNS: [&str; 7] = [ENTITY, ALIAS, KIND, CURRENCY, LAST4, "Buzón", SENDERS];
 pub(crate) const MISSING: &str = "—";
 pub(crate) const SENDERS_HINT: &str = "Una dirección por línea.";
 pub(crate) const SAVE: &str = "Guardar";

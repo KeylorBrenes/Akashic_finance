@@ -8,6 +8,7 @@ pub(crate) mod api {
 }
 pub mod config;
 pub(crate) mod cuentas {
+    mod account_form;
     pub(crate) mod form;
     mod state;
     mod table;
