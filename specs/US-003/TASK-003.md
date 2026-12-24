@@ -20,6 +20,13 @@ Contrato: `plan.md` («Contrato de escritorio y driver»); mensajes y decisiones
 | `finanzas-ui/src/cuentas/state.rs` | existente | `Submission::finish` para cualquier resultado; de `ApiError` a mensaje y campo de cuenta; `Book::add_account` |
 | `finanzas-ui/src/cuentas/texts.rs` | existente | Textos del formulario y del aviso |
 | `finanzas-ui/src/cuentas/view.rs` | existente | Qué formulario está abierto, y el envío |
+| `akashic-ui/src/selector.rs`: `option` | existente | El detalle de cada opción pasa a ser también su descripción accesible (`aria_description`) |
+| `finanzas-ui/src/cuentas/table.rs`: `SHARES` | existente | Más ancho para «Entidad» |
+
+**Ajustes de la verificación de TASK-002** (PR #106):
+- **Opciones homónimas:** un lector de pantalla debe distinguir dos entidades con el mismo nombre (D-09). El nombre accesible no cambia; los remitentes van en la descripción.
+- **Opción activa (F-4):** una prueba fija que solo la opción del cursor es la descendiente activa. Si las herramientas de prueba de `gpui-kit` no lo exponen, se dice en el informe y no se inventa otra vía.
+- **Columna «Entidad» (F-2):** una palabra de 11 letras, como «Cooperativa», no se parte a 1280 px. El ancho sale de Tipo, Moneda y Últimos 4, cuyos encabezados siguen en una línea; los siete siguen sumando 1. Una prueba lo fija. Las cinco cuentas de `caben_cinco_cuentas_largas…` siguen cabiendo.
 
 **Un formulario a la vez.** La vista tiene `Option<Form>`, con `enum Form { Entity(EntityForm), Account(AccountForm) }`. No hay dos `Option` ni un trait de formulario.
 
@@ -73,6 +80,8 @@ Si se registra una entidad con el listado cargado, la siguiente «Agregar cuenta
 | `cuentas/view.rs` y `api/entities.rs`: las que construyen `Conflict` | Igual |
 
 ## Plan de commits
+
+0. `fix(US-003)`: los ajustes de la verificación de TASK-002, con sus pruebas (≈ 5).
 
 1. `struct(US-003): compartir los campos y el envío entre formularios`
 2. `feat(US-003): enviar el alta de una cuenta` — `create`, estado, textos y pruebas (≈ 90).
