@@ -1,7 +1,7 @@
 use crate::{metrics::*, theme::RosaDeTe as Tea};
 use gpui_kit::{
-    AnyElement, App, Context, Deferred, Div, FocusHandle, FontWeight, InteractiveElement,
-    IntoElement, MouseDownEvent, ParentElement, Render, Role, ScrollHandle, SharedString, Stateful,
+    AnyElement, App, Context, Deferred, Div, FocusHandle, InteractiveElement, IntoElement,
+    MouseDownEvent, ParentElement, Render, Role, ScrollHandle, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Window,
     base::{
         Select, TestSupportExt, TestTextExt,
@@ -191,7 +191,6 @@ impl Render for Selector {
             .text_color(Tea::MUTED)
             .child(title.clone().test_text(title));
         let column = div().flex().flex_col().gap(px(SPACING[0]));
-        let column = column.font_weight(FontWeight::NORMAL);
         column
             .child(title)
             .child(div().on_action(up).on_action(down).child(select))
