@@ -138,10 +138,19 @@ fn validate_alias(alias: &str) -> Result<&str, ValidationError> {
         "El alias admite hasta 60 caracteres."
     } else if alias.chars().any(char::is_control) {
         "El alias tiene caracteres que no se pueden guardar."
+    } else if holds_account_number(alias) {
+        "El alias no puede llevar un número de cuenta o tarjeta."
     } else {
         return Ok(alias);
     };
     Err(error("alias", rejected))
+}
+
+/// Nine digits with no letter between them; no other character breaks the run.
+fn holds_account_number(alias: &str) -> bool {
+    alias
+        .split(char::is_alphabetic)
+        .any(|run| run.chars().filter(|c| c.is_numeric()).count() >= 9)
 }
 
 /// The message never repeats what was written: it may be a whole account or card number.
@@ -205,7 +214,7 @@ fn rejection(error: CreateAccountError) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use super::{KINDS, NewAccount, validate};
+    use super::{KINDS, NewAccount, ValidationError, error, validate};
     use proptest::prelude::*;
 
     fn request(last4: Option<String>, kind: &str) -> NewAccount {
@@ -219,7 +228,39 @@ mod tests {
         }
     }
 
+    fn with_alias(alias: &str) -> Result<finanzas_store::NewAccount, ValidationError> {
+        let mut written = request(Some("0382".into()), "savings");
+        written.alias = alias.into();
+        validate(written)
+    }
+
+    #[test]
+    fn el_alias_no_admite_nueve_cifras_sin_una_letra_entre_ellas() {
+        let rejected = error(
+            "alias",
+            "El alias no puede llevar un número de cuenta o tarjeta.",
+        );
+        for separator in ["", " ", "-", "/", "_", "—", "🙂"] {
+            let digits = |count| vec!["1"; count].join(separator);
+            assert!(with_alias(&digits(8)).is_ok(), "{separator:?}");
+            assert_eq!(
+                with_alias(&digits(9)).as_ref(),
+                Err(&rejected),
+                "{separator:?}"
+            );
+        }
+        assert!(with_alias("1234a56789").is_ok());
+    }
+
     proptest! {
+        #[test]
+        fn las_cifras_del_alias_se_cuentan_a_traves_de_cualquier_signo(
+            written in "([0-9١] ?[ ./_—🙂-]?){1,14}",
+        ) {
+            let digits = written.chars().filter(|c| "0123456789١".contains(*c)).count();
+            prop_assert_eq!(with_alias(&written).is_ok(), digits < 9);
+        }
+
         #[test]
         fn validar_texto_arbitrario_no_entra_en_panico(
             (entity_id, alias, kind, currency) in any::<(String, String, String, String)>(),
@@ -251,8 +292,8 @@ mod tests {
                 entity_id, alias, kind: kind.into(), currency, last4: Some(last4), mailbox,
             };
             let Ok(first) = validate(written) else {
-                // Only an alias made of spaces is rejected here.
-                return Err(TestCaseError::reject("blank alias"));
+                // Only a blank alias or one holding an account number is rejected here.
+                return Err(TestCaseError::reject("rejected alias"));
             };
             let again = validate(NewAccount {
                 entity_id: first.entity_id.to_string(),
