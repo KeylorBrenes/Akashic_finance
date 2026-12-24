@@ -1,4 +1,4 @@
-use crate::file_token::FileToken;
+use crate::{file_token::FileToken, window::HeadlessWindow};
 use finanzas_ui::shell;
 use finanzas_ui_driver::step::Step;
 use gpui_kit::{base::test_support, test::TestWindowExt, *};
@@ -10,7 +10,7 @@ pub struct Runner {
     token: Arc<FileToken>,
     width: u32,
     timeout: u64,
-    window: Option<VisualTestContext>,
+    window: Option<HeadlessWindow>,
 }
 
 impl Runner {
@@ -29,12 +29,10 @@ impl Runner {
         if let Goto(screen) = step {
             match screen {
                 "inicio" => {
-                    let mut app = TestAppContext::single();
-                    let window = app
-                        .add_window(|w, c| shell::root(self.url.clone(), self.token.clone(), w, c));
-                    let cx = VisualTestContext::from_window(window.into(), &app);
-                    cx.simulate_resize(size(px(self.width as f32), px(768.)));
-                    self.window = Some(cx);
+                    let size = size(px(self.width as f32), px(768.));
+                    let (url, token) = (self.url.clone(), self.token.clone());
+                    let window = HeadlessWindow::open(size, |w, c| shell::root(url, token, w, c))?;
+                    self.window = Some(window);
                 }
                 "cuentas" => {
                     let cx = self.window.as_mut().ok_or("falta goto inicio")?;
@@ -59,7 +57,7 @@ impl Runner {
                     true
                 }
                 Wait(ms) => {
-                    cx.executor().advance_clock(Duration::from_millis(ms));
+                    cx.advance_clock(Duration::from_millis(ms));
                     true
                 }
                 Shot(name) => return shot(name, texts).map_err(|e| e.to_string()),
@@ -72,7 +70,7 @@ impl Runner {
                 return Err("se agotó la espera".into());
             }
             let delta = remaining.min(50);
-            cx.executor().advance_clock(Duration::from_millis(delta));
+            cx.advance_clock(Duration::from_millis(delta));
             remaining -= delta;
         }
         cx.run_until_parked();
@@ -157,10 +155,10 @@ fn shot(name: &str, texts: Vec<(String, String)>) -> std::io::Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Runner, Step};
+    use super::{HeadlessWindow, Runner, Step};
     use gpui_kit::{
         Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Styled,
-        TestAppContext, TestSupportExt, VisualTestContext, Window, div, px, size,
+        TestSupportExt, Window, div, px, size,
     };
     use std::{
         io::{BufRead, BufReader, Read, Write},
@@ -430,11 +428,10 @@ mod tests {
                 )
             }
         }
-        let mut app = TestAppContext::single();
-        let window = app.add_window(|_, cx| HiddenControl(cx.focus_handle()));
-        let cx = VisualTestContext::from_window(window.into(), &app);
-        cx.simulate_resize(size(px(100.), px(100.)));
-        runner.window = Some(cx);
+        let window = HeadlessWindow::open(size(px(100.), px(100.)), |_, cx| {
+            HiddenControl(cx.focus_handle())
+        });
+        runner.window = Some(window.unwrap());
         let hidden = runner.run(Step::Click("agregar-entidad"));
         assert_eq!(
             hidden,
