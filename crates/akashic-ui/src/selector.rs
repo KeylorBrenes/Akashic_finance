@@ -369,6 +369,15 @@ mod tests {
             keys(w, cx, &["enter"]);
             assert_eq!(options(w)[2], ("Opción 2".to_string(), true));
             assert!(texts(w, cx).iter().any(|text| text == "detalle"));
+            // The driver finds an option under the field, and its texts under the option.
+            let field = w.find("uno").path().to_vec();
+            let option = w.within("uno").find(("option", 1_usize)).path().to_vec();
+            assert!(option.starts_with(&field));
+            let painted = test_support::texts(w);
+            for expected in ["Opción 1", "detalle"] {
+                let text = painted.iter().find(|text| text.text() == expected);
+                assert!(text.unwrap().path().starts_with(&option), "{expected}");
+            }
             w.within("uno").click(("option", 0_usize), cx);
             draw(w, cx);
             assert_eq!(value(&first, cx).as_deref(), Some("v0"));
