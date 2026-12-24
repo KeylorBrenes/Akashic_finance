@@ -1,6 +1,6 @@
 import { test as base, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { writeFile, rm } from 'node:fs/promises';
+import { mkdir, writeFile, rm } from 'node:fs/promises';
 import { stripVTControlCharacters } from 'node:util';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
@@ -18,11 +18,24 @@ export type Servicio = {
   url: string;
   crearBase(): Promise<void>;
   iniciar(opciones?: Opciones): Promise<void>;
+  carpetaTemporal: string;
+  lanzarCliente(opciones?: OpcionesCliente): Promise<Cliente>;
   abrirCliente(
     valor?: string | null,
     direccion?: string,
     ancho?: number,
-  ): Promise<(paso: string) => Promise<void>>;
+  ): Promise<(paso: string) => Promise<string>>;
+};
+type OpcionesCliente = {
+  valor?: string | null;
+  direccion?: string;
+  ancho?: number;
+  entorno?: Record<string, string>;
+};
+// The driver in interactive mode: one answer line per step, and its exit code once the input closes.
+export type Cliente = {
+  enviar(paso: string): Promise<string>;
+  cerrar(): Promise<number | null>;
 };
 
 export const test = base.extend<{ servicio: Servicio }>({
@@ -96,23 +109,55 @@ export const test = base.extend<{ servicio: Servicio }>({
       expect(server.exitCode).toBeNull();
     }
 
-    async function abrirCliente(valor: string | null = token, direccion = url, ancho?: number) {
+    // Each test has its own temporary folder, where the driver leaves its files.
+    const carpetaTemporal = info.outputPath('tmp');
+
+    async function lanzarCliente({
+      valor = token,
+      direccion = url,
+      ancho,
+      entorno,
+    }: OpcionesCliente = {}): Promise<Cliente> {
       if (valor !== null) await guardarToken(valor);
+      await mkdir(carpetaTemporal, { recursive: true });
       const driver = spawn(
         requireBinary('finanzas-ui-driver'),
         [...(ancho === undefined ? [] : ['--width', String(ancho)]), '--interactive'],
         {
-          env: { ...process.env, FINANZAS_API_URL: direccion, FINANZAS_UI_TOKEN_FILE: archivo },
+          env: {
+            ...process.env,
+            TMPDIR: carpetaTemporal,
+            FINANZAS_API_URL: direccion,
+            FINANZAS_UI_TOKEN_FILE: archivo,
+            ...entorno,
+          },
           stdio: ['pipe', 'pipe', 'inherit'],
         },
       );
       procesos.push(driver);
       const lines = createInterface({ input: driver.stdout })[Symbol.asyncIterator]();
+      const cerrado = once(driver, 'close');
       await once(driver, 'spawn');
+      return {
+        async enviar(paso) {
+          driver.stdin.write(paso + '\n');
+          const { value } = await lines.next();
+          return value ?? '';
+        },
+        async cerrar() {
+          driver.stdin.end();
+          const [codigo] = await cerrado;
+          return codigo as number | null;
+        },
+      };
+    }
+
+    async function abrirCliente(valor: string | null = token, direccion = url, ancho?: number) {
+      const cliente = await lanzarCliente({ valor, direccion, ancho });
       async function paso(command: string) {
-        driver.stdin.write(command + '\n');
-        const { value } = await lines.next();
-        expect(value, command).toMatch(/^ok /);
+        const linea = await cliente.enviar(command);
+        expect(linea, command).toMatch(/^ok /);
+        return linea;
       }
       await paso('goto inicio');
       return paso;
@@ -128,6 +173,8 @@ export const test = base.extend<{ servicio: Servicio }>({
         probarArranque,
         crearBase,
         iniciar,
+        carpetaTemporal,
+        lanzarCliente,
         abrirCliente,
       });
     } finally {
