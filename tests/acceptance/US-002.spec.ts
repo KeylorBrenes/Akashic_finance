@@ -2,12 +2,9 @@ import { expect, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { consultar } from './support/api';
 import { fallarEscrituras } from './support/database';
+import { alta, iniciar, marca, normalizada, registrar, type Entidad } from './support/entidades';
 import { test, type Servicio } from './support/fixture';
 
-type Entidad = { id: string; name: string; senders: string[] };
-
-const marca = () => randomUUID().replaceAll('-', '').slice(0, 10);
-const normalizada = (direccion: string) => direccion.trim().toLowerCase();
 const etiquetas = (criterio: string) => ({ tag: ['@US-002', '@US-002-' + criterio] });
 
 // Neither the order of the entities nor that of their senders is part of the contract.
@@ -24,31 +21,6 @@ const entidad = (name: string, senders: string[]): Entidad => ({
   name,
   senders,
 });
-
-async function iniciar(servicio: Servicio) {
-  await servicio.crearBase();
-  await servicio.iniciar();
-}
-
-function alta(
-  request: APIRequestContext,
-  servicio: Servicio,
-  data: { name: string; senders: string[] },
-  headers: Record<string, string> = { Authorization: 'Bearer ' + servicio.token },
-) {
-  return request.post(servicio.url + '/api/entities', { data, headers, maxRedirects: 0 });
-}
-
-async function registrar(
-  request: APIRequestContext,
-  servicio: Servicio,
-  name: string,
-  senders: string[],
-): Promise<Entidad> {
-  const respuesta = await alta(request, servicio, { name, senders });
-  expect(respuesta.status(), 'alta de ' + name).toBe(201);
-  return respuesta.json();
-}
 
 async function listar(request: APIRequestContext, servicio: Servicio) {
   const url = servicio.url + '/api/entities';
