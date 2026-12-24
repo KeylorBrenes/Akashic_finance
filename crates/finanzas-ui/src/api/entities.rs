@@ -1,7 +1,10 @@
 use super::client::client;
 use crate::token::TokenSource;
 use finanzas_contract::{Entity, NewEntity, Problem};
-use reqwest::{Method, StatusCode, blocking::Response};
+use reqwest::{
+    Method, StatusCode,
+    blocking::{RequestBuilder, Response},
+};
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum ApiError {
@@ -10,13 +13,13 @@ pub(crate) enum ApiError {
     Rejected,
     Network,
     Invalid(String, Option<String>),
-    Conflict(String),
+    Conflict(String, Option<String>),
     Http,
     Body,
 }
 
 pub(crate) fn list(base_url: &str, source: &dyn TokenSource) -> Result<Vec<Entity>, ApiError> {
-    let response = send(base_url, source, Method::GET, "entities", None)?;
+    let response = send(base_url, source, Method::GET, "entities", |request| request)?;
     match response.status() {
         StatusCode::OK => response.json().map_err(|_| ApiError::Body),
         StatusCode::UNAUTHORIZED => Err(ApiError::Rejected),
@@ -29,15 +32,24 @@ pub(crate) fn create(
     source: &dyn TokenSource,
     entity: &NewEntity,
 ) -> Result<Entity, ApiError> {
-    let response = send(base_url, source, Method::POST, "entities", Some(entity))?;
+    let request = |request: RequestBuilder| request.json(entity);
+    let response = send(base_url, source, Method::POST, "entities", request)?;
+    created(response)?.json().map_err(|_| ApiError::Body)
+}
+
+/// The answer to a registration when it was accepted; otherwise why it was not.
+pub(super) fn created(response: Response) -> Result<Response, ApiError> {
     match response.status() {
-        StatusCode::CREATED => response.json().map_err(|_| ApiError::Body),
+        StatusCode::CREATED => Ok(response),
         StatusCode::UNAUTHORIZED => Err(ApiError::Rejected),
         StatusCode::UNPROCESSABLE_ENTITY => {
             let problem = problem(response)?;
             Err(ApiError::Invalid(problem.detail, problem.field))
         }
-        StatusCode::CONFLICT => Err(ApiError::Conflict(problem(response)?.detail)),
+        StatusCode::CONFLICT => {
+            let problem = problem(response)?;
+            Err(ApiError::Conflict(problem.detail, problem.field))
+        }
         _ => Err(ApiError::Http),
     }
 }
@@ -47,7 +59,7 @@ pub(super) fn send(
     source: &dyn TokenSource,
     method: Method,
     resource: &str,
-    entity: Option<&NewEntity>,
+    body: impl FnOnce(RequestBuilder) -> RequestBuilder,
 ) -> Result<Response, ApiError> {
     let token = source
         .read()
@@ -58,11 +70,7 @@ pub(super) fn send(
     let request = client
         .request(method, format!("{base_url}/api/{resource}"))
         .bearer_auth(token);
-    let request = match entity {
-        Some(entity) => request.json(entity),
-        None => request,
-    };
-    request.send().map_err(|_| ApiError::Network)
+    body(request).send().map_err(|_| ApiError::Network)
 }
 
 fn problem(response: Response) -> Result<Problem, ApiError> {
@@ -200,6 +208,7 @@ pub(crate) mod tests {
                 conflict,
                 Err(ApiError::Conflict(
                     "La dirección a@b.c ya pertenece a otra entidad.".into(),
+                    None,
                 )),
             ),
             (503, "", Err(ApiError::Http)),

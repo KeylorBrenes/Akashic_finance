@@ -5,12 +5,16 @@ use gpui_kit::base::input::{InputAccessibility, InputEditorStyle, InputState, Te
 use gpui_kit::base::{Input, TestTextExt, Textarea};
 use gpui_kit::{prelude::*, *};
 
-actions!(entity_form, [NextField, PreviousField]);
+actions!(cuentas_form, [NextField, PreviousField]);
+
+/// The key context of every form of the screen: inside its fields, Tab moves on.
+const FIELDS_CONTEXT: &str = "CuentasForm";
 
 pub(crate) fn bind_keys(cx: &mut App) {
+    let inside = format!("{FIELDS_CONTEXT} > Input");
     cx.bind_keys([
-        KeyBinding::new("tab", NextField, Some("EntityForm > Input")),
-        KeyBinding::new("shift-tab", PreviousField, Some("EntityForm > Input")),
+        KeyBinding::new("tab", NextField, Some(&inside)),
+        KeyBinding::new("shift-tab", PreviousField, Some(&inside)),
     ]);
 }
 
@@ -26,7 +30,7 @@ pub(crate) fn senders_of(text: &str) -> Vec<String> {
     lines.map(str::to_owned).collect()
 }
 
-fn ink() -> InputEditorStyle {
+pub(crate) fn ink() -> InputEditorStyle {
     InputEditorStyle {
         foreground: Tea::INK.into(),
         caret: Tea::WINE.into(),
@@ -34,7 +38,11 @@ fn ink() -> InputEditorStyle {
     }
 }
 
-fn accessibility(role: Role, id: &'static str, label: &'static str) -> InputAccessibility {
+pub(crate) fn accessibility(
+    role: Role,
+    id: &'static str,
+    label: &'static str,
+) -> InputAccessibility {
     let named = InputAccessibility::new(Some(role)).with_label(Some(label.into()));
     named.with_accessibility_id(Some(id.into()))
 }
@@ -75,7 +83,7 @@ pub(crate) fn button(
     button.child(label.test_text(label))
 }
 
-fn field(
+pub(crate) fn field(
     id: &'static str,
     label: &'static str,
     focus: FocusHandle,
@@ -95,6 +103,38 @@ fn field(
     let frame = frame.focus(|s| s.border_color(Tea::WINE).border_2());
     let column = div().flex().flex_col().gap(px(SPACING[0]));
     column.child(label).child(frame.child(input))
+}
+
+/// The column of a form, under its title.
+pub(crate) fn column(title: &'static str) -> Div {
+    let heading = div()
+        .text_size(px(SUBHEADING_SIZE))
+        .font_weight(FontWeight::SEMIBOLD);
+    let form = div()
+        .flex()
+        .flex_col()
+        .gap(px(SPACING[3]))
+        .max_w(px(FORM_WIDTH));
+    form.key_context(FIELDS_CONTEXT)
+        .on_action(|_: &NextField, window, cx| window.focus_next(cx))
+        .on_action(|_: &PreviousField, window, cx| window.focus_prev(cx))
+        .child(heading.child(title.test_text(title)))
+}
+
+/// Ends a form with its status region, mounted even without a message, and its buttons.
+pub(crate) fn footer(
+    form: Div,
+    region: &'static str,
+    status: Option<String>,
+    buttons: [AnyElement; 2],
+) -> Div {
+    let message = status.clone().unwrap_or_default();
+    let region = div().id(region).test_support().text_color(Tea::WINE);
+    let region = region.role(Role::Status).aria_label(message);
+    let region =
+        region.children(status.map(|text| SharedString::from(text.clone()).test_text(text)));
+    let row = div().flex().flex_wrap().gap(px(SPACING[2]));
+    form.child(region).child(row.children(buttons))
 }
 
 impl EntityForm {
@@ -151,47 +191,25 @@ impl EntityForm {
         let name = (self.name.read(cx).focus_handle(cx), Input::new(&self.name));
         let senders = self.senders.read(cx).focus_handle(cx);
         let area = Textarea::new(&self.senders);
-        let message = status.clone().unwrap_or_default();
-        let region = div()
-            .id("entidad-estado")
-            .test_support()
-            .text_color(Tea::WINE);
-        let region = region.role(Role::Status).aria_label(message);
-        let region =
-            region.children(status.map(|text| SharedString::from(text.clone()).test_text(text)));
-        let title = div()
-            .text_size(px(SUBHEADING_SIZE))
-            .font_weight(FontWeight::SEMIBOLD);
-        let title = title.child(texts::FORM_TITLE.test_text(texts::FORM_TITLE));
-        let buttons = div().flex().flex_wrap().gap(px(SPACING[2]));
-        let (primary, secondary) = (Emphasis::Primary, Emphasis::Secondary);
-        let buttons = buttons.child(button(
+        let save = button(
             "guardar-entidad",
             texts::SAVE,
-            primary,
+            Emphasis::Primary,
             &self.save,
             save,
-        ));
-        let buttons = buttons.child(button(
+        );
+        let cancel = button(
             "cancelar-entidad",
             texts::CANCEL,
-            secondary,
+            Emphasis::Secondary,
             &self.cancel,
             cancel,
-        ));
-        let form = div()
-            .flex()
-            .flex_col()
-            .gap(px(SPACING[3]))
-            .max_w(px(FORM_WIDTH));
-        let form = form
-            .key_context("EntityForm")
-            .on_action(|_: &NextField, window, cx| window.focus_next(cx))
-            .on_action(|_: &PreviousField, window, cx| window.focus_prev(cx))
-            .child(title);
+        );
+        let form = column(texts::FORM_TITLE);
         let form = form.child(field("entidad-nombre", texts::NAME, name.0, name.1));
         let form = form.child(field("entidad-remitentes", texts::SENDERS, senders, area));
-        form.child(region).child(buttons)
+        let buttons = [save.into_any_element(), cancel.into_any_element()];
+        footer(form, "entidad-estado", status, buttons)
     }
 }
 
