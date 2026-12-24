@@ -13,6 +13,8 @@ pub const CONTROL_HEIGHT: f32 = 40.;
 pub const FORM_WIDTH: f32 = 480.;
 /// The share of a form's row taken by each short field.
 pub const SHORT_FIELD_SHARE: f32 = 0.26;
+/// A wider short field, so its label takes one line.
+pub const LAST4_FIELD_SHARE: f32 = 0.31;
 /// Narrower than this, the accounts table scrolls sideways.
 pub const ACCOUNTS_TABLE_WIDTH: f32 = 900.;
 /// A longer list of choices scrolls.

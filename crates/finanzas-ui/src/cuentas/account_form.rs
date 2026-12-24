@@ -135,12 +135,12 @@ impl AccountForm {
         save: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
         cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Div {
-        let short = || div().flex_none().w(relative(SHORT_FIELD_SHARE));
+        let short = |share| div().flex_none().w(relative(share));
         let row = div().flex().gap(px(SPACING[2]));
         let row = row.child(div().flex_1().min_w(px(0.)).child(self.kind.clone()));
-        let row = row.child(short().child(self.currency.clone()));
+        let row = row.child(short(SHORT_FIELD_SHARE).child(self.currency.clone()));
         let last4 = framed("cuenta-ultimos4", texts::LAST4, &self.last4, cx);
-        let row = row.child(short().child(last4));
+        let row = row.child(short(LAST4_FIELD_SHARE).child(last4));
         let save = form::button(
             "guardar-cuenta",
             texts::SAVE,

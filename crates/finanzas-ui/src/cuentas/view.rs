@@ -349,6 +349,7 @@ mod tests {
         },
         cuentas::texts,
     };
+    use akashic_ui::metrics::SPACING;
     use finanzas_contract::Entity as Saved;
     use gpui_kit::{
         App, Entity, ScrollDelta, TestAppContext, VisualTestContext, Window, base::test_support,
@@ -1178,6 +1179,27 @@ mod tests {
                     "{width}: {text:?} en {field:?}"
                 );
                 assert!(field.right() <= w.find("cuenta-moneda").bounds().left());
+                let [currency, last4] =
+                    ["cuenta-moneda", "cuenta-ultimos4"].map(|id| w.find(id).bounds());
+                // The test draws every letter wider than the screen does, so here the narrowest
+                // width is held to the ones measured on screen (Noto Sans, `BODY_SIZE`).
+                if width == 360. {
+                    let around = px(2. * (SPACING[1] + 1.));
+                    assert!(last4.size.width >= px(75.8), "Últimos 4: {last4:?}");
+                    assert!(
+                        field.size.width - around >= px(65.8),
+                        "Billetera: {field:?}"
+                    );
+                    return;
+                }
+                let line = |label: &str| {
+                    let text = texts.iter().find(|t| t.text() == label);
+                    text.unwrap().bounds().size.height
+                };
+                for label in ["Tipo", "Moneda", "Últimos 4"] {
+                    assert_eq!(line(label), line("Alias"), "{width}: {label}");
+                }
+                assert_eq!([currency.top(), last4.top()], [field.top(); 2], "{width}");
             });
         }
         assert_eq!(stop().len(), 4);
