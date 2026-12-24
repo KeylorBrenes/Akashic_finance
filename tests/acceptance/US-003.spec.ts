@@ -603,16 +603,26 @@ test(
 );
 
 test(
-  'AC-02 La API rechaza un alias con 9 o más cifras seguidas, aunque haya espacios, guiones o puntos, sin repetirlo ni anotarlo, y admite los demás',
+  'AC-02 La API rechaza un alias con 9 o más cifras seguidas, aunque entre ellas haya espacios o cualquier signo, sin repetirlo ni anotarlo, y admite los demás',
   deUS003('AC-02'),
   async ({ servicio, request }) => {
     await iniciar(servicio);
     const m = marca();
     const banco = await unaEntidad(request, servicio, m);
     const datos = { entity_id: banco.id, kind: 'savings', currency: 'CRC' };
-    const numeros = [NUMERO_LARGO, '98765 4321', '87654-3219', '76543.2198', '654 - 321.987'];
+    const numeros = [
+      NUMERO_LARGO,
+      '98765 4321',
+      '87654-3219',
+      '76543.2198',
+      '654 - 321.987',
+      '43210/9876',
+      '32109_8765',
+      '21098\u{2014}7654',
+      '1357/_ 24\u{2014}(68)*9',
+    ];
     // Neither what was written nor its digits put together.
-    const prohibidos = numeros.flatMap((numero) => [numero, numero.replace(/[ .-]/g, '')]);
+    const prohibidos = numeros.flatMap((numero) => [numero, numero.replace(/\D/g, '')]);
     for (const numero of numeros) {
       const alias = 'Cuenta ' + numero;
       const respuesta = await pedirAlta(request, servicio, { ...datos, alias, last4: '1111' });
