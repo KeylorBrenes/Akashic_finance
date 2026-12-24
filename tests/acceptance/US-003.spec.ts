@@ -33,6 +33,7 @@ const SIN_ENTIDAD = 'Elegí la entidad de la cuenta.';
 const SIN_ALIAS = 'Escribí el alias de la cuenta.';
 const ALIAS_LARGO = 'El alias admite hasta 60 caracteres.';
 const ALIAS_CONTROL = 'El alias tiene caracteres que no se pueden guardar.';
+const ALIAS_CON_NUMERO = 'El alias no puede llevar un número de cuenta o tarjeta.';
 const SIN_TIPO = 'Elegí el tipo de la cuenta.';
 const SIN_MONEDA = 'Elegí la moneda de la cuenta.';
 const SIN_DIGITOS = 'Escribí los últimos 4 dígitos. Solo una billetera digital puede no tenerlos.';
@@ -598,6 +599,52 @@ test(
     }
     const guardados = (await cuentas(request, servicio)).map(({ alias }) => alias);
     expect(guardados.sort()).toEqual([...aceptados].sort());
+  },
+);
+
+test(
+  'AC-02 La API rechaza un alias con 9 o más cifras seguidas, aunque entre ellas haya espacios o cualquier signo, sin repetirlo ni anotarlo, y admite los demás',
+  deUS003('AC-02'),
+  async ({ servicio, request }) => {
+    await iniciar(servicio);
+    const m = marca();
+    const banco = await unaEntidad(request, servicio, m);
+    const datos = { entity_id: banco.id, kind: 'savings', currency: 'CRC' };
+    const numeros = [
+      NUMERO_LARGO,
+      '98765 4321',
+      '87654-3219',
+      '76543.2198',
+      '654 - 321.987',
+      '43210/9876',
+      '32109_8765',
+      '21098\u{2014}7654',
+      '1357/_ 24\u{2014}(68)*9',
+    ];
+    // Neither what was written nor its digits put together.
+    const prohibidos = numeros.flatMap((numero) => [numero, numero.replace(/\D/g, '')]);
+    for (const numero of numeros) {
+      const alias = 'Cuenta ' + numero;
+      const respuesta = await pedirAlta(request, servicio, { ...datos, alias, last4: '1111' });
+      await invalida(respuesta, 'alias', ALIAS_CON_NUMERO, alias);
+      const cuerpo = await respuesta.text();
+      for (const prohibido of prohibidos) expect(cuerpo, alias).not.toContain(prohibido);
+    }
+    expect(await cuentas(request, servicio)).toEqual([]);
+
+    const admitidas: Cuenta[] = [];
+    for (const [i, alias] of ['SINPE 8888-7777', 'Visa 4821', 'Ref 1234a56789'].entries()) {
+      const creada = await crearCuenta(request, servicio, {
+        ...datos,
+        alias,
+        last4: `222${i}`,
+      });
+      expect(creada.alias).toBe(alias);
+      admitidas.push(creada);
+    }
+    expect(porId(await cuentas(request, servicio))).toEqual(porId(admitidas));
+    const registro = servicio.registro.join('\n');
+    for (const prohibido of prohibidos) expect(registro).not.toContain(prohibido);
   },
 );
 

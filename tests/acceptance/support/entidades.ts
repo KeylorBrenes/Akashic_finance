@@ -4,7 +4,13 @@ import type { Servicio } from './fixture';
 
 export type Entidad = { id: string; name: string; senders: string[] };
 
-export const marca = () => randomUUID().replaceAll('-', '').slice(0, 10);
+// Letters only (hex digits shifted to a-p): the marker goes into account aliases, which reject a
+// long run of digits (US-003, D-17).
+export const marca = () =>
+  randomUUID()
+    .replaceAll('-', '')
+    .slice(0, 10)
+    .replace(/./g, (c) => String.fromCharCode(97 + parseInt(c, 16)));
 export const normalizada = (direccion: string) => direccion.trim().toLowerCase();
 
 export async function iniciar(servicio: Servicio) {
