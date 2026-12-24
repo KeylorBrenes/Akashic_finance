@@ -1,0 +1,15 @@
+migrations/*_create_accounts.sql
+crates/finanzas-store/src/accounts.rs
+crates/finanzas-store/src/lib.rs
+crates/finanzas-store/tests/accounts.rs
+crates/finanzas-store/tests/common/mod.rs
+crates/finanzas-store/Cargo.toml
+crates/finanzas-contract/src/accounts.rs
+crates/finanzas-contract/src/lib.rs
+crates/finanzas-contract/tests/json.rs
+crates/finanzas-api/src/accounts.rs
+crates/finanzas-api/src/entities.rs
+crates/finanzas-api/src/lib.rs
+crates/finanzas-api/src/openapi.rs
+crates/finanzas-api/tests/routes.rs
+Cargo.lock
