@@ -72,3 +72,25 @@ While you write, run **only the criterion you are working on** (`--grep "@<ID>-A
 ## Denied actions and processes (all roles)
 - If the harness denies you an action (permission, hook or classifier), **do not try it another way or ask another agent to do it**. End with `BLOCKED` and state the exact action you need **from the human**.
 - Do not start stray servers or leave them running: the Playwright configuration starts and stops its own. Never stop processes you did not start.
+
+### Mandatory risk and property review
+At design, record approved behavior, applicable domains, invariants, generators,
+independent oracle and a counterexample in the existing technical plan. Include
+conservation and rounding, persistence, cancellation, retries and ordering where
+applicable. Escalate undefined behavior to the owner. Never infer the oracle from
+production code. For state changes compare sequences with a simpler reference model.
+At design and after staging all task changes, the orchestrator runs
+`python3 .claude/scripts/aes-risk.py <base-ref> "<approved behavior>"` from the
+task root. Pass each earlier or architect-identified domain via repeated
+`--raise-risk money|state|boundary|validation`. Keep the higher policy and
+union of signals. Recheck added scope before closing. Missing evidence blocks
+closure. For code without a meaningful property record why and obtain verifier
+agreement. For a boundary candidate the architect identifies an isolated local
+data transformation and synthetic inputs or records why inapplicable. The
+verifier confirms the decision. A candidate alone never launches a campaign.
+QA separates new behavior and defect reproducers (existing RED tool, expected
+reason mandatory) from preserved invariants (separate native test suite, may
+already pass). Never count baseline green as RED or skip a criterion. Investigate
+unexpected failures separately. Run both suites green on final code, persist
+minimal counterexamples and record the replay command. Verifier checks both
+reports, risk changes and independent expected results.

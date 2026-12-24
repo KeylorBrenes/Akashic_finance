@@ -40,6 +40,13 @@ for path in "$@"; do
   elif ! git show "$ref:$path" > "$copy" 2>/dev/null; then
     echo "FAIL [verify] $path does not exist in $ref."; fail=1; continue
   fi
+  expected=$(head -n 5 "$copy" | sed -n 's/^# aes: expected-red //p')
+  if [[ "$path" == *.adversarial.verify ]]; then
+    if [[ ! "$expected" =~ ^[A-Za-z0-9_.-]+$ ]] || grep -Eq '^#[[:space:]]*aes:[[:space:]]*no-red' "$copy"; then
+      echo "FAIL [verify] $path requires exactly one expected-red ID and cannot skip RED."
+      fail=1; continue
+    fi
+  fi
   if [[ "$mode" == "red" ]]; then
     reason=$(head -n 5 "$copy" | sed -n 's/^#[[:space:]]*aes:[[:space:]]*no-red[[:space:]]*//p' | head -n1)
     if [[ -n "$reason" ]]; then
@@ -59,6 +66,15 @@ for path in "$@"; do
   sed 's/^/   │ /' "$tmp/out" | tail -n 40
   if [[ $status -eq 127 ]] || grep -aiq 'command not found' "$tmp/out"; then
     echo "FAIL [verify] $path: missing command invalidates $mode evidence."; fail=1
+  elif [[ "$path" == *.adversarial.verify ]] && {
+    if [[ "$mode" == red ]]; then
+      [[ $status != 1 || "$(grep '^AES_ASSERT_' "$tmp/out")" != "AES_ASSERT_FAIL $expected" ]]
+    else
+      [[ "$(grep '^AES_ASSERT_' "$tmp/out")" != "AES_ASSERT_PASS $expected" ]]
+    fi
+  }; then
+    echo "FAIL [verify] $path missing or inconsistent $mode assertion evidence."
+    fail=1
   elif [[ "$mode" == "green" && $status -ne 0 ]]; then
     echo "FAIL [verify] $path had to pass and exited with code $status."; fail=1
   elif [[ "$mode" == "red" && $status -eq 0 ]]; then

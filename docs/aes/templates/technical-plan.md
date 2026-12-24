@@ -34,3 +34,12 @@
 ## To consolidate at close
 - Design catalogue:
 - ADR:
+
+## Risk and independent checks (05 §3.1)
+- Design signals and final diff signals, highest risk and reasons for escalation
+- Criterion, invariant, generated domain, independent oracle, minimal counterexample
+- Required RED cases and separate preserved properties with replay commands
+- Boundary candidate, isolated transformation or reason excluded, verifier decision
+- Independent report references, duplicate IDs, disputed expectations and resolution
+
+- For a changed input boundary, record P3 target, property, synthetic seeds, build command and task/closure evidence or the reason it does not apply.
