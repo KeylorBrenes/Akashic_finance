@@ -262,6 +262,7 @@ mod tests {
                 ),
                 ("GET /api/session", 200, r#"{"consumer":"escritorio"}"#),
                 ("GET /api/entities", 200, ENTITIES),
+                ("GET /api/accounts", 200, "[]"),
             ]
             .into_iter()
             .chain(writes)
@@ -298,7 +299,7 @@ mod tests {
         let file = token();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
-        let mut runner = Runner::new(url, 1000, 2000, Some(file.path().into()));
+        let mut runner = Runner::new(url, 1280, 2000, Some(file.path().into()));
         let writes = vec![
             ("POST /api/entities", 422, INVALID),
             ("POST /api/entities", 201, CREATED),
@@ -330,9 +331,9 @@ mod tests {
         runner.run(Step::Expect("uno@x.y")).unwrap();
         runner.run(Step::Absent("Cancelar")).unwrap();
         let bodies = server.join().unwrap();
-        assert_eq!(bodies[3], r#"{"name":"Banco Dos","senders":[]}"#);
+        assert_eq!(bodies[4], r#"{"name":"Banco Dos","senders":[]}"#);
         assert_eq!(
-            bodies[4],
+            bodies[5],
             r#"{"name":"Banco Dos","senders":["a@x.y","b@x.y"]}"#
         );
     }

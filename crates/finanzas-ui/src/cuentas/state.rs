@@ -1,22 +1,28 @@
 use super::texts;
-use crate::api::entities::ApiError;
-use finanzas_contract::Entity;
+use crate::api::{
+    accounts::{Book, Source},
+    entities::ApiError,
+};
+use finanzas_contract::{Account, Entity};
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum Listing {
     Loading,
     Retrying,
-    Loaded(Vec<Entity>),
-    Failed(ApiError),
+    Loaded(Book),
+    Failed(Source, ApiError),
 }
 
 impl Listing {
-    pub(crate) fn from_result(result: Result<Vec<Entity>, ApiError>) -> Self {
-        result.map(Self::Loaded).unwrap_or_else(Self::Failed)
+    pub(crate) fn from_result(result: Result<Book, (Source, ApiError)>) -> Self {
+        match result {
+            Ok(book) => Self::Loaded(book),
+            Err((source, error)) => Self::Failed(source, error),
+        }
     }
 
     pub(crate) fn retry(&mut self) -> bool {
-        let failed = matches!(self, Self::Failed(_));
+        let failed = matches!(self, Self::Failed(..));
         if failed {
             *self = Self::Retrying;
         }
@@ -25,11 +31,40 @@ impl Listing {
 
     pub(crate) fn add(&mut self, entity: Entity) -> bool {
         match self {
-            Self::Loaded(entities) => entities.push(entity),
+            Self::Loaded(book) => book.entities.push(entity),
             _ => return false,
         }
         true
     }
+}
+
+/// One table row: a text for each column of `texts::COLUMNS`.
+pub(crate) type Row = [String; 7];
+
+/// Entities in the order received, each with its accounts; one without accounts keeps a row.
+pub(crate) fn rows(book: &Book) -> Vec<Row> {
+    let of_entity = |entity: &Entity| {
+        let accounts = book.accounts.iter().filter(|a| a.entity_id == entity.id);
+        let mut rows: Vec<Row> = accounts.map(|a| row(entity, Some(a))).collect();
+        if rows.is_empty() {
+            rows.push(row(entity, None));
+        }
+        rows
+    };
+    book.entities.iter().flat_map(of_entity).collect()
+}
+
+fn row(entity: &Entity, account: Option<&Account>) -> Row {
+    let data = |value: Option<&str>| value.unwrap_or(texts::MISSING).to_string();
+    [
+        entity.name.clone(),
+        data(account.map(|a| a.alias.as_str())),
+        data(account.map(|a| texts::kind_name(&a.kind))),
+        data(account.map(|a| a.currency.as_str())),
+        data(account.and_then(|a| a.last4.as_deref())),
+        data(account.and_then(|a| a.mailbox.as_deref())),
+        entity.senders.join(", "),
+    ]
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -85,6 +120,7 @@ fn failure(error: ApiError) -> (String, Field) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     fn banco() -> Entity {
         Entity {
@@ -136,45 +172,133 @@ mod tests {
 
     #[test]
     fn agrega_la_entidad_solo_a_un_listado_cargado() {
-        let mut loaded = Listing::Loaded(vec![]);
+        let mut loaded = Listing::Loaded(book(vec![], vec![]));
         assert!(loaded.add(banco()));
-        assert_eq!(loaded, Listing::Loaded(vec![banco()]));
-        let mut failed = Listing::Failed(ApiError::Network);
+        assert_eq!(loaded, Listing::Loaded(book(vec![banco()], vec![])));
+        let mut failed = Listing::Failed(Source::Entities, ApiError::Network);
         assert!(!failed.add(banco()));
-        assert_eq!(failed, Listing::Failed(ApiError::Network));
+        assert_eq!(failed, Listing::Failed(Source::Entities, ApiError::Network));
     }
 
     #[test]
     fn transiciones_del_listado() {
-        let entity = Entity {
-            id: "1".into(),
-            name: "Banco".into(),
-            senders: vec!["a@b.c".into()],
-        };
+        let loaded = || book(vec![banco()], vec![account("1", "Diaria")]);
+        let empty = || book(vec![], vec![]);
+        let failed = |error| (Source::Accounts, error);
         let mut state = Listing::Loading;
         assert!(!state.retry());
         assert_eq!(
-            Listing::from_result(Ok(vec![entity])),
-            Listing::Loaded(vec![Entity {
-                id: "1".into(),
-                name: "Banco".into(),
-                senders: vec!["a@b.c".into()],
-            }])
+            Listing::from_result(Ok(loaded())),
+            Listing::Loaded(loaded())
         );
-        assert_eq!(Listing::from_result(Ok(vec![])), Listing::Loaded(vec![]));
+        assert_eq!(Listing::from_result(Ok(empty())), Listing::Loaded(empty()));
         assert_eq!(
-            Listing::from_result(Err(ApiError::Rejected)),
-            Listing::Failed(ApiError::Rejected)
+            Listing::from_result(Err(failed(ApiError::Rejected))),
+            Listing::Failed(Source::Accounts, ApiError::Rejected)
         );
-        state = Listing::from_result(Err(ApiError::Network));
-        assert!(matches!(state, Listing::Failed(_)));
+        state = Listing::from_result(Err(failed(ApiError::Network)));
+        assert!(matches!(state, Listing::Failed(..)));
         assert!(state.retry());
         assert_eq!(state, Listing::Retrying);
         assert!(!state.retry());
-        assert_eq!(
-            Listing::from_result(Err(ApiError::Body)),
-            Listing::Failed(ApiError::Body)
-        );
-        assert_eq!(Listing::from_result(Ok(vec![])), Listing::Loaded(vec![]));
+    }
+
+    fn book(entities: Vec<Entity>, accounts: Vec<Account>) -> Book {
+        Book { entities, accounts }
+    }
+
+    fn entity(id: &str, name: &str) -> Entity {
+        Entity {
+            id: id.into(),
+            name: name.into(),
+            senders: vec!["a@b.c".into(), "d@e.f".into()],
+        }
+    }
+
+    fn account(entity_id: &str, alias: &str) -> Account {
+        Account {
+            id: alias.into(),
+            entity_id: entity_id.into(),
+            alias: alias.into(),
+            kind: "debit_card".into(),
+            currency: "CRC".into(),
+            last4: Some("0382".into()),
+            mailbox: Some("yo@x.y".into()),
+        }
+    }
+
+    #[test]
+    fn decide_las_filas_de_la_tabla() {
+        let senders = "a@b.c, d@e.f";
+        let row = |entity: &str, alias: &str| {
+            [entity, alias, "Débito", "CRC", "0382", "yo@x.y", senders].map(String::from)
+        };
+        let none = |entity: &str| [entity, "—", "—", "—", "—", "—", senders].map(String::from);
+        let wallet = Account {
+            kind: "digital_wallet".into(),
+            currency: "USD".into(),
+            last4: None,
+            mailbox: None,
+            ..account("1", "Monedero")
+        };
+        let digital = [
+            "Banco",
+            "Monedero",
+            "Billetera digital",
+            "USD",
+            "—",
+            "—",
+            senders,
+        ]
+        .map(String::from);
+        let banco = || entity("1", "Banco");
+        for (entities, accounts, expected) in [
+            (vec![], vec![], vec![]),
+            (vec![banco()], vec![], vec![none("Banco")]),
+            (
+                vec![banco(), entity("2", "Wink")],
+                vec![account("2", "c"), account("1", "b"), account("1", "a")],
+                vec![row("Banco", "b"), row("Banco", "a"), row("Wink", "c")],
+            ),
+            (vec![banco()], vec![wallet], vec![digital]),
+            (
+                vec![banco(), entity("2", "Banco")],
+                vec![account("2", "c")],
+                vec![none("Banco"), row("Banco", "c")],
+            ),
+            (
+                vec![banco()],
+                vec![account("9", "huérfana")],
+                vec![none("Banco")],
+            ),
+        ] {
+            assert_eq!(rows(&book(entities, accounts)), expected);
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn cada_cuenta_sale_una_vez_y_toda_entidad_aparece(
+            count in 0..5usize,
+            owners in proptest::collection::vec(0..7usize, 0..12),
+        ) {
+            let entities = (0..count).map(|i| entity(&i.to_string(), &format!("e{i}")));
+            let accounts = owners
+                .iter()
+                .enumerate()
+                .map(|(n, owner)| account(&owner.to_string(), &format!("c{n}")));
+            let rows = rows(&book(entities.collect(), accounts.collect()));
+            for i in 0..count {
+                let name = format!("e{i}");
+                prop_assert!(rows.iter().any(|row| row[0] == name));
+            }
+            for (n, owner) in owners.iter().enumerate() {
+                let alias = format!("c{n}");
+                let found: Vec<_> = rows.iter().filter(|row| row[1] == alias).collect();
+                prop_assert_eq!(found.len(), usize::from(*owner < count));
+                let entity = format!("e{owner}");
+                prop_assert!(found.iter().all(|row| row[0] == entity));
+            }
+        }
     }
 }

@@ -1,5 +1,5 @@
 use super::state::{Listing, Submission};
-use crate::api::entities::ApiError;
+use crate::api::{accounts::Source, entities::ApiError};
 
 pub(crate) const TITLE: &str = "Cuentas y entidades";
 pub(crate) const PRIVACY: &str = "Tus cuentas son privadas. No tengo acceso a ellas.";
@@ -11,6 +11,16 @@ pub(crate) const ADD: &str = "Agregar entidad";
 pub(crate) const FORM_TITLE: &str = "Nueva entidad";
 pub(crate) const NAME: &str = "Nombre";
 pub(crate) const SENDERS: &str = "Remitentes";
+pub(crate) const COLUMNS: [&str; 7] = [
+    ENTITY,
+    "Alias",
+    "Tipo",
+    "Moneda",
+    "Últimos 4",
+    "Buzón",
+    SENDERS,
+];
+pub(crate) const MISSING: &str = "—";
 pub(crate) const SENDERS_HINT: &str = "Una dirección por línea.";
 pub(crate) const SAVE: &str = "Guardar";
 pub(crate) const CANCEL: &str = "Cancelar";
@@ -19,6 +29,17 @@ const SAVE_FAILED: &str = "No pude guardar la entidad. Intentá de nuevo.";
 
 pub(crate) fn saved(name: &str) -> String {
     format!("Entidad registrada: {name}")
+}
+
+pub(crate) fn kind_name(kind: &str) -> &str {
+    match kind {
+        "savings" => "Ahorro",
+        "checking" => "Corriente",
+        "credit_card" => "Crédito",
+        "debit_card" => "Débito",
+        "digital_wallet" => "Billetera digital",
+        other => other,
+    }
 }
 
 pub(crate) fn form_status(state: &Submission) -> Option<String> {
@@ -34,7 +55,7 @@ pub(crate) fn save_error(error: &ApiError) -> String {
         ApiError::Network | ApiError::Http | ApiError::Body => SAVE_FAILED.into(),
         ApiError::Invalid(detail, _) | ApiError::Conflict(detail) => detail.clone(),
         ApiError::TokenUnavailable | ApiError::MissingToken | ApiError::Rejected => {
-            error_message(error)
+            error_message(Source::Entities, error)
         }
     }
 }
@@ -42,26 +63,44 @@ pub(crate) fn save_error(error: &ApiError) -> String {
 pub(crate) fn status(state: &Listing) -> Option<String> {
     match state {
         Listing::Loading | Listing::Retrying => Some(LOADING.into()),
-        Listing::Failed(error) => Some(error_message(error)),
-        Listing::Loaded(entities) if entities.is_empty() => Some(EMPTY.into()),
+        Listing::Failed(source, error) => Some(error_message(*source, error)),
+        Listing::Loaded(book) if book.entities.is_empty() => Some(EMPTY.into()),
         Listing::Loaded(_) => None,
     }
 }
 
-fn error_message(error: &ApiError) -> String {
+fn error_message(source: Source, error: &ApiError) -> String {
     match error {
         ApiError::TokenUnavailable => "No pude leer el llavero del sistema".into(),
         ApiError::MissingToken => {
             "Falta el token de este cliente. Guárdalo con: akashic-desktop guardar-token".into()
         }
         ApiError::Rejected => "La API rechazó el token de este cliente".into(),
-        _ => "No pude cargar las entidades. Intentá de nuevo.".into(),
+        _ => match source {
+            Source::Entities => "No pude cargar las entidades. Intentá de nuevo.".into(),
+            Source::Accounts => "No pude cargar las cuentas. Intentá de nuevo.".into(),
+        },
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::accounts::Book;
+
+    #[test]
+    fn nombra_cada_tipo_y_deja_tal_cual_el_desconocido() {
+        for (kind, name) in [
+            ("savings", "Ahorro"),
+            ("checking", "Corriente"),
+            ("credit_card", "Crédito"),
+            ("debit_card", "Débito"),
+            ("digital_wallet", "Billetera digital"),
+            ("Savings", "Savings"),
+        ] {
+            assert_eq!(kind_name(kind), name);
+        }
+    }
 
     #[test]
     fn mensajes_del_formulario() {
@@ -81,7 +120,7 @@ mod tests {
         );
         assert_eq!(
             save_error(&ApiError::MissingToken),
-            error_message(&ApiError::MissingToken)
+            error_message(Source::Entities, &ApiError::MissingToken)
         );
         assert_eq!(
             save_error(&ApiError::TokenUnavailable),
@@ -95,7 +134,11 @@ mod tests {
     fn mensajes_del_listado() {
         assert_eq!(status(&Listing::Loading), Some(LOADING.into()));
         assert_eq!(status(&Listing::Retrying), Some(LOADING.into()));
-        assert_eq!(status(&Listing::Loaded(vec![])), Some(EMPTY.into()));
+        let empty = Book {
+            entities: vec![],
+            accounts: vec![],
+        };
+        assert_eq!(status(&Listing::Loaded(empty)), Some(EMPTY.into()));
         for (error, expected) in [
             (
                 ApiError::TokenUnavailable,
@@ -122,7 +165,21 @@ mod tests {
                 "No pude cargar las entidades. Intentá de nuevo.",
             ),
         ] {
-            assert_eq!(status(&Listing::Failed(error)), Some(expected.into()));
+            let failed = Listing::Failed(Source::Entities, error);
+            assert_eq!(status(&failed), Some(expected.into()));
+        }
+        let accounts = "No pude cargar las cuentas. Intentá de nuevo.";
+        for (error, expected) in [
+            (ApiError::Network, accounts),
+            (ApiError::Http, accounts),
+            (ApiError::Body, accounts),
+            (
+                ApiError::Rejected,
+                "La API rechazó el token de este cliente",
+            ),
+        ] {
+            let failed = Listing::Failed(Source::Accounts, error);
+            assert_eq!(status(&failed), Some(expected.into()));
         }
     }
 }
