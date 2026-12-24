@@ -45,6 +45,36 @@ async fn ocho_altas_simultaneas_de_la_misma_cuenta_dejan_una() {
     assert_eq!(db.list_accounts().await.unwrap(), creadas);
 }
 
+#[tokio::test]
+async fn solo_una_billetera_puede_no_tener_digitos_y_la_moneda_distingue_la_tarjeta() {
+    let base = common::TestDb::new().await;
+    base.create().await;
+    let db = Database::new(base.url());
+    let entity_id = entidad(&db, "fijos").await;
+    let cuenta = |alias: &str, kind: &str, currency: &str, last4: Option<&str>| NewAccount {
+        entity_id,
+        alias: alias.into(),
+        kind: kind.into(),
+        currency: currency.into(),
+        last4: last4.map(Into::into),
+        mailbox: None,
+    };
+    for aceptada in [
+        cuenta("Colones", "credit_card", "CRC", Some("0382")),
+        cuenta("Dólares", "credit_card", "USD", Some("0382")),
+        cuenta("Billetera", "digital_wallet", "CRC", None),
+        cuenta("Otra billetera", "digital_wallet", "CRC", None),
+    ] {
+        db.create_account(aceptada).await.unwrap();
+    }
+    let sin_digitos = cuenta("Ahorros", "savings", "CRC", None);
+    assert!(matches!(
+        db.create_account(sin_digitos).await,
+        Err(CreateAccountError::Database(_))
+    ));
+    assert_eq!(db.list_accounts().await.unwrap().len(), 4);
+}
+
 /// One database for the whole property run; every case registers its own entities.
 static BASE: LazyLock<(Runtime, Database)> = LazyLock::new(|| {
     let runtime = tokio::runtime::Builder::new_current_thread()

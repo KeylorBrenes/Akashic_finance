@@ -235,6 +235,17 @@ mod tests {
     }
 
     #[test]
+    fn una_billetera_digital_puede_no_tener_digitos() {
+        assert!(validate(request(None, "digital_wallet")).is_ok());
+    }
+
+    #[test]
+    fn el_largo_del_alias_se_cuenta_en_caracteres() {
+        assert!(with_alias(&"ñ".repeat(60)).is_ok());
+        assert!(with_alias(&"ñ".repeat(61)).is_err());
+    }
+
+    #[test]
     fn el_alias_no_admite_nueve_cifras_sin_una_letra_entre_ellas() {
         let rejected = error(
             "alias",
