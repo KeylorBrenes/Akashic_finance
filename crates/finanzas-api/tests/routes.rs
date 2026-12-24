@@ -448,6 +448,16 @@ async fn rechaza_cuentas_que_no_puede_leer_ni_completar() {
 }
 
 #[tokio::test]
+async fn el_fallo_de_la_base_en_cuentas_se_registra_sin_nombrar_entidades() {
+    let valid = format!("Bearer {TOKEN}");
+    let log = rejection_log();
+    request(DOWN, "GET", "/api/accounts", &[valid.as_bytes()], 503).await;
+    let log = String::from_utf8(log.lock().unwrap().clone()).unwrap();
+    assert!(log.contains("No se pudo completar la operación con la base"));
+    assert!(!log.contains("operación con entidades"));
+}
+
+#[tokio::test]
 async fn registra_y_lista_cuentas() {
     let base = common::TestDb::new().await;
     base.create().await;

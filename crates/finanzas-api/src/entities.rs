@@ -158,7 +158,7 @@ fn conflict(address: &str) -> Response {
 }
 
 pub(super) fn unavailable(error: DbError) -> Response {
-    tracing::warn!(%error, "No se pudo completar la operación con entidades");
+    tracing::warn!(%error, "No se pudo completar la operación con la base");
     problem::response(
         StatusCode::SERVICE_UNAVAILABLE,
         "about:blank",
