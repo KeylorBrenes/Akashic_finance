@@ -36,7 +36,7 @@ Los códigos se comparan exactos, tras quitar los espacios de los extremos. El a
 | Sin token o con uno incorrecto | 401 de US-001 |
 | Barra final o método no admitido, con token | 404 y 405 del router |
 
-`last4` acepta exactamente cuatro cifras ASCII (`0`–`9`). **Lo escrito en `last4` nunca se repite** en `detail` ni en el registro del servicio. Un alias con caracteres de control (NUL, tabulación, salto de línea) se rechaza con «El alias tiene caracteres que no se pueden guardar.» (422, `field: "alias"`). El largo del alias se mide en caracteres Unicode (`chars`). Un alias con 9 o más cifras ASCII seguidas, sin contar los espacios, guiones (`-`) y puntos que haya entre ellas, se rechaza con «El alias no puede llevar un número de cuenta o tarjeta.» (422, `field: "alias"`), sin repetirlo ni registrarlo (D-17). Dentro del alias, el orden es: vacío, largo, caracteres de control, cifras.
+`last4` acepta exactamente cuatro cifras ASCII (`0`–`9`). **Lo escrito en `last4` nunca se repite** en `detail` ni en el registro del servicio. Un alias con caracteres de control (NUL, tabulación, salto de línea) se rechaza con «El alias tiene caracteres que no se pueden guardar.» (422, `field: "alias"`). El largo del alias se mide en caracteres Unicode (`chars`). Un alias con 9 o más cifras (`char::is_numeric`) sin ninguna letra (`char::is_alphabetic`) entre ellas se rechaza: espacios, signos y cualquier otro carácter entre las cifras no cuentan ni reinician. Responde con «El alias no puede llevar un número de cuenta o tarjeta.» (422, `field: "alias"`), sin repetirlo ni registrarlo (D-17). Dentro del alias, el orden es: vacío, largo, caracteres de control, cifras.
 
 ## Contrato de escritorio y driver
 
@@ -69,7 +69,7 @@ Los códigos se comparan exactos, tras quitar los espacios de los extremos. El a
   2. Un alta rechazada (4xx o 5xx) deja el listado como estaba.
   3. En una entidad no hay dos cuentas con el mismo alias en minúsculas, ni dos con el mismo tipo, moneda y últimos 4 dígitos no vacíos.
   4. `last4` es nulo o son cuatro cifras ASCII; nulo solo en `digital_wallet`.
-  5. Ningún alias guardado tiene 9 o más cifras ASCII separadas solo por espacios, guiones o puntos (D-17).
+  5. Ningún alias guardado tiene 9 o más cifras sin una letra entre ellas (D-17).
 - **Dominio generado:** secuencias de altas sobre dos entidades, con pocos alias (variantes de mayúsculas, tildes y espacios), los cinco tipos, las dos monedas y pocos dígitos (incluido «sin dígitos»).
 - **Oráculo independiente:** un modelo en memoria, una lista de cuentas aceptadas que se recorre completa en cada alta. No usa la normalización ni las restricciones de producción.
 - **Contraejemplo mínimo:** `Débito` y luego `DÉBITO ` en la misma entidad: la segunda se rechaza. Las mismas en dos entidades distintas: las dos se aceptan.

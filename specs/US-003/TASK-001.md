@@ -34,7 +34,7 @@ El contrato completo está en `plan.md` («Contrato HTTP») y los mensajes en `U
 - `entity_id` presente que no sea un `i64` escrito solo con cifras se trata como entidad inexistente, pero después de validar los demás campos, igual que la llave foránea. Los dos casos dan la misma respuesta.
 - Los caracteres de control del alias se buscan **después** de recortar.
 - `last4`: cuatro bytes `is_ascii_digit`.
-- Alias con número de cuenta (D-17): función pura que recorre los caracteres; una cifra ASCII suma, un espacio (`char::is_whitespace`), `-` o `.` no cambia la cuenta, y cualquier otro la reinicia. Con 9 se rechaza. Va después del largo y de los caracteres de control.
+- Alias con número de cuenta (D-17): función pura que recorre los caracteres; una letra (`char::is_alphabetic`) reinicia la cuenta, una cifra (`char::is_numeric`) suma y cualquier otro carácter no la cambia. Con 9 se rechaza. Va después del largo y de los caracteres de control.
 
 ## Patrón
 
@@ -76,7 +76,7 @@ JSON ilegible o de otra forma (falta una clave obligatoria, un número en lugar 
   - **secuencias contra un modelo** (`proptest`, pocas decenas de casos): generar de 1 a 12 altas válidas sobre dos entidades, con alias de un grupo pequeño (`Débito`, `DÉBITO`, `débito`, `Debito`, `Otra`), los cinco tipos, las dos monedas y dígitos de `{0382, 9063, ninguno}`. El modelo es una lista de aceptadas que se recorre entera; compara el alias carácter por carácter con `char::to_lowercase`. Después de **cada** paso se comparan el resultado, la causa del rechazo y `list_accounts`. Si coinciden alias y datos, se admite cualquiera de las dos causas. Una sola base por ejecución de la propiedad y entidades nuevas en cada caso.
 - **Casos fijos** (hallazgo F-2: las secuencias generadas no siempre los alcanzan):
   - en el almacén: misma tarjeta en la otra moneda aceptada, dos billeteras sin dígitos aceptadas, y una cuenta que no es billetera sin dígitos rechazada por la base;
-  - en `validate`: billetera sin dígitos aceptada; alias de 60 caracteres no ASCII aceptado y de 61 rechazado; alias con 8 cifras aceptado y con 9 rechazado, seguidas y separadas por espacio, guion y punto; 9 cifras partidas por una letra, aceptadas.
+  - en `validate`: billetera sin dígitos aceptada; alias de 60 caracteres no ASCII aceptado y de 61 rechazado; alias con 8 cifras aceptado y con 9 rechazado, seguidas y separadas por espacio, guion, `/`, `_`, raya y un emoji; 9 cifras partidas por una letra, aceptadas.
 - **Propiedades de `validate`** (dentro de `accounts.rs`): nunca entra en pánico con texto arbitrario; `last4` se acepta si y solo si, recortado, son cuatro cifras ASCII; un resultado válido vuelve a validarse igual.
 
 `finanzas-store` necesita `proptest.workspace = true` en `[dev-dependencies]`: **autorizada**. El `FAIL [dependencies]` del guard por ese motivo es esperado.
