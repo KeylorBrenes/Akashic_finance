@@ -1,5 +1,5 @@
 use super::state::{Listing, Submission};
-use crate::api::entities::EntityError;
+use crate::api::entities::ApiError;
 
 pub(crate) const TITLE: &str = "Cuentas y entidades";
 pub(crate) const PRIVACY: &str = "Tus cuentas son privadas. No tengo acceso a ellas.";
@@ -29,11 +29,11 @@ pub(crate) fn form_status(state: &Submission) -> Option<String> {
     }
 }
 
-pub(crate) fn save_error(error: &EntityError) -> String {
+pub(crate) fn save_error(error: &ApiError) -> String {
     match error {
-        EntityError::Network | EntityError::Http | EntityError::Body => SAVE_FAILED.into(),
-        EntityError::Invalid(detail, _) | EntityError::Conflict(detail) => detail.clone(),
-        EntityError::TokenUnavailable | EntityError::MissingToken | EntityError::Rejected => {
+        ApiError::Network | ApiError::Http | ApiError::Body => SAVE_FAILED.into(),
+        ApiError::Invalid(detail, _) | ApiError::Conflict(detail) => detail.clone(),
+        ApiError::TokenUnavailable | ApiError::MissingToken | ApiError::Rejected => {
             error_message(error)
         }
     }
@@ -48,13 +48,13 @@ pub(crate) fn status(state: &Listing) -> Option<String> {
     }
 }
 
-fn error_message(error: &EntityError) -> String {
+fn error_message(error: &ApiError) -> String {
     match error {
-        EntityError::TokenUnavailable => "No pude leer el llavero del sistema".into(),
-        EntityError::MissingToken => {
+        ApiError::TokenUnavailable => "No pude leer el llavero del sistema".into(),
+        ApiError::MissingToken => {
             "Falta el token de este cliente. Guárdalo con: akashic-desktop guardar-token".into()
         }
-        EntityError::Rejected => "La API rechazó el token de este cliente".into(),
+        ApiError::Rejected => "La API rechazó el token de este cliente".into(),
         _ => "No pude cargar las entidades. Intentá de nuevo.".into(),
     }
 }
@@ -72,23 +72,23 @@ mod tests {
             Some("x".into())
         );
         assert_eq!(saved("Banco"), "Entidad registrada: Banco");
-        for error in [EntityError::Network, EntityError::Http, EntityError::Body] {
+        for error in [ApiError::Network, ApiError::Http, ApiError::Body] {
             assert_eq!(save_error(&error), SAVE_FAILED);
         }
         assert_eq!(
-            save_error(&EntityError::Rejected),
+            save_error(&ApiError::Rejected),
             "La API rechazó el token de este cliente"
         );
         assert_eq!(
-            save_error(&EntityError::MissingToken),
-            error_message(&EntityError::MissingToken)
+            save_error(&ApiError::MissingToken),
+            error_message(&ApiError::MissingToken)
         );
         assert_eq!(
-            save_error(&EntityError::TokenUnavailable),
+            save_error(&ApiError::TokenUnavailable),
             "No pude leer el llavero del sistema"
         );
-        assert_eq!(save_error(&EntityError::Conflict("c".into())), "c");
-        assert_eq!(save_error(&EntityError::Invalid("i".into(), None)), "i");
+        assert_eq!(save_error(&ApiError::Conflict("c".into())), "c");
+        assert_eq!(save_error(&ApiError::Invalid("i".into(), None)), "i");
     }
 
     #[test]
@@ -98,27 +98,27 @@ mod tests {
         assert_eq!(status(&Listing::Loaded(vec![])), Some(EMPTY.into()));
         for (error, expected) in [
             (
-                EntityError::TokenUnavailable,
+                ApiError::TokenUnavailable,
                 "No pude leer el llavero del sistema",
             ),
             (
-                EntityError::MissingToken,
+                ApiError::MissingToken,
                 "Falta el token de este cliente. Guárdalo con: akashic-desktop guardar-token",
             ),
             (
-                EntityError::Rejected,
+                ApiError::Rejected,
                 "La API rechazó el token de este cliente",
             ),
             (
-                EntityError::Network,
+                ApiError::Network,
                 "No pude cargar las entidades. Intentá de nuevo.",
             ),
             (
-                EntityError::Http,
+                ApiError::Http,
                 "No pude cargar las entidades. Intentá de nuevo.",
             ),
             (
-                EntityError::Body,
+                ApiError::Body,
                 "No pude cargar las entidades. Intentá de nuevo.",
             ),
         ] {

@@ -123,7 +123,7 @@ impl CuentasView {
 
     fn saved(
         &mut self,
-        result: Result<Entity, entities::EntityError>,
+        result: Result<Entity, entities::ApiError>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -253,7 +253,7 @@ fn text(value: String) -> impl IntoElement {
 #[cfg(test)]
 mod tests {
     use super::{CuentasView, Listing};
-    use crate::api::{entities::EntityError, health::tests::Seen};
+    use crate::api::{entities::ApiError, health::tests::Seen};
     use crate::{
         api::{
             entities::tests::Source,
@@ -604,7 +604,7 @@ mod tests {
         let (view, mut cx, stop) = open(cx, replies);
         cx.update(|w, cx| {
             view.update(cx, |view, cx| {
-                view.state = Listing::Failed(EntityError::Network);
+                view.state = Listing::Failed(ApiError::Network);
                 view.submission.start();
                 let entity = Saved {
                     id: "8".into(),

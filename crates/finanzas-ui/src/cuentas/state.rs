@@ -1,5 +1,5 @@
 use super::texts;
-use crate::api::entities::EntityError;
+use crate::api::entities::ApiError;
 use finanzas_contract::Entity;
 
 #[derive(Debug, PartialEq)]
@@ -7,11 +7,11 @@ pub(crate) enum Listing {
     Loading,
     Retrying,
     Loaded(Vec<Entity>),
-    Failed(EntityError),
+    Failed(ApiError),
 }
 
 impl Listing {
-    pub(crate) fn from_result(result: Result<Vec<Entity>, EntityError>) -> Self {
+    pub(crate) fn from_result(result: Result<Vec<Entity>, ApiError>) -> Self {
         result.map(Self::Loaded).unwrap_or_else(Self::Failed)
     }
 
@@ -55,7 +55,7 @@ impl Submission {
         idle
     }
 
-    pub(crate) fn finish(&mut self, result: Result<Entity, EntityError>) -> Result<Entity, Field> {
+    pub(crate) fn finish(&mut self, result: Result<Entity, ApiError>) -> Result<Entity, Field> {
         match result {
             Ok(entity) => {
                 *self = Self::Idle;
@@ -70,14 +70,14 @@ impl Submission {
     }
 }
 
-fn failure(error: EntityError) -> (String, Field) {
+fn failure(error: ApiError) -> (String, Field) {
     match error {
-        EntityError::Invalid(detail, field) => match field.as_deref() {
+        ApiError::Invalid(detail, field) => match field.as_deref() {
             Some("name") => (detail, Field::Name),
             Some("senders") => (detail, Field::Senders),
             _ => (detail, Field::Save),
         },
-        EntityError::Conflict(detail) => (detail, Field::Senders),
+        ApiError::Conflict(detail) => (detail, Field::Senders),
         other => (texts::save_error(&other), Field::Save),
     }
 }
@@ -103,7 +103,7 @@ mod tests {
         assert_eq!(state.finish(Ok(banco())), Ok(banco()));
         assert_eq!(state, Submission::Idle);
         let invalid = |field: Option<&str>| {
-            EntityError::Invalid("Revisá el dato.".into(), field.map(String::from))
+            ApiError::Invalid("Revisá el dato.".into(), field.map(String::from))
         };
         for (error, field, message) in [
             (invalid(Some("name")), Field::Name, "Revisá el dato."),
@@ -111,17 +111,17 @@ mod tests {
             (invalid(None), Field::Save, "Revisá el dato."),
             (invalid(Some("otro")), Field::Save, "Revisá el dato."),
             (
-                EntityError::Conflict("Ya existe.".into()),
+                ApiError::Conflict("Ya existe.".into()),
                 Field::Senders,
                 "Ya existe.",
             ),
             (
-                EntityError::Network,
+                ApiError::Network,
                 Field::Save,
                 "No pude guardar la entidad. Intentá de nuevo.",
             ),
             (
-                EntityError::Body,
+                ApiError::Body,
                 Field::Save,
                 "No pude guardar la entidad. Intentá de nuevo.",
             ),
@@ -139,9 +139,9 @@ mod tests {
         let mut loaded = Listing::Loaded(vec![]);
         assert!(loaded.add(banco()));
         assert_eq!(loaded, Listing::Loaded(vec![banco()]));
-        let mut failed = Listing::Failed(EntityError::Network);
+        let mut failed = Listing::Failed(ApiError::Network);
         assert!(!failed.add(banco()));
-        assert_eq!(failed, Listing::Failed(EntityError::Network));
+        assert_eq!(failed, Listing::Failed(ApiError::Network));
     }
 
     #[test]
@@ -163,17 +163,17 @@ mod tests {
         );
         assert_eq!(Listing::from_result(Ok(vec![])), Listing::Loaded(vec![]));
         assert_eq!(
-            Listing::from_result(Err(EntityError::Rejected)),
-            Listing::Failed(EntityError::Rejected)
+            Listing::from_result(Err(ApiError::Rejected)),
+            Listing::Failed(ApiError::Rejected)
         );
-        state = Listing::from_result(Err(EntityError::Network));
+        state = Listing::from_result(Err(ApiError::Network));
         assert!(matches!(state, Listing::Failed(_)));
         assert!(state.retry());
         assert_eq!(state, Listing::Retrying);
         assert!(!state.retry());
         assert_eq!(
-            Listing::from_result(Err(EntityError::Body)),
-            Listing::Failed(EntityError::Body)
+            Listing::from_result(Err(ApiError::Body)),
+            Listing::Failed(ApiError::Body)
         );
         assert_eq!(Listing::from_result(Ok(vec![])), Listing::Loaded(vec![]));
     }
