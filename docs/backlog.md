@@ -94,6 +94,7 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 | BUG-010 | Defect | — | En el escritorio, la tecla Tab no mueve el foco en ninguna pantalla: el cliente no monta la raíz de ventana (`Root`) de la biblioteca, que es la que asocia Tab y Mayús+Tab. Las pruebas no lo ven porque mueven el foco por código (EN-001 y US-002; verificación de ST-001/TASK-002, F-1) | — | 2 | P2 | REL-001 | Medium | Accepted |
 | BUG-011 | Defect | — | Las pantallas del escritorio no se desplazan: lo que pasa del borde inferior de la ventana no se puede ver. En una ventana estrecha puede ocurrir con una sola entidad de textos largos; a tamaño normal, con unas 13 entidades (estimación) (US-002; medido en ST-001/TASK-003) | — | 2 | P2 | REL-001 | Minor | Draft |
 | CH-020 | Chore | — | Para que el verificador pueda comparar la interfaz con las capturas aprobadas, necesitamos que el paso `shot` del driver guarde una imagen de la ventana: hoy solo vuelca texto, y eso bloqueó la verificación en US-002 y en ST-001 (FL-ST-001-8) | — | 3 | P2 | — | — | Draft |
+| CH-021 | Chore | — | Configurar Claude Sonnet para todos los roles, incluidas las pruebas adversariales de AES 2.24.0, con el orquestador en Opus: no hay cuota semanal de ChatGPT (T0) | — | 1 | P1 | — | — | Accepted |
 
 ## Epics
 | Épica | Qué hace el usuario |
