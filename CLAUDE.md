@@ -35,6 +35,13 @@ Project managed with **AES 2.24.0** (https://github.com/KeylorBrenes/AES---Agent
 ## Delegating to the roles in Codex (EN-001)
 Every P1 to a Codex role says, besides the template: the guard's `FAIL [dependencies]` for dependencies the task authorizes is expected (check the rest with `AES_ALLOW_DEPS=1`); reading the user-level impeccable skill (`~/.agents/skills/impeccable`) is allowed; the visual check with computer use is the verifier's; a note never sends a role to a script its hook forbids (`aes-probe.sh`, `aes-servers.sh`).
 
+## Risk-based tests (AES 2.24.0)
+Besides the acceptance and technical tests, an item that changes code gets the checks its risk asks for. The details are in the `aes-cycle` skill; tell the owner which ones ran and which do not apply, and why.
+- **Risk:** `python3 .claude/scripts/aes-risk.py <base> "<approved behaviour>"` at design and again on the final diff. It says which of the ones below are needed.
+- **Adversarial, before RED:** three independent sessions without tools (design, review, challenge) propose cases, `aes-cases.py --cycle` merges them and QA integrates the valid ones. The model is `AES_BIND_ADVERSARIAL`'s (`references/adversarial-tester.md`).
+- **Sequences and mutation, after GREEN:** for rules with state or business decisions. The programmer generates sequences against a simple model (`proptest`); the verifier breaks each changed rule in a disposable copy and a test must catch it.
+- **Fuzzing (P3):** only for our own parsers, decoders or serializers: `aes-fuzz.py task|closure`. The bank email parsers (US-013, US-014) are the first candidates.
+
 ## Commands
 - Validations: `bash ci/validate.sh` (the stack adapter `ci/stack.sh`; its contract: `bash ci/stack-check.sh --tools`. A new ecosystem or language changes the adapter first, in a spec/ PR: the `aes-stack` skill)
 - Dependency audit: `bash ci/audit.sh` (one audit per declared ecosystem; it blocks a PR only if the PR changes dependencies; a T0 `chore/` PR fixes it, AES 04 §10)

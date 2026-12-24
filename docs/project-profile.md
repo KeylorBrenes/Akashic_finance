@@ -12,23 +12,27 @@
 | Rol | Harness | Modelo | Invocación | Identidad con la que publica | Proveedor y términos de datos (06 §12) |
 |---|---|---|---|---|---|
 | Orquestador | Claude Code | Claude Opus 5.6 | sesión principal | app de los agentes | Anthropic |
-| QA | Codex CLI | `gpt-6.1-terra`, esfuerzo medium | `.claude/scripts/aes-codex.sh run qa <rama>` | el orquestador publica | OpenAI, plan ChatGPT del dueño |
-| Programador | Codex CLI | `gpt-6.1-terra`, esfuerzo medium (alto: `gpt-6.2-sol`, medium) | `.claude/scripts/aes-codex.sh run programmer <rama>` | el orquestador publica | OpenAI, plan ChatGPT del dueño |
-| Mecánico | Codex CLI | `gpt-6.1-terra`, esfuerzo medium | `.claude/scripts/aes-codex.sh run mechanic <rama>` | el orquestador publica | OpenAI, plan ChatGPT del dueño |
+| QA | Claude Code (subagente) | Claude Sonnet 5.6 | subagente `qa` | el orquestador publica | Anthropic |
+| Pruebas adversariales (tres pasadas antes del RED) | Claude Code, sesión sin herramientas | Claude Sonnet 5.6, esfuerzo medium | `claude -p`, una sesión nueva por pasada | van en el plan de pruebas de QA | Anthropic |
+| Programador | Claude Code (subagente) | Claude Sonnet 5.6 | subagente `programmer` | el orquestador publica | Anthropic |
+| Mecánico | Claude Code (subagente) | Claude Sonnet 5.6 | subagente `mechanic` | el orquestador publica | Anthropic |
 | Verificador | Claude Code (subagente) | Claude Sonnet 5.6 | subagente `verifier` | app de los agentes | Anthropic |
+| Auditor | Claude Code (subagente) | Claude Sonnet 5.6 | subagente `auditor` | app de los agentes | Anthropic |
 | Segunda revisión | OpenCode, en la máquina local | `deepseek/deepseek-flash` | `.claude/scripts/aes-ocr.sh review` (la corre el verificador) | va en el informe del verificador | DeepSeek |
 
-Vinculación en `.claude/aes.env` (`AES_BIND_*`), con el esfuerzo en la propia vinculación (`@medium`), que manda sobre `.codex/config.toml`. El verificador (Anthropic) y la segunda revisión (DeepSeek) son de otras familias que el programador (OpenAI).
+Vinculación en `.claude/aes.env` (`AES_BIND_*`). El orquestador, en Opus, elige el modelo de cada subagente según `aes-bind.sh`. La segunda revisión (DeepSeek) es la única de otra familia que el programador.
 
 ### Niveles de modelo por tarea (06 §12.1)
 | Nivel | Cuándo se usa | Programador | Verificador | Proveedor |
 |---|---|---|---|---|
-| estándar | Por defecto | `codex:gpt-6.1-terra@medium` | `claude:sonnet` | OpenAI / Anthropic |
-| alto | Tarea difícil: contexto muy grande, razonamiento entre muchas piezas, dos ciclos FAIL por defectos de código | `codex:gpt-6.2-sol@medium` | `claude:sonnet` | OpenAI / Anthropic |
+| estándar | Por defecto | `claude:sonnet` | `claude:sonnet` | Anthropic |
+| alto | Tarea difícil: contexto muy grande, razonamiento entre muchas piezas, dos ciclos FAIL por defectos de código | `claude:sonnet` | `claude:sonnet` | Anthropic |
 
-Sin brecha de familias: en ambos niveles el programador es OpenAI y el verificador Anthropic.
+Los dos niveles usan hoy el mismo modelo, por decisión del dueño (CH-021). Una tarea puede pedir otro con `**Nivel de modelo:** claude:opus`, y el dueño lo aprueba en el PR de la historia.
 
-Brechas de control de los roles en Codex (06 §12, punto 3): los hooks de AES corren por `.codex/hooks.json` → `codex-guard.sh`; `aes-codex.sh` comprueba después que corrieron y, si no, trata la ejecución como compuerta fallida.
+**Brecha de familias (06 §12), aceptada por el dueño en CH-021 (2026-12-24):** el programador, QA y el verificador son el mismo modelo, así que un error propio de ese modelo puede pasar las tres veces. La compensan la segunda revisión, de DeepSeek, las pruebas en la CI y la demo del dueño. Se revisa cuando vuelva a haber cuota de ChatGPT.
+
+Si un rol vuelve a Codex (06 §12, punto 3): los hooks de AES corren por `.codex/hooks.json` → `codex-guard.sh`; `aes-codex.sh` comprueba después que corrieron y, si no, trata la ejecución como compuerta fallida.
 
 ## Producto y contexto
 - Objetivo: registro financiero al día con poco esfuerzo; cifras confiables calculadas por código (ver `docs/project-brief.md`).
