@@ -28,6 +28,8 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | El 422 dice en `field` (dato opcional de Problem Details) qué campo de la petición corregir; los demás errores no lo llevan | `finanzas-contract/src/lib.rs`, `finanzas-api/src/problem.rs` | El cliente no interpreta el texto del mensaje | ST-001 |
 | Las medidas del escritorio son constantes de `akashic-ui`; una prueba compara con el JSON aprobado las que tienen token | `akashic-ui/src/metrics.rs` | Un solo lugar para cada medida | ST-001 |
 | Un solo corte de ancho, `NARROW_WINDOW` (760 px): el Shell lo lee al dibujar y cambia el contenedor del menú, no sus controles | `finanzas-ui/src/shell.rs` | El foco y el orden de Tab se conservan al cruzarlo | ST-001 |
+| El driver abre las vistas en una ventana sin pantalla (`HeadlessWindow`, sobre `HeadlessAppContext`) con las fuentes del sistema y dibujo real, a escala 1. Sin dibujo, la ventana abre igual y solo falla `shot`, con su causa | `finanzas-ui-driver/src/window.rs` | `VisualTestContext` no admite un dibujo, y el verificador necesita ver la ventana | CH-020 |
+| Las pruebas de una captura comparan zonas lisas con los tokens, y dos capturas de la misma pantalla entre sí; nunca con imágenes guardadas | `tests/acceptance/CH-020.spec.ts`, `support/png.ts` | Las fuentes cambian de una máquina a otra | CH-020 |
 
 ## Decidido no usar
 | Patrón o abstracción | Razón | Señal que haría reconsiderarlo | Desde |
@@ -44,6 +46,7 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | `HEALTHCHECK` en la imagen | La imagen final no trae curl; el orquestador consulta `/api/ready` | Un orquestador que solo lea el estado de Docker | EN-001 |
 | Lista o constantes compartidas con los ids de los controles | Alguien tendría que ampliarla con cada control; la pantalla ya los registra | — | ST-001 |
 | Manejador propio de Tab en el Shell | `Root` de la biblioteca ya lo resuelve, también sin nada enfocado | — | ST-001 |
+| Preparar el dibujo del driver solo si hay un `shot` | Con `--interactive` no se sabe antes, y cuesta décimas de segundo por arranque | La suite de aceptación se acerca a su presupuesto | CH-020 |
 
 ## Cómo se aplica el nivel 1 en este proyecto
 - **Configuración:** solo por variables de entorno, leídas con una función pura de búsqueda (`Config::from_lookup`, `api_url_from`), sin `std::env` dentro de la lógica.
