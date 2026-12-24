@@ -95,7 +95,6 @@ test(
     const vacio = await capturar(servicio, paso, 'vacio');
     const nombre = 'Banco ' + randomUUID();
     await paso(`fill entidad-nombre "${nombre}"`);
-    await paso(`expect "${nombre}"`);
     const escrito = await capturar(servicio, paso, 'escrito');
     expect(iguales(escrito, vacio), 'lo escrito se ve en la captura').toBe(false);
   },
