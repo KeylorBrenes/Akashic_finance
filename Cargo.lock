@@ -2063,6 +2063,7 @@ dependencies = [
 name = "finanzas-store"
 version = "0.1.0"
 dependencies = [
+ "proptest",
  "sqlx",
  "thiserror 2.0.21",
  "tokio",
