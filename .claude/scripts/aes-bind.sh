@@ -13,18 +13,28 @@
 # Spanish task files ("**Nivel de modelo:** estándar / alto") and AES_BIND_<ROLE>_ALTO work too.
 #
 # Usage: aes-bind.sh <role> [<task file> | <branch>]
-#   role: qa, programmer, mechanic, verifier or auditor (2.19.0). With a task/<ID>/<TASK> branch, it reads specs/<ID>/<TASK>.md
+#   role: adversarial, qa, programmer, mechanic, verifier or auditor (2.19.0). With a task/<ID>/<TASK> branch, it reads specs/<ID>/<TASK>.md
 #   from the current checkout; with another branch or no task, the role's default binding.
 # It prints the binding ("claude", "claude:<model>", "opencode:<provider>/<model>" or "codex[:<model>][@<effort>]") and, on stderr,
 # where it came from.
 set -euo pipefail
 role=${1:?Uso: aes-bind.sh <rol> [<archivo de tarea> | <rama>]}; src=${2:-}
-case "$role" in qa|programmer|mechanic|verifier|auditor) ;; *) echo "aes-bind: unknown role: $role" >&2; exit 2 ;; esac
+case "$role" in adversarial|qa|programmer|mechanic|verifier|auditor) ;; *) echo "aes-bind: unknown role: $role" >&2; exit 2 ;; esac
 root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 overrides=$(env | grep -E '^AES_BIND_[A-Z_]*=' || true)
 # shellcheck source=/dev/null
 [[ -f "$root/.claude/aes.env" ]] && source "$root/.claude/aes.env"
 while IFS= read -r kv; do [[ -n "$kv" ]] && export "${kv?}"; done <<< "$overrides"
+
+# Independent review follows the approved QA provider, never the task model.
+if [[ "$role" == adversarial ]]; then
+  case "${AES_BIND_ADVERSARIAL:-${AES_BIND_QA:-claude}}" in
+    claude|claude:*|claude@*) printf '%s\n' 'claude:claude-sonnet-5-6@medium' ;;
+    codex|codex:*|codex@*) printf '%s\n' 'codex:gpt-6.2-sol@medium' ;;
+    *) echo 'BLOCKED: set AES_BIND_ADVERSARIAL to an approved claude or codex provider.' >&2; exit 2 ;;
+  esac
+  exit 0
+fi
 
 R=$(tr '[:lower:]' '[:upper:]' <<< "$role")
 def="AES_BIND_$R"; default=${!def:-claude}

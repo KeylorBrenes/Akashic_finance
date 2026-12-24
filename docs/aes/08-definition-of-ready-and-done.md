@@ -22,7 +22,7 @@ A story can become `Ready` when:
 - [ ] the interface contract is defined when the story touches an observable boundary;
 - [ ] the acceptance suite is written, approved by the human owner and protected;
 - [ ] each test carries the story's ID and its criterion's ID, and derives from an approved criterion (03 §6);
-- [ ] **RED confirmed** by a tool: every new test ran and failed for the expected reason (05 §2.2), except the characterization tests, which are in the regression suite of the story that owns them (05 §2.4);
+- [ ] **RED confirmed** by a tool: every new acceptance test and defect reproducer ran and failed for the expected reason (05 §2.2), except the characterization tests, which are in the regression suite of the story that owns them (05 §2.4);
 - [ ] holdout tests exist when the track is T3 (or the profile requires them);
 - [ ] "Out of scope" is not empty;
 - [ ] the tasks are written, with a change surface, the criteria they turn green and their model level, without inventing requirements;
