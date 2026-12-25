@@ -8,7 +8,7 @@
 #   qa/<ID>           stabilization gate + build/test + RED of the tests of <ID> (with traceability)
 #                     and of its new verification commands + the regression of accepted items (green)
 #   chore/<ID>-…      T0 maintenance (04 §10): build/test + the audit (blocking if it changes dependencies)
-#                     + a warning if it changes code
+#                     + a warning if it changes code + the regression of accepted items (AES's update is one)
 #   task/<ID>/<TASK>  (or an integration group, task/<ID>/TASK-001+TASK-002) invalidate old approvals + gate (Critical only) + guard (from the base)
 #                     + build/test + SAST of what is new
 #                     + the task's criteria (.criteria; without it, the whole item)
@@ -18,6 +18,8 @@
 #   main → dev        back-merge: full regression
 #   push to dev/main  build/test + regression + gate report (and on dev, a warning if main is not contained)
 #   merge queue       the same as a push to its target (only in repositories with a queue, 2.7)
+#   only documents    a spec, close or chore PR into dev that changes nothing else: no build, tests or audit
+#                     (2.25.0, ci/aes-ctx.sh decides it from the diff); the push to dev runs them
 #   every PR          its "Depends on: #N" PRs merged first; its approvals kept only while its own changes
 #                     are the same (2.7, ci/aes-own-diff.sh)
 #
@@ -327,14 +329,24 @@ jobs:
       # ci/stack.sh (validate, audit). The contract fails CLOSED: an ecosystem or a language in the repository
       # that the adapter does not declare, an ecosystem without its audit or a missing tool stops CI here,
       # with the fix, before anything can pass green without having been checked.
+      #
+      # Only documents (2.25.0): a PR into dev whose files nothing in the product reads (aes-ctx.sh decides, from the
+      # protected branch) stops here, green in about a minute. The push to dev after its merge runs everything.
+      - name: Only documents, so no build, tests or audit
+        if: ${{ steps.ctx.outputs.docs_only == 'true' }}
+        run: echo "This PR changes only documents. The build, the tests and the audit run on dev after the merge."
+
       - name: Stack setup (.github/actions/aes-stack)
         id: stack
+        if: ${{ steps.ctx.outputs.docs_only != 'true' }}
         uses: ./.github/actions/aes-stack
 
       - name: Stack contract (ecosystems, languages, audits, tools)
+        if: ${{ steps.ctx.outputs.docs_only != 'true' }}
         run: bash "$AES_CI/stack-check.sh" --tools
 
       - name: Build, lint and tests (ci/stack.sh)
+        if: ${{ steps.ctx.outputs.docs_only != 'true' }}
         run: bash ci/stack.sh validate
       # ---------- end of STACK ----------
 
@@ -354,7 +366,7 @@ jobs:
       # ---------- Acceptance (Playwright) ----------
       - name: Prepare Playwright
         id: pw
-        if: ${{ hashFiles('tests/acceptance/package.json') != '' }}
+        if: ${{ steps.ctx.outputs.docs_only != 'true' && hashFiles('tests/acceptance/package.json') != '' }}
         working-directory: tests/acceptance
         run: |
           npm ci
@@ -371,7 +383,7 @@ jobs:
           bash "$AES_CI/run-verify.sh" red HEAD $FILES
 
       - name: Verification commands (item in progress and regression)
-        if: ${{ steps.ctx.outputs.verify_green != '' }}
+        if: ${{ steps.ctx.outputs.docs_only != 'true' && steps.ctx.outputs.verify_green != '' }}
         env:
           FILES: ${{ steps.ctx.outputs.verify_green }}
           REF: ${{ steps.ctx.outputs.reg_ref }}

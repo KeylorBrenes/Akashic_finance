@@ -193,7 +193,7 @@ jobs:
         run: |
           case $GITHUB_EVENT_NAME in
             status) prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$STATUS_SHA/pulls" --jq '.[] | select(.state == "open") | .number')
-                    [[ -n "$prs" ]] && bash "$F" approved status $prs ;;
+                    if [[ -n "$prs" ]]; then bash "$F" approved status $prs; fi ;;
             pull_request_review) bash "$F" approved review "$PR" ;;
             pull_request) bash "$F" approved sync "$PR" ;;
           esac
