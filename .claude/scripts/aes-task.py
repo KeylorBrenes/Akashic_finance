@@ -42,12 +42,15 @@ def check(branch, item, tasks):
     if preview.returncode == 75:
         sys.exit(75)
     preview.check_returncode()
-    for tool in ('act', 'docker', 'opencode', 'node'):
+    preflight = [sys.executable, '.claude/scripts/aes-preflight.py']
+    full = subprocess.check_output([*preflight, '--mode'], text=True).strip() == 'full'
+    for tool in ('opencode', 'node') + (('act', 'docker') if full else ()):
         if not shutil.which(tool):
             raise ValueError('Missing tool: ' + tool)
-    subprocess.run(['docker', 'info'], stdout=subprocess.DEVNULL, timeout=15, check=True)
-    subprocess.run([sys.executable, '.claude/scripts/aes-preflight.py', '--check-hook'], check=True)
-    subprocess.run([sys.executable, '-c', 'import yaml'], check=True)
+    if full:
+        subprocess.run(['docker', 'info'], stdout=subprocess.DEVNULL, timeout=15, check=True)
+        subprocess.run([sys.executable, '-c', 'import yaml'], check=True)
+    subprocess.run([*preflight, '--check-hook'], check=True)
 
 
 def main():

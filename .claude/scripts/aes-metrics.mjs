@@ -168,8 +168,16 @@ for (const existing of [false, true]) {
   const rows = builds.filter(r => r.existing === existing);
   if (rows.length) measurements.push(`act ${existing ? 'existing' : 'new'}=${rows.length} failed=${rows.filter(r => !r.ok).length} ${duration(rows)}`);
 }
+const quick = builds.filter(r => r.mode === 'quick');
+if (quick.length) measurements.push(`pre-push quick=${quick.length} failed=${quick.filter(r => !r.ok).length} ${duration(quick)}`);
 const combined = builds.filter(r => r.peers?.length);
 if (combined.length) measurements.push(`combined=${combined.length} failed=${combined.filter(r => !r.ok).length} (included in act)`);
+const uses = localEvents('aes-map-uses');
+if (uses.length) {
+  const files = uses.filter(r => r.command === 'file');
+  const sum = key => Math.round(files.reduce((n, r) => n + (r[key] || 0), 0) / 4);
+  measurements.push(`code map=${uses.length} (${['file', 'symbol', 'find'].map(c => `${c} ${uses.filter(r => r.command === c).length}`).join(', ')}) files as map/whole=${sum('chars')}/${sum('whole')} tokens`);
+}
 const waits = new Map();
 let waitingMs = 0, blocked = 0;
 for (const event of localEvents('aes-coordination')) {

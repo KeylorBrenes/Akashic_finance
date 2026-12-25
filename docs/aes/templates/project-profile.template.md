@@ -1,6 +1,6 @@
 # Project profile — [Project name]
 
-- **AES version:** 2.24.0
+- **AES version:** 2.25.0
 - **Project language (`AES_LANG`):** en / es — language of the project's artifacts (stories, plans, reports, backlog, board)
 - **Product owner / human approver:** [role/person]
 - **Repository:** [URL]
@@ -68,6 +68,7 @@ Control gaps of the roles in another harness (06 §12, point 3):
 | impeccable (optional) | Technique + tool | vX.Y.Z (`docs/aes/skills.lock`) | Apache-2.0 | | Orchestrator, programmer, verifier |
 | archify (optional) | Tool | vX.Y.Z (`docs/aes/skills.lock`) | MIT | | Orchestrator |
 | Open Code Review | Tool | vX.Y.Z (`AES_OCR_VERSION`, npm, self-update off) | Apache-2.0 | | Programmer, verifier, CI |
+| Graphify (the code map) | Tool | X.Y.Z (`AES_GRAPHIFY_VERSION`, pip; local, no model, no query log) | Apache-2.0 | | All |
 
 - Static security analysis in CI (05 §7): tool, rules and which severity blocks:
 - Interface detector in CI (05 §7): tool, and which rules block (at first, none: it only notes):

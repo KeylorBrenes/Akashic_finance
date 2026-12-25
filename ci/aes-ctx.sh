@@ -10,6 +10,9 @@
 # (train/<stamp>: several approved PRs together, 2.18.0, 07 §10.1), other, push.
 # deps_changed / audit_blocks / audit_why (2.4, 2.6.3): the change touches dependency files; the audit
 # blocks (then, in a release and on a push to main), and why: deps | release | main.
+# docs_only (2.25.0): a PR into dev that changes only documents and an item's plan, which nothing in the product
+# reads. CI then skips the build, the tests and the audit: it checks the route, the approvals and the files. The push to dev after the merge runs
+# everything.
 #   HEAD_BRANCH  the PR's branch (empty on push)
 #   TARGET       the PR's target branch (dev | main) or the pushed branch
 #   BASE         protected ref to compare with (e.g. origin/dev); on push, HEAD
@@ -181,6 +184,20 @@ if [[ "$deps_changed" == true ]]; then audit_blocks=true; audit_why=deps
 elif [[ "$kind" == release ]]; then audit_blocks=true; audit_why=release
 elif [[ "$EVENT" != pull_request && "$TARGET" == main ]]; then audit_blocks=true; audit_why=main; fi
 
+# Only documents? Never a task or a qa/ branch (they have their own proof), and never what leads to main.
+docs_only=false
+if [[ "$EVENT" == pull_request && "$TARGET" == dev && "$kind" =~ ^(spec|close|maintenance|other)$ ]]; then
+  # --no-renames: code moved to a document counts as deleted code.
+  changed=$(git diff --no-renames --name-only "$BASE"...HEAD 2>/dev/null || true)
+  DOCS_RE='^(docs/.+\.md|specs/[^/]+/[^/]+\.(md|scope|criteria)|specs/active/[^/]+|specs/active-stories\.txt|\.(claude|opencode|agents|codex)/.+\.md|[^/]+\.md)$'
+  if [[ -n "$changed" ]] && ! grep -qvE "$DOCS_RE" <<< "$changed"; then
+    docs_only=true
+    # A document the product or a verification command reads by its path is not only a document.
+    read_by=$(git grep -lF -f - HEAD -- ':!*.md' ':!docs' ':!ci' ':!.github' ':!.claude' ':!.opencode' ':!.opencodereview' ':!.agents' ':!.codex' ':!opencode.json' ':!specs/*.scope' ':!specs/*.criteria' <<< "$changed" 2>/dev/null || true)
+    if [[ -n "$read_by" ]]; then docs_only=false; fi
+  fi
+fi
+
 echo "kind=$kind"
 echo "target=$TARGET"
 echo "route_error=$route_error"
@@ -195,6 +212,7 @@ echo "active=$active"
 echo "cars=$cars"
 echo "verify_green=$verify_green"
 echo "verify_red=$verify_red"
+echo "docs_only=$docs_only"
 echo "deps_changed=$deps_changed"
 echo "audit_blocks=$audit_blocks"
 echo "audit_why=$audit_why"

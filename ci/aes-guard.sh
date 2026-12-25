@@ -35,6 +35,7 @@ set -euo pipefail
 # Only the local invocation may defer review decisions. Never impersonate an approval.
 pending=0
 if [[ ${1:-} == --preflight ]]; then pending=1; shift; fi
+LATER="The human decides it with that label on the PR; the role is not BLOCKED by it: copy this line into the report."
 BASE="${BASE_REF:-origin/dev}"
 SCOPE_PATH="${TASK_SCOPE_FILE:-}"
 ALLOW_MARKERS="${AES_ALLOW_MARKERS:-0}"
@@ -159,7 +160,7 @@ JS
   fi
   if [[ -n "$repeated" ]]; then
     if (( pending )); then
-      report "PENDING [aes:markers-approved] Human review required on the PR."
+      report "PENDING [aes:markers-approved] $LATER"
         elif [[ "$ALLOW_MARKERS" == "1" ]]; then
       report "WARN [helpers] Test helpers repeated in other test files, approved by the human:"
     else
@@ -199,7 +200,7 @@ check_timing() {  # check_timing <changed files>
   done <<< "$1"
   [[ -z "$hits" ]] && return 0
   if (( pending )); then
-    report "PENDING [aes:markers-approved] Human review required on the PR."
+    report "PENDING [aes:markers-approved] $LATER"
     report "${hits%$'\n'}"; return 0
   elif [[ "$ALLOW_MARKERS" == "1" ]]; then
     report "WARN [timing] Tests that wait for real time, approved by the human:"; report "${hits%$'\n'}"; return 0
@@ -404,7 +405,7 @@ fi
 deps_hits=$(grep -E "$DEPS_RE" <<< "$changed" || true)
 if [[ -n "$deps_hits" && "$ALLOW_DEPS" != "1" ]]; then
   if (( pending )); then
-    report "PENDING [aes:deps-approved] Human review required on the PR."
+    report "PENDING [aes:deps-approved] $LATER"
   else
     report "FAIL [dependencies] Changes in manifests/lockfiles without approval:"
     fail=1
@@ -447,7 +448,7 @@ if [[ -n "$generated" ]]; then
 fi
 if [[ -n "$markers" ]]; then
   if (( pending )); then
-    report "PENDING [aes:markers-approved] Human review required on the PR."
+    report "PENDING [aes:markers-approved] $LATER"
     elif [[ "$ALLOW_MARKERS" == "1" ]]; then
     report "WARN [markers] Markers present but explicitly approved:"
   else
@@ -471,7 +472,7 @@ if [[ -n "$SCOPE_PATH" ]]; then
     limit=$(( budget + budget * TOLERANCE / 100 ))
     if (( prod > limit )); then
       if (( pending )); then
-        report "PENDING [aes:budget-approved] Human review required on the PR."
+        report "PENDING [aes:budget-approved] $prod production lines, over the budget of $budget (+$TOLERANCE % = $limit). $LATER"
             elif [[ "$ALLOW_BUDGET" == "1" ]]; then
         report "WARN [budget] $prod production lines, over the budget of $budget (+$TOLERANCE %), approved by the human."
       else

@@ -27,12 +27,23 @@ def transaction(action, owner, branch='', path=''):
             if branch in rows and rows[branch]['owner'] != owner:
                 sys.exit('AES: worktree reserved by another execution: ' + branch)
             return
+        if action == 'finish' and not owner:
+            return  # a plain terminal reserves nothing
         if not re.fullmatch('[a-zA-Z0-9_.:-]+', owner):
             sys.exit('Missing AES session. Restart Claude Code or export AES_SESSION_ID.')
         mine = [b for b, row in rows.items() if row['owner'] == owner]
         if action in ('prepare', 'run'):
-            if branch in rows or (action == 'prepare' and any(rows[b]['state'] == 'pending' for b in mine)):
-                sys.exit('AES: busy branch or pending delegation. Check aes-lease.py list.')
+            waiting = [b for b in mine if rows[b]['state'] == 'pending'] if action == 'prepare' else []
+            busy = branch if branch in rows else waiting[0] if waiting else ''
+            if busy and busy not in mine:
+                sys.exit(f'AES: {busy} is reserved by another session ({rows[busy]["owner"]}). Wait for it, '
+                         'or work on another branch. Only if a person confirmed that session has ended: '
+                         f'AES_RUN_ID={rows[busy]["owner"]} python3 .claude/scripts/aes-lease.py release {busy}')
+            if busy:
+                state = ('was delegated and no subagent has started on it: start it' if rows[busy]['state'] == 'pending'
+                         else 'has a role working on it: wait for it')
+                sys.exit(f'AES: {busy} {state}. Only if that role was cancelled or interrupted, free it: '
+                         f'python3 .claude/scripts/aes-lease.py release {busy}')
             rows[branch] = dict(owner=owner, state='pending' if action == 'prepare' else 'active')
         elif action == 'take':
             pending = [b for b in mine if rows[b]['state'] == 'pending']
@@ -46,12 +57,22 @@ def transaction(action, owner, branch='', path=''):
             active = [b for b in mine if rows[b]['state'] == 'active']
             if branch in active:
                 print(branch)
+            elif branch and branch not in rows and not active and Path(path).resolve() != common.parent.resolve():
+                # A role resumed after it finished: its reservation ended, its own worktree still says who it is.
+                print(branch)
             elif len(active) == 1 and Path(path).resolve() == common.parent.resolve():
                 print(active[0])
             else:
-                sys.exit('AES: missing or ambiguous worktree identity')
+                sys.exit(f'AES: this session has no single active reservation that matches {branch or path}, so its role '
+                         'cannot be checked. End with BLOCKED and quote this message; the orchestrator delegates the '
+                         'branch again (aes-wt.sh delegate) instead of resuming the role.')
             return
         elif action == 'release' and branch in mine:
+            del rows[branch]
+        elif action == 'finish':
+            # The role on this branch ended, or its worktree was closed. Nothing to do when it was already free.
+            if branch not in mine or rows[branch]['state'] != 'active':
+                return
             del rows[branch]
         else:
             sys.exit('AES: unknown action or wrong worktree owner')

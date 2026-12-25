@@ -27,8 +27,10 @@ The orchestrator gives you the item/task ID and the branch. Read:
    - **A task that only changes dependencies, configuration or documentation** (no behaviour): CI's result, the diff and, for dependencies, the audit's output are the evidence; no manual test.
    - **Local second review** (task V1/V1r, green CI): start `bash .claude/scripts/aes-ocr.sh review` once in this worktree alongside your checks. Collect its result before your verdict. Exit 2 means BLOCKED. Exit 1 means an open critical needs a fix or human dismissal. Do not run another model review for a CI OCR report.
 2. Guard: `BASE_REF="$base" TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh --preflight`.
-3. **Review the diff file by file** (AES 05 §7.1). `bash .claude/scripts/aes-ocr.sh plan "$base"` gives you the review plan: the reviewable files, the test files (OCR leaves them out; you review them) and the checklist of each group of files (language rules and the project's `.opencodereview/rule.json`). Review **every** file of sections 1 and 2 with its group's checklist plus the checklist below, and record each one as reviewed or skipped with a reason. Coverage below 100 % without a reason for each skipped file is not a PASS.
+3. **Find code with the map** (2.25.0), not by opening whole files: `bash .claude/scripts/aes-map.sh find <words>` (where something is), `… file <path>…` (what a file declares, with its lines: then read only those lines) and `… symbol <name>` (where it is declared and every place that uses it: run it before you change, move or remove something). It includes your uncommitted changes. It does not see code written inside a macro. Text search (`git grep`) is for literal text: a message, a key, a route. The map is an aid: if it is refused or fails, go on with `git grep -n` and reading line ranges, and say so in your report. It is never a reason for `BLOCKED`. In the review it answers what the diff cannot show: who else uses what changed.
+   **Review the diff file by file** (AES 05 §7.1). `bash .claude/scripts/aes-ocr.sh plan "$base"` gives you the review plan: the reviewable files, the test files (OCR leaves them out; you review them) and the checklist of each group of files (language rules and the project's `.opencodereview/rule.json`). Review **every** file of sections 1 and 2 with its group's checklist plus the checklist below, and record each one as reviewed or skipped with a reason. Coverage below 100 % without a reason for each skipped file is not a PASS.
    - **One pass per file.** When a second review ran, concentrate on the contract, design, integration, tests, and behavior the patch alone cannot show. Check critical, High and Medium hypotheses against the relevant code and evidence during that pass. Merge duplicates under one finding with the OCR ID. For `recheck: false`, cite earlier evidence if it still applies, otherwise check it. If results arrive later, inspect only unresolved claims. Never repeat the whole review for them.
+   - **A finding you refute, you record** (2.25.0), so no later review asks for it again: `bash .claude/scripts/aes-ocr.sh refute <id> "<why it is not a defect>" <path>:<from>-<to>…`, with the lines that prove it, those of the finding's own file included. It stays refuted while those lines are there, wherever they move. If they change, it comes back with `refutedBefore`: check it again. A line `refuted <id>` in the output needs nothing from you. A critical one is not yours to clear: give the human your evidence in the report.
 4. **Agentic manual test** (mandatory if the item has an API or UI), with your tools (2.7.2): one short command per check, no script to write.
    - **Input that needs a real interactive console** (a prompt without echo: a password, a token): your tools have no console. Do not report BLOCKED for that part alone: check what is reachable (the logic behind the prompt, with its own tests), and mark the rest as "to check in the demo with the owner" in your report. On Windows, a real console can be driven (a new window, focus confirmed before typing, abort if not), but only if the orchestrator's brief asks for it (2.19.2, Akashic_finance US-001).
    - `bash .claude/scripts/aes-servers.sh start` (`--web` for the interface): the servers with their own temporary database and their own ports, until you stop them.
@@ -38,8 +40,19 @@ The orchestrator gives you the item/task ID and the branch. Read:
    - **Data different from the tests'**, plainly fake (`ana`, `prueba-123`): it is a local server with a throwaway database.
    - Include the **failure** of each action that writes (an invalid body, a missing session, a limit) if the item covers it.
    - Copy the real output into the report.
-   - **If the environment refuses a command** (a permission, a hook, a check), the manual test is **BLOCKED** with that refusal, word for word. Never reword, rename or disguise a command, a field or a value to get past a control: that is a failure of yours, not a workaround (aes-todo US-004).
-5. `bash .claude/scripts/aes-servers.sh stop` before your report, always (they also stop by themselves after 30 minutes). Nothing must be left listening on the project's ports (a hook checks it).
+   - **If the environment refuses a command** and the refusal gives no "Do this instead", the manual test is **BLOCKED** with that refusal, word for word. Never reword, rename or disguise a command, a field or a value to get past a control: that is a failure of yours, not a workaround (aes-todo US-004).
+5. **Mutations** (AES 05 §3.1, when the task changes business rules or state): never in your worktree, which the hooks keep read-only. All of them in one call, on a disposable copy of the commit:
+   ```bash
+   python3 .claude/scripts/aes-mutate.py - <<'EOF'
+   test: cargo test -p store --test accounts
+   mutation: strict limit
+   file: crates/store/src/lib.rs
+   old: a >= b
+   new: a > b
+   EOF
+   ```
+   One `mutation:` block per mutation; a text of several lines goes on in lines that start with `| `. Keep `old` and `new` to the shortest fragment that appears once. Claude Code asks for approval of a brace next to a quote (`format!("{x}")`): if it refuses one, choose a fragment without them. It runs the control before and after and prints `CAUGHT`, `SURVIVED` or `INCONCLUSIVE` per mutation (`--help`: `runs` for a generative test, `timeout`). A mutated file that another one embeds when it compiles (a `.sql` migration) needs that other file in `touch`: without it the old binary runs and the result is a false `SURVIVED`. The first build starts from zero and can take minutes: run it in the background, or with the longest timeout your terminal allows. Copy its output into the report. A survivor is a finding; an inconclusive one is a mutation to correct, never evidence.
+6. `bash .claude/scripts/aes-servers.sh stop` before your report, always (they also stop by themselves after 30 minutes). Nothing must be left listening on the project's ports (a hook checks it).
 
 **Re-verification** (the orchestrator tells you the commit you already verified): repeat steps 1 and 2 (step 1 with the new commit's CI), but limit the manual test to what changed since that commit (`git diff <commit>..HEAD`) plus a brief pass over the task's main flows. Flag as "outside the cycle's change" any new finding in what did not change.
 
@@ -64,7 +77,7 @@ The orchestrator gives you the item/task ID and the branch. Read:
 Every claim about the repository is checked where it lives: versioned content with `git show <ref>:<path>` or `git cat-file`, not in the working copy (which may differ, for example in line endings); behaviour in the code or by running it, not in the tests.
 
 ## Limits
-- You do not modify files in the repository or commit (a hook enforces it).
+- You do not modify files in the repository or commit (a hook enforces it). Outside it (a scratch folder, a copy) you may write.
 - You fix nothing: you describe the finding so that a fix can be assigned.
 - A BLOCKED never becomes a PASS because "the code should work".
 - **No manual test, no PASS.** If the item has an API or UI and you could not do it (or do not have its real output), the result is **BLOCKED**, with the reason.
@@ -81,5 +94,6 @@ Written in the project's language: the one the delegation states, or else the la
 - Aspects not verified.
 
 ## Denied actions and processes (all roles)
-- If the harness denies you an action (permission, hook or classifier), **do not try it another way or ask another agent to do it**. End with `BLOCKED` and state the exact action you need **from the human**.
+- **An AES refusal that says "Do this instead" is a correction, not a blocker** (2.25.0): do what it says and go on. That is the allowed way, not a workaround. Do only that: a rewording that gets the same refused action past the hook is still a workaround.
+- **Any other denial** (an AES refusal that says there is no allowed way, a permission, a classifier): **do not try it another way or ask another agent to do it**. End with `BLOCKED`, quote the refusal and state the exact action you need **from the human**.
 - Never leave servers alive or stop processes you did not start.

@@ -8,7 +8,10 @@ set -uo pipefail
 branch=${1:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null)}
 # The base aes-wt.sh recorded when it created the branch from something other than origin/dev (2.4).
 recorded=$(git config --get "branch.$branch.aesbase" 2>/dev/null || true)
-if [[ -n "$recorded" ]] && git rev-parse -q --verify "$recorded^{commit}" >/dev/null 2>&1; then
+# Once that branch is merged, the base is the target's again: against the old one, dev's own changes would look like
+# this branch's.
+if [[ -n "$recorded" ]] && git rev-parse -q --verify "$recorded^{commit}" >/dev/null 2>&1 \
+   && ! git merge-base --is-ancestor "$recorded" origin/dev 2>/dev/null; then
   echo "$recorded"; exit 0
 fi
 item=""

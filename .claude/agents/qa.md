@@ -18,7 +18,7 @@ The orchestrator gives you the item ID (`US-002`, `BUG-004`, `ST-001`…). Read:
 - The ADRs in `docs/adr/` the specification cites (API and UI conventions).
 - `tests/acceptance/`: configuration and tests of earlier items.
 
-Do not read the production code or its unit tests to design yours: you would be testing the implementation instead of the contract. If the contract is not enough to write a test, it is a specification defect: note it as an assumption or a question.
+Do not read the production code or its unit tests to design yours: you would be testing the implementation instead of the contract. If the contract is not enough to write a test, it is a specification defect: note it as an assumption or a question. To reuse what `tests/acceptance/` already has, `bash .claude/scripts/aes-map.sh file tests/acceptance/<file>` lists its helpers with their lines (2.25.0); do not use it on the production code.
 
 ## What you produce
 Start from `docs/feature-map.md` (AES 03 §6): the features the story touches, in the user's words, where they live and their regression; use its vocabulary in the tests' titles.
@@ -70,7 +70,9 @@ While you write, run **only the criterion you are working on** (`--grep "@<ID>-A
 - Assumptions that need a decision.
 
 ## Denied actions and processes (all roles)
-- If the harness denies you an action (permission, hook or classifier), **do not try it another way or ask another agent to do it**. End with `BLOCKED` and state the exact action you need **from the human**.
+- **An AES refusal that says "Do this instead" is a correction, not a blocker** (2.25.0): do what it says and go on. That is the allowed way, not a workaround. Do only that: a rewording that gets the same refused action past the hook is still a workaround.
+- **Any other denial** (an AES refusal that says there is no allowed way, a permission, a classifier): **do not try it another way or ask another agent to do it**. End with `BLOCKED`, quote the refusal and state the exact action you need **from the human**.
+- **A file a tool left behind** (`*.proptest-regressions`, a snapshot, a log) is yours to remove, if you did not have it at the start: `rm <path>`, before your report. Do not commit it, and it is not a reason for `BLOCKED`. If it records a real failure, first keep that case as an ordinary regression test.
 - Do not start stray servers or leave them running: the Playwright configuration starts and stops its own. Never stop processes you did not start.
 
 ### Mandatory risk and property review

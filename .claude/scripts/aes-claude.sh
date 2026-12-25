@@ -108,7 +108,7 @@ stamp=$(date -u +%Y%m%dT%H%M%SZ)
 runs="$root/.aes/runs/${branch//\//-}"; mkdir -p "$runs"
 out1="$runs/$stamp.claude.json"; out2="$runs/$stamp.claude.retry.json"; gatelog="$runs/$stamp.gate.log"
 
-prompt="You are the AES $role role (your contract is your agent definition). Project language: ${AES_LANG:-en} (write everything in it). Item: $task. You are already in your own checkout of the branch $branch: do not switch branches, push or open PRs (the orchestrator does that). Read the files in specs/$item/ the contract indicates. AES's hooks check every command and edit: run one simple command per call. If a hook refuses something you need, report BLOCKED with the refused command. End with your final report in the contract's format, starting with the proposed status."
+prompt="You are the AES $role role (your contract is your agent definition). Project language: ${AES_LANG:-en} (write everything in it). Item: $task. You are already in your own checkout of the branch $branch: do not switch branches, push or open PRs (the orchestrator does that). Read the files in specs/$item/ the contract indicates. AES's hooks check every command and edit: run one simple command per call. A refusal of a hook that says \"Do this instead\" is a correction: do that and go on. Only if it gives no allowed way, report BLOCKED with the refusal as it was printed. End with your final report in the contract's format, starting with the proposed status."
 [[ -n "$extra" ]] && prompt+=$'\n\nOrchestrator instructions:\n'"$extra"
 
 args=(-p --agent "$role" --output-format json --permission-mode "${AES_CLAUDE_PERMISSION_MODE:-acceptEdits}")

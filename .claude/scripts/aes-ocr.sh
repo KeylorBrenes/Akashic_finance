@@ -17,6 +17,9 @@
 #                                   the excluded files with their reason. <base>: aes-base.sh
 #   aes-ocr.sh review [base] [--full]   local OpenCode review of committed changes
 #   aes-ocr.sh status [base]           check the saved review for HEAD without calling a model
+#   aes-ocr.sh refute <id> "<reason>" <path>:<from>-<to>…   the verifier: this finding is not a defect, and
+#                                   these lines of the commit prove it. It stays refuted while they are there,
+#                                   wherever they move; not for a critical one, which is the human's (2.25.0)
 #   aes-ocr.sh install              installs the fixed version once per machine and platform (aes-machine.sh)
 #   aes-ocr.sh version              the installed version
 #   aes-ocr.sh -- <ocr args…>       any other ocr command, with the same environment
@@ -59,7 +62,7 @@ off() {
 
 cmd="${1:-}"; shift || true
 case "$cmd" in
-  review|status)
+  review|status|refute)
     [[ "$AES_OCR" == 1 ]] || { echo "AES_OCR=0: local review unavailable" >&2; exit 2; }
     export AES_OCR_VERSION
     exec node "$(dirname "$0")/aes-review.mjs" "$cmd" "$@"
@@ -137,5 +140,5 @@ case "$cmd" in
     ' "$tmp"
     if (( ${#reviewable[@]} > 0 )); then ocr delegate rule --from "$base" --to HEAD "${reviewable[@]}"; else echo "(no reviewable files)"; fi
     ;;
-  *) sed -n '2,24p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,27p' "$0" >&2; exit 2 ;;
 esac

@@ -14,7 +14,8 @@
 // It also checks that the tasks that would run at the same time have disjoint surfaces: two
 // .scope files that can match the same file must not run in parallel (04 §5). It cannot be
 // proved for any two globs, so it is conservative: a shared file, or one glob's fixed prefix
-// inside the other's with compatible extensions, counts as an overlap.
+// inside the other's with compatible extensions, counts as an overlap. A task stacked on the other
+// (aes-wt.sh open <task> <parent task>, 2.25.0) is not one: it already has its changes.
 //
 // Usage: node .claude/scripts/aes-graph.mjs <ID> [--base origin/dev] [--ref <ref>] [--json]
 // Exit: 0 = no overlap among the tasks that can run now, 1 = overlap (do not run them in parallel),
@@ -107,10 +108,13 @@ const overlaps = (x, y) => {
 
 const active = tasks.filter((t) => state[t] === 'ready' || state[t] === 'in progress');
 const conflicts = [];
+// A task stacked on another (2.25.0, 04 §5) starts from its work: aes-wt.sh open recorded that branch as its base.
+const parentOf = (t) => (git('config', '--get', `branch.task/${id}/${t}.aesbase`).trim().match(/(TASK-\d+)$/) || [])[1];
+const stacked = (x, y) => { for (let t = parentOf(x), n = 0; t && n < 9; t = parentOf(t), n++) if (t === y) return true; return false; };
 for (let i = 0; i < active.length; i++) {
   for (let j = i + 1; j < active.length; j++) {
     const hits = overlaps(active[i], active[j]);
-    if (hits.length) conflicts.push({ a: active[i], b: active[j], hits });
+    if (hits.length && !stacked(active[i], active[j]) && !stacked(active[j], active[i])) conflicts.push({ a: active[i], b: active[j], hits });
   }
 }
 
@@ -159,6 +163,8 @@ if (asJson) {
   if (conflicts.length) {
     console.log('Overlapping surfaces (they must not run at the same time; narrow the .scope or add a dependency):');
     for (const c of conflicts) console.log(`  ${c.a} / ${c.b}: ${c.hits.join('; ')}`);
+    const { a, b } = conflicts[0];
+    console.log(`Once one of them is finished (In Review), stack the other on it instead of waiting for its merge: bash .claude/scripts/aes-wt.sh open task/${id}/${b} task/${id}/${a}`);
   } else if (active.length > 1) {
     console.log(`Disjoint surfaces: ${active.join(', ')} can run in parallel.`);
   }

@@ -14,6 +14,7 @@
 #   <eco>_audit   one per ecosystem: receives the tracked files of that ecosystem (manifests and
 #                 lockfiles) as arguments; exit ≠ 0 if there are vulnerabilities at AES_AUDIT_LEVEL
 #   stack_validate  build, lint and tests of everything (what `bash ci/validate.sh` runs)
+#   stack_task      lint and tests of what a task's change can break (the role's gate runs it, 2.25.0)
 #   stack_setup   optional: local installs a fresh clone needs (npm ci…). CI installs runtimes with
 #                 .github/actions/aes-stack (the same action in aes.yml and aes-audit.yml)
 #
@@ -103,6 +104,22 @@ stack_validate() {
     (cd tests/acceptance && npm ci --no-audit --no-fund && npx prettier --check . && npx tsc --noEmit) || return 1
   fi
 }
+
+
+# What a task's change can break: its crates and every crate that depends on them (ci/aes-crates.sh). The role's gate
+# runs it when the programmer ends; CI runs everything. $1 is the task's base.
+stack_task() {
+  local crates
+  crates=$(bash ci/aes-crates.sh "$1") || return 1
+  if [[ "$crates" == all ]]; then stack_validate; return; fi
+  if declare -F stack_quick >/dev/null; then stack_quick || return 1; fi
+  [[ -n "$crates" ]] || return 0
+  # shellcheck disable=SC2086  # several -p <crate>
+  cargo clippy $crates --all-targets --locked -- -D warnings || return 1
+  # shellcheck disable=SC2086
+  cargo test $crates --locked || return 1
+}
+
 # ---------- end of the project's declaration ----------
 
 # Below: the contract's mechanics. Do not adapt.

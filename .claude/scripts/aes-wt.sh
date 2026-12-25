@@ -9,11 +9,13 @@
 # Usage:
 #   aes-wt.sh open <branch> [<base>]   creates the worktree (and the branch from <base>, origin/dev by default,
 #                                      if it does not exist) and prints its path
-#   aes-wt.sh close <branch>           removes it if it is clean (the commits stay on the branch)
+#   aes-wt.sh close <branch>           removes it if it is clean (the commits stay on the branch) and ends this
+#                                      session's reservation of the branch
 #   aes-wt.sh path <branch>            prints the path (whether it exists or not)
 #   aes-wt.sh run <branch> -- <cmd…>   opens, runs <cmd> inside and closes
 #   aes-wt.sh delegate <branch>        prepares the delegation: the next subagent with
-#                                      `isolation: worktree` will work on <branch> (read by worktree-create.sh)
+#                                      `isolation: worktree` will work on <branch> (read by worktree-create.sh).
+#                                      A clean worktree a finished role left is closed first
 #   aes-wt.sh deps <branch>            installs the dependencies in the worktree (also `open --deps`)
 #
 # The orchestrator never uses a worktree as its working directory (a hook blocks `cd`): on Windows `close`
@@ -107,6 +109,10 @@ copy_local_files() {
   return 0
 }
 
+# This session's reservation ends when the branch's worktree is closed (a role that was interrupted never reached
+# its gate, which ends it otherwise). A headless launcher ends its own.
+finish_lease() { [[ -n "${AES_RUN_ID:-}" ]] || python3 "$root/.claude/scripts/aes-lease.py" finish "$branch"; }
+
 cmd="${1:-}"; branch="${2:-}"
 if [[ "$cmd" =~ ^(open|close|deps)$ ]]; then
   python3 "$root/.claude/scripts/aes-lease.py" available "$branch"
@@ -151,11 +157,12 @@ case "$cmd" in
   close)
     [[ -n "$branch" ]] || { echo "Usage: aes-wt.sh close <branch>" >&2; exit 2; }
     path=$(wt_path "$branch")
-    [[ -d "$path" ]] || { git -C "$root" worktree prune; exit 0; }
-    if ! is_worktree "$path"; then clean_leftover "$path"; exit $?; fi
+    [[ -d "$path" ]] || { git -C "$root" worktree prune; finish_lease; exit 0; }
+    if ! is_worktree "$path"; then clean_leftover "$path" || exit $?; finish_lease; exit 0; fi
     for f in "${AES_WT_LOCAL_FILES[@]}"; do rm -f "${path:?}/$f"; done   # local copies, in .gitignore
     if [[ -n "$(git -C "$path" status --porcelain)" ]]; then
-      echo "AES: $path has uncommitted changes; it is not removed. Review them before closing." >&2
+      { echo "AES: $path has uncommitted changes; it is not removed. Review them before closing:"
+        git -C "$path" status --porcelain | head -n 20; } >&2
       copy_local_files "$path"; exit 1
     fi
     # The worktree is clean (checked above): if git cannot delete its files (Windows: "Invalid
@@ -166,6 +173,7 @@ case "$cmd" in
     if [[ -d "$path" ]]; then
       echo "AES: git closed the worktree, but the folder $path is still there (on Windows, a process or a terminal has its current directory inside it). The next 'open' cleans it; or: rm -rf \"$path\"" >&2
     fi
+    finish_lease
     ;;
   path)
     wt_path "$branch"; echo
@@ -188,9 +196,12 @@ case "$cmd" in
     [[ -n "$branch" ]] || { echo "Usage: aes-wt.sh delegate <branch>" >&2; exit 2; }
     clean_leftover "$(wt_path "$branch")"
     # A train's worktree holds a merge in progress (aes-train.sh, 2.18.0): the role works in it as it is.
+    # A finished role leaves its worktree; a clean one is closed here. Never under a role still at work.
     if [[ -d "$(wt_path "$branch")" && "$branch" != train/* ]]; then
-      echo "AES: the branch $branch is already open in $(wt_path "$branch"). Close it (aes-wt.sh close) before delegating." >&2
-      exit 1
+      if python3 "$root/.claude/scripts/aes-lease.py" list | jq -e --arg b "$branch" 'has($b)' >/dev/null; then
+        python3 "$root/.claude/scripts/aes-lease.py" prepare "$branch"; exit 1
+      fi
+      bash "$0" close "$branch" || { echo "AES: $branch is not delegated: commit, move or remove those files first." >&2; exit 1; }
     fi
     git -C "$root" show-ref --verify --quiet "refs/heads/$branch" || {
       echo "AES: the branch $branch does not exist yet. Create it with aes-wt.sh open and close it, or with git branch." >&2; exit 1; }

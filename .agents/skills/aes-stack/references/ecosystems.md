@@ -42,6 +42,19 @@ If there is honestly nothing to check (a handful of SQL migrations that the serv
 **OSV-Scanner** (`google/osv-scanner`) reads most lockfiles, so it is the fallback auditor for an ecosystem without its own: `osv-scanner --lockfile <file>` (pinned version, installed in the action).
 
 
+## `stack_task`: what a task's change can break (2.25.0)
+
+| Ecosystem | How to find the parts and what depends on them |
+|---|---|
+| cargo | `bash ci/aes-crates.sh "$1"` (AES's): it prints `-p <crate>…`, `all` or nothing. Then `cargo clippy $crates --all-targets --locked -- -D warnings` and `cargo test $crates --locked`. `aes-update.sh` writes it for you |
+| npm, pnpm, yarn (workspaces) | `npx turbo run lint test --filter="...[$1]"`, `npx nx affected -t lint test --base="$1"` or `pnpm --filter "...[$1]" test`: the dots before the bracket add the dependents. A single package: its lint and `npx vitest run --changed "$1"` (or `npx jest --changedSince="$1"`) |
+| nuget (.NET) | the test projects whose `ProjectReference` closure has a changed project: `dotnet-affected --from "$1"` (a tool with a pinned version), or `dotnet test` on each |
+| go | `go list -f '{{.ImportPath}} {{join .Deps " "}}' ./...` gives the packages that depend on the changed ones; `go test` caches the rest, so `go vet ./... && go test ./...` is often enough |
+| gradle, maven | `./gradlew :<module>:check` plus the modules that depend on it (`buildDependents`); `mvn -B verify -pl <module> -amd` |
+| pip, bundler, composer, hex | one part: the whole suite. Several packages in one repository: each changed one, and those that install it by path |
+
+The structure is the seed's (`ci/stack.sh`): the changed files without the documents, nothing if none is left, `stack_validate` if one belongs to no known part.
+
 ## Rules that make mistakes impossible, and property-based tests (2.6)
 
 The level-1 principles that can be a rule (AES 10 §7) go to the linter, with a message that names the root fix. The property tool covers 05 §3.1.

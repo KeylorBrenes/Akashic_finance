@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Run the project's AES checks on an isolated snapshot of a proposed push."""
+"""Check a proposed push on a disposable snapshot, already merged into its target.
+
+quick (the default): what CI refuses in its first seconds. The merge itself, the route, the stack's declarations,
+the surface and the budget, byte order marks and the stack's quick checks. No container. CI builds and tests.
+full: the whole `checks` job of aes.yml in containers (act), for a repository whose CI minutes cost money.
+AES_PREFLIGHT in .claude/aes.env chooses for the project; git config aes.preflightMode, for one machine.
+"""
 import argparse
 from contextlib import contextmanager
 import re
@@ -8,6 +14,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -28,6 +36,17 @@ def setting(name, default=''):
     if result.returncode not in (0, 1):
         raise RuntimeError(result.stderr)
     return result.stdout.strip() or default
+
+
+def mode():
+    value = setting('preflightMode')
+    if not value:
+        file = Path(git('rev-parse', '--show-toplevel'), '.claude/aes.env')
+        found = re.search(r'^AES_PREFLIGHT="?([^"\s#]*)', file.read_text(encoding='utf-8'), re.M) if file.exists() else None
+        value = found and found[1] or 'quick'
+    if value not in ('quick', 'full'):
+        raise RuntimeError(f'Unknown pre-push mode "{value}": quick or full (AES_PREFLIGHT, aes.preflightMode)')
+    return value
 
 
 def workflow(path, job):
@@ -97,7 +116,21 @@ def restore_times(sandbox, manifest):
     temporary.replace(manifest)
 
 
-def snapshot(sandbox, branch, sha, target, push):
+def stacked_on(branch, target):
+    """The unmerged task this one starts from (aes-wt.sh open <branch> <task>), or None. Only this local check
+    believes it: on GitHub the surface is always compared with the target, so CI waits for that task's merge."""
+    base = subprocess.run(['git', 'config', '--get', 'branch.' + branch + '.aesbase'],
+                          capture_output=True, text=True).stdout.strip()
+    if not base.removeprefix('origin/').startswith('task/'):
+        return None
+    found = subprocess.run(['git', 'rev-parse', '-q', '--verify', base + '^{commit}'], capture_output=True, text=True)
+    if found.returncode or not subprocess.run(['git', 'merge-base', '--is-ancestor', found.stdout.strip(),
+                                               'origin/' + target], stderr=subprocess.DEVNULL).returncode:
+        return None
+    return base, found.stdout.strip()
+
+
+def snapshot(sandbox, branch, sha, target, push, parent=None):
     root = git('rev-parse', '--show-toplevel')
     git('init', '-q', str(sandbox), cwd=sandbox.parent)
 
@@ -117,14 +150,23 @@ def snapshot(sandbox, branch, sha, target, push):
     local('checkout', '-q', '--detach', sha)
     payload = {'ref': 'refs/heads/' + branch, 'after': sha}
     if not push:
+        def merge(name, commit):
+            try:
+                local('-c', 'user.name=AES', '-c', 'user.email=local@example.org',
+                      '-c', 'commit.gpgSign=false', 'merge', '-q', '--no-ff', '--no-edit', commit)
+            except subprocess.CalledProcessError as error:
+                raise RuntimeError(f'Cannot merge {name} into {target}: {error.output.strip()}. '
+                                   f'Run aes-sync.sh {name} {target} --prepare before retrying.') from error
+
         base = local('rev-parse', '--verify', 'origin/' + target)
         local('checkout', '-q', '--detach', base)
-        try:
-            local('-c', 'user.name=AES', '-c', 'user.email=local@example.org',
-                  '-c', 'commit.gpgSign=false', 'merge', '-q', '--no-ff', '--no-edit', sha)
-        except subprocess.CalledProcessError as error:
-            raise RuntimeError(f'Cannot merge {branch} into {target}: {error.output.strip()}. '
-                               f'Run aes-sync.sh {branch} {target} --prepare before retrying.') from error
+        if parent:
+            # The target as it will be when the other task is merged: this one answers only for its own changes.
+            local('fetch', '-q', '--no-tags', root, parent[1])
+            merge(parent[0], parent[1])
+            base = local('rev-parse', 'HEAD')
+            local('update-ref', 'refs/remotes/origin/' + target, base)
+        merge(branch, sha)
         payload = {'number': 1, 'pull_request': {'number': 1,
                    'head': {'ref': branch, 'sha': sha}, 'base': {'ref': target, 'sha': base}}}
     return payload
@@ -206,7 +248,7 @@ def verification_docker(job, sandbox, cmd):
 
 
 @contextmanager
-def measure_build(common, volume, branch, sha, event, peers):
+def measure_build(volume, branch, sha, event, peers):
     # Volume availability is observable. Actual compiler cache hits are tool-specific.
     existing = subprocess.run(['docker', 'volume', 'inspect', volume],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
@@ -218,13 +260,7 @@ def measure_build(common, volume, branch, sha, event, peers):
     finally:
         row = dict(branch=branch, sha=sha, event=event, existing=existing, ok=ok, peers=peers,
                    ms=round((time.monotonic() - started) * 1000))
-        try:
-            folder = Path(common) / 'aes-build-metrics'
-            folder.mkdir(exist_ok=True)
-            with (folder / (volume + '.jsonl')).open('a') as log:
-                log.write(json.dumps(row) + '\n')
-        except OSError as error:
-            print('Cannot save build metrics:', error, file=sys.stderr)
+        record(volume, row)
 
 
 def integrate(sandbox, peers, spec):
@@ -247,7 +283,186 @@ def integrate(sandbox, peers, spec):
     job['steps'] = steps
 
 
-def run(branch, sha, target, image, plan, peers=()):
+def quick(branch, sha, target, parent):
+    push = branch in ('dev', 'main') and not target
+    target = target or (branch if push else 'dev')
+    started = time.monotonic()
+    clean = {k: v for k, v in os.environ.items() if k not in git('rev-parse', '--local-env-vars').splitlines()}
+    for key in ('AES_REVIEW_LIMIT', 'AES_INLINE_TESTS_RE', 'AES_MINOR_LIMIT'):
+        if setting('preflight.' + key.replace('_', '-')):
+            clean[key] = setting('preflight.' + key.replace('_', '-'))
+    failures = []
+
+    def check(name, *cmd, cwd, **env):
+        result = subprocess.run(cmd, cwd=cwd, env={**clean, **env}, text=True, encoding='utf-8', errors='replace',
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        print('✓' if not result.returncode else '✗', name, flush=True)
+        shown = result.stdout.splitlines()
+        if not result.returncode:
+            shown = [line for line in shown if line.startswith(('PENDING', 'WARN'))]
+        else:
+            failures.append(name)
+        print(*('    ' + line for line in shown[-40:]), sep='\n', end='\n' if shown else '', flush=True)
+        return result.stdout
+
+    with tempfile.TemporaryDirectory(prefix='aes-preflight-') as tmp:
+        sandbox = Path(tmp) / 'repo'
+        print(f'Quick checks: {branch}@{sha[:10]} → {target}. CI builds and tests.', flush=True)
+        snapshot(sandbox, branch, sha, target, push, parent)
+        if parent:
+            print(f'Stacked on {parent[0]}, not merged yet: write "Depends on: #<its PR>" in this PR. '
+                  'Its CI turns green after that merge.', flush=True)
+        # The scripts of the protected branch, as in CI.
+        base = 'HEAD' if push else 'origin/' + target
+        origin = 'origin/dev' if (branch, target) == ('dev', 'main') else base
+        scripts = Path(tmp) / 'aes'
+        scripts.mkdir()
+        for name in ('aes-ctx.sh', 'aes-guard.sh', 'aes-bom.sh', 'defect-gate.sh', 'stack-check.sh', 'ecosystems.tsv'):
+            for ref in (origin, 'HEAD'):
+                if git('ls-tree', ref, '--', 'ci/' + name, cwd=sandbox):
+                    (scripts / name).write_text(git('show', ref + ':ci/' + name, cwd=sandbox) + '\n', encoding='utf-8')
+                    break
+        has = lambda name: (scripts / name).exists()
+        bash = lambda name, script, *args, **env: check(name, 'bash', str(scripts / script), *args, cwd=sandbox, **env)
+        ctx = {}
+        if has('aes-ctx.sh'):
+            output = subprocess.run(['bash', str(scripts / 'aes-ctx.sh')], cwd=sandbox, text=True, check=True,
+                                    stdout=subprocess.PIPE, env={**clean, 'EVENT': 'push' if push else 'pull_request',
+                                    'HEAD_BRANCH': '' if push else branch, 'TARGET': target, 'BASE': base}).stdout
+            ctx = dict(line.split('=', 1) for line in output.splitlines() if '=' in line)
+        if ctx.get('route_error'):
+            raise RuntimeError(ctx['route_error'])
+        if has('stack-check.sh') and has('ecosystems.tsv'):
+            bash('the stack declares every language and ecosystem', 'stack-check.sh')
+        kind, item = ctx.get('kind'), ctx.get('item', '')
+        phase = {'qa': 'start', 'task': 'work', 'release': 'release'}.get(kind)
+        if phase and has('defect-gate.sh'):
+            bash('the stabilization gate', 'defect-gate.sh', phase, '' if kind == 'release' else item,
+                 BASE='HEAD' if kind == 'release' else base)
+        if not push and has('aes-bom.sh'):
+            bash('no byte order marks', 'aes-bom.sh', base)
+        if kind == 'task' and ctx.get('scopes') and has('aes-guard.sh'):
+            bash('the surface, the budget and the markers (guard)', 'aes-guard.sh', '--preflight',
+                 BASE_REF=base, TASK_SCOPE_FILE=ctx['scopes'])
+        elif kind == 'qa' and has('aes-guard.sh'):
+            bash('the test helpers, ports and waits', 'aes-guard.sh', '--helpers', BASE_REF=base, GITHUB_ACTIONS='true')
+        checkout, why = stack_checkout(sha)
+        if checkout:
+            check('stack_quick', 'bash', 'ci/aes-each-commit.sh', '--now', cwd=checkout)
+        else:
+            print('- stack_quick is left to CI:', why, flush=True)
+    seconds = time.monotonic() - started
+    record('quick', dict(branch=branch, sha=sha, mode='quick', ok=not failures, ms=round(seconds * 1000)))
+    if failures:
+        raise RuntimeError(f'{branch}: ' + '; '.join(failures) + '. Fix it and push again')
+    print(f'Quick checks passed ({seconds:.0f} s).', flush=True)
+
+
+def stack_checkout(sha):
+    """Where the stack's quick checks can run on this very commit with its packages installed, or why not."""
+    if not git('ls-tree', sha, '--', 'ci/aes-each-commit.sh'):
+        return None, 'this commit has no ci/aes-each-commit.sh'
+    why = 'this commit is in no checkout'
+    for block in git('worktree', 'list', '--porcelain', '-z').split('\0\0'):
+        fields = dict(line.split(' ', 1) for line in block.split('\0') if ' ' in line)
+        path = Path(fields.get('worktree', '/nonexistent'))
+        if fields.get('HEAD') != sha or not path.is_dir():
+            continue
+        if git('status', '--porcelain', '--untracked-files=no', cwd=path):
+            why = f'{path} has uncommitted changes'
+            continue
+        locks = [name for name in git('ls-files', cwd=path).splitlines()
+                 if name.rsplit('/', 1)[-1] == 'package-lock.json' and not name.startswith(('.claude/', '.opencode/'))]
+        missing = [name for name in locks if not (path / name).parent.joinpath('node_modules').is_dir()]
+        if missing:
+            why = f'{path} has no node_modules for {missing[0]}'
+            continue
+        return path, ''
+    return None, why
+
+
+def record(name, row):
+    try:
+        folder = Path(git('rev-parse', '--path-format=absolute', '--git-common-dir')) / 'aes-build-metrics'
+        folder.mkdir(exist_ok=True)
+        with (folder / (name + '.jsonl')).open('a') as log:
+            log.write(json.dumps(row) + '\n')
+    except OSError as error:
+        print('Cannot save build metrics:', error, file=sys.stderr)
+
+
+def try_lock(file):
+    """Take the file's lock without waiting: True if no process holds it. Never on Windows (nothing is removed)."""
+    try:
+        import fcntl
+        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except (ImportError, BlockingIOError):
+        return False
+
+
+def remove_job(job):
+    """The containers, networks and volumes of one run, by its unique name."""
+    if not re.fullmatch('aes[0-9a-f]{16}', job):
+        return
+    quiet = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    ids = subprocess.run(['docker', 'ps', '-aq', '--filter', 'name=' + job], capture_output=True, text=True).stdout.split()
+    if ids:
+        subprocess.run(['docker', 'rm', '-fv', *ids], **quiet)
+    subprocess.run(['docker', 'network', 'rm', job], **quiet)
+    volumes = subprocess.run(['docker', 'volume', 'ls', '-q', '--filter', 'name=' + job], capture_output=True, text=True)
+    for volume in volumes.stdout.split():
+        subprocess.run(['docker', 'volume', 'rm', volume], **quiet)
+
+
+@contextmanager
+def job_folder(common, job):
+    """A temporary folder and a lock that tell a later run whether this one is still alive."""
+    folder = Path(common) / 'aes-preflight-jobs'
+    folder.mkdir(exist_ok=True)
+    note = folder / job
+    with note.open('w') as held, tempfile.TemporaryDirectory(prefix='aes-preflight-') as tmp:
+        try_lock(held)
+        held.write(tmp)
+        held.flush()
+        try:
+            yield tmp
+        finally:
+            remove_job(job)
+            note.unlink(missing_ok=True)
+
+
+def clean_up(common):
+    """What killed runs left, and the build caches of branches that no longer exist here or on origin."""
+    if not shutil.which('docker'):
+        return
+    for note in (Path(common) / 'aes-preflight-jobs').glob('aes*'):
+        with note.open() as held:
+            if try_lock(held):
+                tmp = Path(held.read() or '/nonexistent')
+                remove_job(note.name)
+                if tmp.name.startswith('aes-preflight-') and tmp.parent == Path(tempfile.gettempdir()):
+                    shutil.rmtree(tmp, ignore_errors=True)
+                note.unlink(missing_ok=True)
+    volumes = subprocess.run(['docker', 'volume', 'ls', '-q', '--filter', 'name=aes-build-'], capture_output=True, text=True)
+    refs = git('for-each-ref', '--format=%(refname)', 'refs/heads/', 'refs/remotes/origin/').splitlines()
+    alive = {re.sub('^refs/(heads|remotes/origin)/', '', ref) for ref in refs}
+    removed = 0
+    for volume in volumes.stdout.split():
+        rows = Path(common) / 'aes-build-metrics' / (volume + '.jsonl')  # only this clone's own caches have one
+        if not rows.exists() or json.loads(rows.read_text().splitlines()[-1])['branch'] in alive:
+            continue
+        with (Path(common) / (volume + '.lock')).open('a+b') as lock:
+            if not try_lock(lock) or subprocess.run(['docker', 'volume', 'rm', volume], capture_output=True).returncode:
+                continue
+        for suffix in ('.lock', '.json'):
+            (Path(common) / (volume + suffix)).unlink(missing_ok=True)
+        removed += 1
+    if removed:
+        print(f'Removed {removed} build caches of branches that no longer exist.', flush=True)
+
+
+def run(branch, sha, target, image, plan, peers=(), parent=None):
     import yaml
     push = branch in ('dev', 'main') and not target
     target = target or (branch if push else 'dev')
@@ -255,9 +470,10 @@ def run(branch, sha, target, image, plan, peers=()):
         raise RuntimeError('Expected target dev or main')
     event = 'push' if push else 'pull_request'
     job = 'aes' + uuid.uuid4().hex[:16]
-    with tempfile.TemporaryDirectory(prefix='aes-preflight-') as tmp:
+    common = git('rev-parse', '--path-format=absolute', '--git-common-dir')
+    with job_folder(common, job) as tmp:
         sandbox = Path(tmp) / 'repo'
-        payload = snapshot(sandbox, branch, sha, target, push)
+        payload = snapshot(sandbox, branch, sha, target, push, parent)
         print(f'{event}: {branch}@{sha[:10]} → {target} ({job})', file=sys.stderr, flush=True)
         spec = workflow(sandbox / '.github/workflows/aes.yml', job)
         if peers:
@@ -270,7 +486,6 @@ def run(branch, sha, target, image, plan, peers=()):
         if plan:
             print(flow.read_text())
             return
-        common = git('rev-parse', '--path-format=absolute', '--git-common-dir')
         identity = [common, branch, target, image, git('ls-tree', 'HEAD', '--',
                     '.github/actions/aes-stack', 'ci/stack.sh', 'rust-toolchain.toml', 'rust-toolchain', cwd=sandbox)]
         volume = 'aes-build-' + hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:32]
@@ -300,11 +515,16 @@ def run(branch, sha, target, image, plan, peers=()):
             import fcntl
             fcntl.flock(lock, fcntl.LOCK_EX)
         restore_times(sandbox, Path(common) / (volume + '.json'))
-        with lock, measure_build(common, volume, branch, sha, event, peers), local_network(job, sandbox) as network:
+        with lock, measure_build(volume, branch, sha, event, peers), local_network(job, sandbox) as network:
             if network != job:
                 cmd[cmd.index('--container-options') + 1] += ' --network=' + network
             with verification_docker(job, sandbox, cmd):
                 subprocess.run(cmd, cwd=tmp, env=env, check=True)
+
+
+def ended(number, _):
+    signal.signal(number, signal.SIG_IGN)
+    sys.exit(128 + number)
 
 
 def main():
@@ -314,7 +534,15 @@ def main():
     parser.add_argument('--hook', metavar='REMOTE')
     parser.add_argument('--target', choices=['dev', 'main'])
     parser.add_argument('--plan', action='store_true')
+    parser.add_argument('--mode', action='store_true', help='print the mode in force: quick or full')
+    parser.add_argument('--full', action='store_true', help='this once, the whole CI job in containers')
     args = parser.parse_args()
+    for name in ('SIGTERM', 'SIGHUP'):  # ended from outside (a timeout, a closed terminal): clean up too
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), ended)
+    if args.mode:
+        print(mode())
+        return
     if args.install or args.check_hook:
         hook = Path(git('rev-parse', '--path-format=absolute', '--git-path', 'hooks/pre-push'))
         if subprocess.run(['git', 'config', '--get', 'core.hooksPath'], stdout=subprocess.DEVNULL).returncode == 0:
@@ -357,6 +585,12 @@ exec python3 "$(git rev-parse --show-toplevel)/.claude/scripts/aes-preflight.py"
     else:
         pending = [(git('symbolic-ref', '--short', 'HEAD'), git('rev-parse', 'HEAD'))]
     image = setting('preflightImage', 'catthehacker/ubuntu:act-latest')
+    full = args.full or args.plan or mode() == 'full'
+    if pending and not args.plan:
+        try:
+            clean_up(git('rev-parse', '--path-format=absolute', '--git-common-dir'))
+        except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+            print('Cannot clean up earlier runs:', error, file=sys.stderr)
     remote_heads = None
     if pending and args.hook and not args.plan:
         remote = git('ls-remote', '--heads', 'origin', 'dev', 'main')
@@ -376,6 +610,7 @@ exec python3 "$(git rev-parse --show-toplevel)/.claude/scripts/aes-preflight.py"
         if remote_heads is not None and (target or branch not in ('dev', 'main')):
             if (target or 'dev') not in remote_heads:
                 raise RuntimeError(f"Missing remote base origin/{target or 'dev'} for {branch}")
+        parent = stacked_on(branch, target or 'dev')
         peers = []
         if branch.startswith('task/') and not args.plan:
             preview = subprocess.run([sys.executable, str(Path(__file__).with_name('aes-parallel.py')),
@@ -385,9 +620,15 @@ exec python3 "$(git rev-parse --show-toplevel)/.claude/scripts/aes-preflight.py"
             preview.check_returncode()
             rows = json.loads(preview.stdout or '[]')
             peers = sorted({r['sha'] for r in rows if r['live'] and r['status'] == 'compatible'})
-        run(branch, sha, target, image, args.plan)
+        if not full:
+            quick(branch, sha, target, parent)
+            if peers:
+                print('Other live tasks change the same files without a conflict. CI tests them together when the '
+                      'first one merges and this branch is brought up to date.', flush=True)
+            continue
+        run(branch, sha, target, image, args.plan, parent=parent)
         if peers:
-            run(branch, sha, target, image, False, peers)
+            run(branch, sha, target, image, False, peers, parent)
 
 
 if __name__ == '__main__':

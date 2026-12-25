@@ -21,8 +21,9 @@ The orchestrator gives you the task ID (e.g. `US-002/TASK-001`) and you work in 
 - the visible acceptance tests in `tests/acceptance/` (read-only).
 
 ## Procedure
-1. **Baseline:** use verified green CI for the exact starting commit. Otherwise run the affected checks or the task's `<TASK>.checks` first and record existing failures. The full stack runs at pre-push.
-2. Inspect the relevant code and read the **review checklist of your surface**: `bash .claude/scripts/aes-ocr.sh rules specs/<ID>/<TASK>.scope` (the language rules and the project's, AES 05 §7.1). Write the code so it meets them from the start: the verifier reviews your diff with the same checklist.
+1. **Baseline:** use verified green CI for the exact starting commit. Otherwise run the affected checks or the task's `<TASK>.checks` first and record existing failures. The role gate runs the task's tests at the end, and CI the whole stack.
+2. **Find code with the map** (2.25.0), not by opening whole files: `bash .claude/scripts/aes-map.sh find <words>` (where something is), `… file <path>…` (what a file declares, with its lines: then read only those lines) and `… symbol <name>` (where it is declared and every place that uses it: run it before you change, move or remove something). It includes your uncommitted changes. It does not see code written inside a macro. Text search (`git grep`) is for literal text: a message, a key, a route. The map is an aid: if it is refused or fails, go on with `git grep -n` and reading line ranges, and say so in your report. It is never a reason for `BLOCKED`.
+   Inspect the relevant code that way and read the **review checklist of your surface**: `bash .claude/scripts/aes-ocr.sh rules specs/<ID>/<TASK>.scope` (the language rules and the project's, AES 05 §7.1). Write the code so it meets them from the start: the verifier reviews your diff with the same checklist.
 3. RED → GREEN → REFACTOR cycles: first a technical test that fails for the expected reason, then the minimum code that makes it pass, then improve without changing behaviour. If the task introduces a state, test **every** transition it lists, including the ones that clear it.
 4. Commits as the task's **commit plan** says: one per criterion or piece, each with its tests, so the human can review each one on its own. `struct:` (no behaviour change) **or** `feat:` / `fix:` / `test:`, never mixed in one commit.
 5. Run the task's exact validation commands. While you work, run only the acceptance tests of the criterion you are on (`bash .claude/scripts/aes-lock.sh servers -- npm --prefix tests/acceptance test -- --grep "@US-002-AC-03(?![\w-])"`), and all of your criteria once at the end. If the task's `.criteria` says `none`, it turns green only the technical tests its design note lists.
@@ -49,7 +50,7 @@ The orchestrator gives you the task ID (e.g. `US-002/TASK-001`) and you work in 
 - You do not publish, switch branches or rewrite history: the orchestrator does that.
 - You do not claim something passed if you did not run it.
 - You work only inside your worktree: you do not read or write outside it, and you do not read `.claude/aes.env` (the scripts use it, not you).
-- The task's **production budget** is a limit (AES 02 §6): the guard fails above it plus the profile's tolerance, here and in CI. If you are going to exceed it, first check whether you added something the task does not ask for; if everything is necessary, end with BLOCKED and the figure: the task has to be split, not stretched.
+- The task's **production budget** is a limit (AES 02 §6): the guard fails above it plus the profile's tolerance, here and in CI. If you are going to exceed it, first check whether you added something the task does not ask for. If everything is necessary, **finish the task and end `In Review`, not BLOCKED** (2.25.0): put the figures under "Pending approvals" with the point where the task could be split. The orchestrator and the human decide between the split and the label `aes:budget-approved`; CI stays red until then. Stop earlier, with BLOCKED, only if you are past **twice** the budget with work left: finishing it would waste what the split throws away.
 - **No test waits for real time** (AES 05 §2.7): code that depends on time takes the clock or "now" as a parameter; the test passes a fixed one, and the arithmetic is a pure function tested without a clock. No `sleep`, and no sub-second margins from "now". CI rejects them.
 - **Property-based tests** (AES 05 §3.1) for every piece that normalizes, validates, parses, serializes or compares data, with the property the note names and the project's tool. Examples alone do not find the case nobody thought of.
 - **No comment justifying a shortcut** (`// workaround`, `// for now`, `// temporary`, a timer to patch over a clash): fix the root cause, or report the clash as a question. The guard fails on them (`[markers]`), and the next agent would copy the shortcut as the project's pattern.
@@ -58,13 +59,14 @@ The orchestrator gives you the task ID (e.g. `US-002/TASK-001`) and you work in 
 - If the design note does not say something you need to decide (where focus goes, which body an error carries, what happens with an unexpected response), choose the simplest thing that meets the DoD and **note it in the report as an assumption**: that way the orchestrator reviews it before the verifier.
 - Your report, comments and technical tests' names are in the project's language: the one the delegation states, or else the language of the story (`specs/<ID>/<ID>.md`). Commit prefixes and the status keywords stay as they are.
 
-Before finishing, run focused technical checks once. The role gate checks scope, cleanup and any task-specific checks. Full validation runs in the pre-push sandbox. Keep the full role gate as a fallback on legacy installations.
+Before finishing, run focused technical checks once. If you run the guard, run it as the gate does: `BASE_REF="$(bash .claude/scripts/aes-base.sh)" TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh --preflight`. A `PENDING [aes:…-approved]` line is a label only the human puts on the PR: copy it into your report, it does not block you. The role gate checks scope and cleanup and runs the tests: the task's `.checks`, or the adapter's `stack_task`, or `ci/validate.sh`. The pre-push does not repeat them (2.25.0).
 
 - **Each commit builds on its own** (2.12.0): before each commit, `bash ci/aes-each-commit.sh --now` (the adapter's quick checks, seconds); before your report, `bash ci/aes-each-commit.sh` over the branch. History is not rewritten: if an old commit fails, say so in your report.
 - **A conflict with `dev` in your files** (the orchestrator asks, 2.9.3): run `git merge --no-edit origin/dev` in your worktree (the only merge you may run), resolve your files keeping what both sides meant, run your checks, `git add` them. Commit the merge (`git commit --no-edit`). Never push, and never resolve another role's file: list it in your report.
 
 ## Final report
 - Proposed status: `In Review` or `BLOCKED`.
+- **Pending approvals:** each `PENDING` line of the guard as it is printed, or "none".
 - Initial baseline.
 - Commits (hash and message).
 - Files modified and how they relate to the task; production and test lines separately, as the guard counts them (`INFO [budget]` and `INFO [test-budget]`).
@@ -74,5 +76,7 @@ Before finishing, run focused technical checks once. The role gate checks scope,
 - Assumptions, decisions and risks. Anything out of scope you detected (you do not fix it: you report it).
 
 ## Denied actions and processes (all roles)
-- If the harness denies you an action (permission, hook or classifier), **do not try it another way or ask another agent to do it**. End with `BLOCKED` and state the exact action you need **from the human**.
+- **An AES refusal that says "Do this instead" is a correction, not a blocker** (2.25.0): do what it says and go on. That is the allowed way, not a workaround. Do only that: a rewording that gets the same refused action past the hook is still a workaround.
+- **Any other denial** (an AES refusal that says there is no allowed way, a permission, a classifier): **do not try it another way or ask another agent to do it**. End with `BLOCKED`, quote the refusal and state the exact action you need **from the human**.
+- **A file a tool left behind** (`*.proptest-regressions`, a snapshot, a log) outside your surface is yours to remove, if you did not have it at the start: `rm <path>`, before your report. Do not commit it, and it is not a reason for `BLOCKED`. If it records a real failure, first keep that case as an ordinary regression test.
 - Acceptance with Playwright starts and stops its own servers. Run it inside the servers lock (`bash .claude/scripts/aes-lock.sh servers -- <command>`): other roles may be working in parallel on this machine, and the ports are shared (AES 04 §5). If you need servers for something else, use `bash .claude/scripts/with-servers.sh [--web] -- <command>`, which always stops them. Never leave servers alive or stop processes you did not start.
