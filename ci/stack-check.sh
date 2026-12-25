@@ -5,7 +5,7 @@
 # never compiles the new language. This check fails CLOSED instead, with the exact fix:
 #   - an ecosystem or a language present in the repository (ci/ecosystems.tsv) that ci/stack.sh does not
 #     declare, nor ci/stack.exempt exempts with a reason        → FAIL
-#   - a declared package ecosystem without its <eco>_audit, or no stack_validate → FAIL
+#   - a declared package ecosystem without its <eco>_audit, or no stack_validate or stack_task → FAIL
 #   - with --tools: a command of the adapter's TOOLS missing on this machine     → FAIL
 # It runs in CI (after the stack's setup) and in aes-doctor.sh. New libraries inside a declared
 # ecosystem change nothing: only a new ecosystem or language does, and then the adapter is updated first,
@@ -70,6 +70,7 @@ done < <(tr -d '\r' < "$table")
 
 # The declaration's own contract.
 grep -qx stack_validate <<< "$funcs" || err "ci/stack.sh has no stack_validate."
+grep -qx stack_task <<< "$funcs" || err "ci/stack.sh has no stack_task: the tests a task's change can break, which the role's gate runs before it ends (2.25.0). Add it in a spec/ PR (aes-stack skill, 'stack_task')."
 for e in "${ecos[@]}"; do
   grep -qx "${e}_audit" <<< "$funcs" || err "ci/stack.sh declares the ecosystem '$e' without ${e}_audit: an ecosystem without an audit is never green."
   awk -F'\t' -v id="$e" '$1 == id && $2 == "pkg" { ok = 1 } END { exit !ok }' "$table" \

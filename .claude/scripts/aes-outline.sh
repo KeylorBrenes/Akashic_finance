@@ -10,7 +10,7 @@
 #   <path>  directories to include (by default, everything versioned except tests/acceptance and docs)
 # Variables: AES_OUTLINE_MAX (maximum output lines, 600 by default).
 #
-# Languages: C#, TypeScript/JavaScript, Python, bash. For others, the file appears without signatures.
+# Languages: C#, TypeScript/JavaScript, Python, Rust, bash. For others, the file appears without signatures.
 set -euo pipefail
 
 ref="HEAD"
@@ -24,6 +24,32 @@ else
 fi
 files=$(grep -Ev '(^|/)(node_modules|bin|obj|dist|build|Migrations)/|\.(lock|json|md|svg|png|jpg|ico|css)$|package-lock\.json$' <<< "$files" || true)
 
+# Rust: what is public, the impl blocks and the functions of the traits. rustfmt splits long signatures, so each
+# declaration is joined up to its body. The #[cfg(test)] modules are left out.
+rust_signatures() {
+  awk '
+    { sub(/\r$/, ""); match($0, /^ */); own = RLENGTH }
+    skip { if (own <= from && /^ *\}/) skip = 0; next }
+    /^ *#\[cfg\(test\)\]/ { test = 1; next }
+    test && /^ *(pub(\([^)]*\))? +)?mod / { test = 0; if (!/;/) { skip = 1; from = own }; next }
+    { test = 0 }
+    !joining && trait && own <= traitat && /^ *\}/ { trait = 0 }
+    !joining && (/^ *(pub(\([^)]*\))? +)(async |const |unsafe |extern )*(fn|struct|enum|union|trait|type|const|static|mod|use) ?/ ||
+      /^ *(unsafe )?impl[ <]/ || /^ *macro_rules!/ || (trait && /^ *(async |const |unsafe )*fn /)) { joining = 1; text = ""; at = NR; first = own }
+    joining {
+      line = $0; gsub(/^ +| +$/, "", line)
+      text = text (text != "" && text !~ /[(<\[]$/ ? " " : "") line
+      if (text ~ /[{;]/) {
+        if (text ~ /^(pub(\([^)]*\))? +)?(unsafe )?trait /) { trait = 1; traitat = first }
+        if (text ~ /^pub(\([^)]*\))? +(const|static) /) sub(/ *=.*/, "", text)
+        if (text !~ /^pub(\([^)]*\))? +use /) sub(/ *[{;].*/, "", text)
+        gsub(/, *\)/, ")", text)
+        printf "    %s%s  (l.%d)\n", (first ? "  " : ""), text, at
+        joining = 0
+      }
+    }'
+}
+
 signatures() {  # signatures <path> : prints the file's public signatures at <ref>
   local path="$1" re
   case "$path" in
@@ -31,6 +57,7 @@ signatures() {  # signatures <path> : prints the file's public signatures at <re
     *.ts|*.tsx|*.js|*.jsx|*.mjs) re='^export[[:space:]]+(default[[:space:]]+)?(async[[:space:]]+)?(function|class|const|let|interface|type|enum)[[:space:]]' ;;
     *.py)  re='^(async[[:space:]]+)?(def|class)[[:space:]]+[A-Za-z_]' ;;
     *.sh|*.bash) re='^[[:space:]]*(function[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(\)[[:space:]]*\{' ;;
+    *.rs) git show "$ref:$path" 2>/dev/null | rust_signatures; return 0 ;;
     *) return 0 ;;
   esac
   git show "$ref:$path" 2>/dev/null \
@@ -49,6 +76,6 @@ signatures() {  # signatures <path> : prints the file's public signatures at <re
     dir=$(dirname "$f")
     if [[ "$dir" != "$current_dir" ]]; then echo; echo "## $dir/"; current_dir="$dir"; fi
     echo "- $(basename "$f")"
-    signatures "$f"
+    signatures "$f" || true  # grep finds none in a file with nothing public
   done <<< "$files"
-} | head -n "$max"
+} | awk -v max="$max" 'NR <= max { print } END { if (NR > max) print "… " NR - max " more lines: name fewer paths, or raise AES_OUTLINE_MAX" }'

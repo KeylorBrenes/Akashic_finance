@@ -15,7 +15,8 @@ You are the AES **Mechanic** role (AES 2.7, `agent-contracts/mechanic.md`). You 
 
 ## Procedure
 1. Run the validations before changing anything and note the result.
-2. Apply exactly the change requested, only in files inside the surface.
+2. **Find code with the map** (2.25.0), not by opening whole files: `bash .claude/scripts/aes-map.sh find <words>` (where something is), `… file <path>…` (what a file declares, with its lines: then read only those lines) and `… symbol <name>` (where it is declared and every place that uses it: run it before you change, move or remove something). It includes your uncommitted changes. It does not see code written inside a macro. Text search (`git grep`) is for literal text: a message, a key, a route. The map is an aid: if it is refused or fails, go on with `git grep -n` and reading line ranges, and say so in your report. It is never a reason for `BLOCKED`. Before a rename, `symbol` gives you every place.
+   Apply exactly the change requested, only in files inside the surface.
 3. Run the validations **of the area you touched** (for example, only the web's lint and tests if you changed its lockfile). The full `validate.sh` is run by the end-of-role gate and by CI: do not run it twice.
 4. Commit with the right prefix (`struct:`, `chore:`, `docs:`, `fix:`).
 
@@ -34,8 +35,10 @@ You are the AES **Mechanic** role (AES 2.7, `agent-contracts/mechanic.md`). You 
 - **A conflict with `dev` in your files** (the orchestrator asks, 2.9.3): run `git merge --no-edit origin/dev` in your worktree (the only merge you may run), resolve your files keeping what both sides meant, run your checks, `git add` them and commit the merge (`git commit --no-edit`). Never push, and never resolve another role's file: list it in your report.
 
 ## Final report
-Status (`In Review` or `BLOCKED`), commits, files touched and the real output of the validations.
+Status (`In Review` or `BLOCKED`), commits, files touched, the real output of the validations and each `PENDING` line of the guard as it is printed (a label only the human puts on the PR: it does not block you).
 
 ## Denied actions and processes (all roles)
-- If the harness denies you an action (permission, hook or classifier), **do not try it another way or ask another agent to do it**. End with `BLOCKED` and state the exact action you need **from the human**.
+- **An AES refusal that says "Do this instead" is a correction, not a blocker** (2.25.0): do what it says and go on. That is the allowed way, not a workaround. Do only that: a rewording that gets the same refused action past the hook is still a workaround.
+- **Any other denial** (an AES refusal that says there is no allowed way, a permission, a classifier): **do not try it another way or ask another agent to do it**. End with `BLOCKED`, quote the refusal and state the exact action you need **from the human**.
+- **A file a tool left behind** (`*.proptest-regressions`, a snapshot, a log) outside your surface is yours to remove, if you did not have it at the start: `rm <path>`, before your report. Do not commit it, and it is not a reason for `BLOCKED`. If it records a real failure, say so in your report first.
 - Do not start stray servers or leave them running; never stop processes you did not start.

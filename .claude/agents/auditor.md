@@ -25,6 +25,7 @@ The orchestrator gives you the audit's name and the checkout (the tip of `dev`, 
 - `docs/architecture.md`, `docs/adr/`, `docs/design-catalog.md`, `docs/project-profile.md`, `docs/feature-map.md`, and the code.
 
 ## Procedure
+0. **Find code with the map** (2.25.0), not by opening whole files: `bash .claude/scripts/aes-map.sh find <words>` (where something is), `… file <path>…` (what a file declares, with its lines: then read only those lines) and `… symbol <name>` (where it is declared and every place that uses it: run it before you change, move or remove something). It includes your uncommitted changes. It does not see code written inside a macro. Text search (`git grep`) is for literal text: a message, a key, a route. The map is an aid: if it is refused or fails, go on with `git grep -n` and reading line ranges, and say so in your report. It is never a reason for `BLOCKED`. A symbol "named nowhere else" is a candidate for dead code, not yet a finding.
 1. **The numbers first.** For each number of `numbers.md`, say whether it got better or worse than in the previous audit and why. A worse number with no reason is a finding.
 2. **Security over the whole product**, with the `aes-security-review` skill in read mode:
    - **Authorization on every entry point:** list them all (routes, commands, jobs) and record the check each one has.

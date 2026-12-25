@@ -56,7 +56,9 @@ for path in "$@"; do
   fi
   echo "── $path ($mode)"
   t0=$(date +%s)
-  timeout "$timeout_s" bash "$copy" > "$tmp/out" 2>&1
+  ctype=${LC_ALL:-${LC_CTYPE:-${LANG:-C}}}
+  # Messages in English whatever the machine's language: the check below reads "command not found".
+  LC_ALL='' LC_CTYPE="$ctype" LC_MESSAGES=C timeout "$timeout_s" bash "$copy" > "$tmp/out" 2>&1
   status=$?
   secs=$(( $(date +%s) - t0 ))
   if (( secs > ${AES_VERIFY_WARN:-60} )); then

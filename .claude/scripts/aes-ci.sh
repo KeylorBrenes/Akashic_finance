@@ -72,6 +72,11 @@ while :; do
   read -r sha mergeable head base state is_merged <<< "$info"
   [[ $is_merged == true ]] && { echo "✓ #$pr ($head) is merged into $base."; exit 0; }
   [[ $state == closed ]] && { echo "#$pr is closed without merging."; exit 2; }
+  # Just after a push GitHub can answer with the previous commit for some seconds: its result is not this one's.
+  pushed=$(git -C "$root" rev-parse -q --verify "refs/remotes/origin/$head" || true)
+  if [[ -n $pushed && $pushed != "$sha" ]] && (( SECONDS < 120 )) && git -C "$root" merge-base --is-ancestor "$sha" "$pushed" 2>/dev/null; then
+    echo "GitHub does not show the last push yet (${pushed:0:7}; it says ${sha:0:7})."; (( once )) && exit 3; sleep 5; continue
+  fi
   # A PR in conflict gets no CI at all ("Checks awaiting conflict resolution"): say so now, not in an hour.
   if [[ $mergeable == false ]]; then
     echo "✗ #$pr ($head) conflicts with $base: GitHub runs no CI on it until that is resolved."

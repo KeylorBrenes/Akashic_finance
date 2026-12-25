@@ -15,7 +15,7 @@ The note is written in the project's language (`AES_LANG`).
 - The ADRs that apply.
 - The structural outline of what the story touches:
   `bash .claude/scripts/aes-outline.sh origin/dev <paths>`
-  If the project uses a code graph (for example, Graphify), consult it for dependencies and impact, and count as facts **only** the relationships extracted from the code, not the inferred ones.
+  Then the code map (2.25.0), for each piece the note changes: `bash .claude/scripts/aes-map.sh symbol <name>…` gives every place that uses it, which is what the task may break and what its surface must include; `… find <words>` says whether something like it already exists. Do not open whole files for this.
 - If you are answering a programmer's question: their question, plus the same facts. Not their description of how the code is.
 
 ## 2. Decide level 2 with one question

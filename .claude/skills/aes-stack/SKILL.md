@@ -9,7 +9,7 @@ AES knows no language. Everything that depends on the stack lives in **three fil
 
 | File | What it holds |
 |---|---|
-| `ci/stack.sh` | The declaration (`ECOSYSTEMS`, `LANGUAGES`, `TOOLS`), one `<eco>_audit` per ecosystem, `stack_validate` (build, lint, tests of everything) and optionally `stack_setup` |
+| `ci/stack.sh` | The declaration (`ECOSYSTEMS`, `LANGUAGES`, `TOOLS`), one `<eco>_audit` per ecosystem, `stack_validate` (build, lint, tests of everything), `stack_task` (what a task's change can break) and optionally `stack_setup` |
 | `.github/actions/aes-stack/action.yml` | The runtimes and tools CI installs. `aes.yml` and `aes-audit.yml` both use it, so they cannot disagree |
 | `ci/stack.exempt` | Paths that are not the product (a one-off script, vendored code), each with a reason |
 
@@ -35,6 +35,7 @@ It runs in CI right after the setup, and in `aes-doctor.sh`. Libraries and frame
    - **CI and local run the same commands.** `bash ci/validate.sh` and `bash ci/audit.sh` call the adapter.
    - **The same tools in both workflows:** they share the action.
    - **`stack_quick`** (2.12.0, optional but recommended): the checks that take seconds and run no tests (format, lint, typecheck, the comment width). `ci/aes-each-commit.sh` runs it before each commit and over a branch, so every commit that reaches dev builds on its own.
+   - **`stack_task`** (2.25.0, **required**: `stack-check.sh` fails without it): the tests a task's change can break, for the end of the programmer's work. It receives the base ref (`origin/dev`, or the task it is stacked on) and runs the lint and the tests of what `git diff --name-only --no-renames "$1"...HEAD` touches **and of what depends on it**: a change in a shared contract tests both sides. When it cannot tell (a root manifest, a lockfile, a migration, a file of no known part), it runs `stack_validate`; with only documents, nothing. Any command that fails in it fails the gate, and it has 13 minutes (`AES_GATE_SECONDS`). `stack_task() { stack_validate; }` is honest only in a product with a single part. Recipes: `references/ecosystems.md`.
    - **A rule about the code is a lint rule** (2.8.0): `stack_validate` runs every convention a program can check, the width of comments included (`bash ci/aes-comment-width.sh <max> <paths>`, AES's), so `validate.sh` catches it on the role's machine (the `aes-harness` checklist, item 7).
 4. EN-001's design note includes the adapter. Its CI proves it end to end on day one: `stack-check.sh --tools` green, `validate`, `audit`, and the walking skeleton's acceptance.
 5. Write the recipes you used in the profile ("Stack adapter"), with any `ci/stack.exempt` entry and its reason.

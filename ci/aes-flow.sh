@@ -290,9 +290,23 @@ train_approve() {
   flow_approve "$pr" "$(say "Train of approved PRs, with automatic resolutions only: approved by the flow; it merges when CI is green (AES 07 §10.1)." "Tren de PR aprobados, solo con resoluciones automáticas: lo aprueba el flujo; se combina cuando la CI esté en verde (AES 07 §10.1).")"
 }
 
+# A PR stacked on another ("Depends on: #N", 04 §5) has a red check until #N merges, and only a new commit runs its
+# CI again (2.25.0). Prints the first dependency that is merged and that the PR's branch does not have yet.
+landed_dependency() {  # landed_dependency <N> <target> <branch>
+  local dep merged sha first
+  # The oldest commit of the target that the branch lacks: what landed before it, the branch's CI already knew.
+  first=$(git rev-list --first-parent "origin/$2" "^origin/$3" | tail -n 1); [[ -n "$first" ]] || return 0
+  for dep in $(api "pulls/$1" --jq '.body // ""' | tr -d '\r' | grep -iE '^[[:space:]]*[-*]?[[:space:]]*\**(depends on|depende de)\**:' | grep -oE '#[0-9]+' | tr -d '#' | sort -u); do
+    read -r merged sha < <(api "pulls/$dep" --jq '"\(.merged) \(.head.sha)"' 2>/dev/null) || continue
+    [[ "$merged" == true ]] && git merge-base --is-ancestor "$sha" "origin/$2" 2>/dev/null \
+      && ! git merge-base --is-ancestor "$sha" "$first^1" 2>/dev/null && { echo "$dep"; return 0; }
+  done
+  return 0
+}
+
 # ---------- update: the branch moved → open PRs that overlap it up to date, conflicts marked ----------
 update() {
-  local branch=$1 n head labels out rc files list body id mb mine theirs overlap mark='<!-- aes-conflict -->'
+  local branch=$1 n head labels out rc files list body id mb mine theirs overlap dep mark='<!-- aes-conflict -->'
   gh label create aes:conflict --color B60205 --description "The PR conflicts with its target: its orchestrator resolves it" --force >/dev/null 2>&1 || true
   gh pr list --base "$branch" --state open --json number,headRefName,labels --jq '.[] | "\(.number) \(.headRefName) \([.labels[].name] | join(",") | if . == "" then "-" else . end)"' \
   | while read -r n head labels; do
@@ -325,6 +339,7 @@ update() {
     if [[ -z "$overlap" ]] && grep -qE "$SHARED_RE" <<< "$mine" && grep -qE "$SHARED_RE" <<< "$theirs"; then
       overlap="(shared) $(grep -E "$SHARED_RE" <<< "$theirs" | head -n3 | tr '\n' ' ')"
     fi
+    if [[ -z "$overlap" ]]; then dep=$(landed_dependency "$n" "$branch" "$head"); [[ -n "$dep" ]] && overlap="#$dep, which it depends on"; fi
     if [[ -z "$overlap" ]]; then echo "#$n ($head): behind $branch, with disjoint files: not updated, its CI holds."; continue; fi
     echo "#$n ($head): overlaps what reached $branch ($(head -n3 <<< "$overlap" | tr '\n' ' ')): updating."
     if [[ -z "$APP_TOKEN" ]]; then echo "#$n is behind $branch (without the app's token it is not updated here)."; continue; fi

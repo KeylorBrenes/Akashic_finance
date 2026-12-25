@@ -140,23 +140,29 @@ if section aes "AES tools"; then
   fi
   if command -v opencode >/dev/null; then ok "local second review: $(git config --local --get aes.ocrModel || echo deepseek/deepseek-flash)"
   else bad "local second review requires OpenCode on PATH"; fi
-  if python3 .claude/scripts/aes-preflight.py --check-hook && python3 -c 'import yaml' && command -v act >/dev/null && docker info >/dev/null 2>&1; then
-    ok "local CI: pre-push hook, PyYAML, act and Docker"
-  else bad "local CI requires the AES hook, Python with PyYAML, act and running Docker"; fi
+  push_mode=$(python3 .claude/scripts/aes-preflight.py --mode 2>/dev/null || echo unknown)
+  if ! python3 .claude/scripts/aes-preflight.py --check-hook; then bad "the AES pre-push hook is missing: bash .claude/scripts/aes-machine.sh setup"
+  elif [[ $push_mode == quick ]]; then ok "pre-push: quick checks, no containers (AES_PREFLIGHT)"
+  elif [[ $push_mode != full ]]; then bad "AES_PREFLIGHT must be quick or full"
+  elif python3 -c 'import yaml' && command -v act >/dev/null && docker info >/dev/null 2>&1; then
+    ok "pre-push: the whole CI job (PyYAML, act and Docker)"
+  else bad "AES_PREFLIGHT=full requires Python with PyYAML, act and running Docker"; fi
   # Semgrep (05 §7), the same fixed version for every role (aes-todo FL-012).
   if [[ "${AES_SAST:-1}" != 0 ]]; then
-    image=$(git config --local --get aes.preflightImage || echo catthehacker/ubuntu:act-latest)
-    image_id=$(docker image inspect --format '{{.Id}}' "$image" 2>/dev/null || true)
-    probe="$(git rev-parse --path-format=absolute --git-common-dir)/aes-semgrep-probe"
-    key="$image_id/${AES_SEMGREP_VERSION:-1.187.0}/usr/local/bin"
-    if [[ -n "$image_id" && -f "$probe" && "$(cat "$probe")" == "$key" ]]; then
-      ok "Semgrep verified for this image and version"
-    elif docker run --rm -e PIPX_BIN_DIR=/usr/local/bin -e SEMGREP_ENABLE_VERSION_CHECK=0 \
-        "$image" bash -ec 'pipx install "semgrep==$1" >/dev/null && semgrep --version' _ "${AES_SEMGREP_VERSION:-1.187.0}"; then
-      [[ -z "$image_id" ]] || printf '%s\n' "$key" > "$probe"
-      ok "Semgrep available in $image"
-    else
-      bad "Semgrep installation or PATH failed in $image"
+    if [[ $push_mode == full ]]; then
+      image=$(git config --local --get aes.preflightImage || echo catthehacker/ubuntu:act-latest)
+      image_id=$(docker image inspect --format '{{.Id}}' "$image" 2>/dev/null || true)
+      probe="$(git rev-parse --path-format=absolute --git-common-dir)/aes-semgrep-probe"
+      key="$image_id/${AES_SEMGREP_VERSION:-1.187.0}/usr/local/bin"
+      if [[ -n "$image_id" && -f "$probe" && "$(cat "$probe")" == "$key" ]]; then
+        ok "Semgrep verified for this image and version"
+      elif docker run --rm -e PIPX_BIN_DIR=/usr/local/bin -e SEMGREP_ENABLE_VERSION_CHECK=0 \
+          "$image" bash -ec 'pipx install "semgrep==$1" >/dev/null && semgrep --version' _ "${AES_SEMGREP_VERSION:-1.187.0}"; then
+        [[ -z "$image_id" ]] || printf '%s\n' "$key" > "$probe"
+        ok "Semgrep available in $image"
+      else
+        bad "Semgrep installation or PATH failed in $image"
+      fi
     fi
     if bash .claude/scripts/aes-semgrep.sh install >/dev/null 2>&1; then
       ok "Semgrep ${AES_SEMGREP_VERSION:-1.187.0} (this machine's cache)"
@@ -164,6 +170,9 @@ if section aes "AES tools"; then
       bad "Semgrep ${AES_SEMGREP_VERSION:-1.187.0} could not be installed: bash .claude/scripts/aes-semgrep.sh install (it needs Python 3.9+ and pip)"
     fi
   fi
+  # The code map (10 §5, 2.25.0): every role finds code with it.
+  if bash .claude/scripts/aes-map.sh install >/dev/null 2>&1; then ok "code map: Graphify ${AES_GRAPHIFY_VERSION:-0.9.92} (this machine's cache)"
+  else bad "the code map's Graphify ${AES_GRAPHIFY_VERSION:-0.9.92} could not be installed: bash .claude/scripts/aes-map.sh install (it needs Python 3.10+ and pip)"; fi
   # The stack contract (05 §14, 2.5): what the repository contains against the adapter, and its tools.
   if [[ -f ci/stack-check.sh ]]; then
     if out=$(bash ci/stack-check.sh --tools 2>&1); then ok "stack: $(sed -n 's/^AES stack: OK — //p' <<< "$out")"

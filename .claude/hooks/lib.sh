@@ -81,7 +81,19 @@ aes_in_scope() {
   return 1
 }
 
-aes_block() { printf 'AES [%s]: %s\n' "${AES_ROLE:-orchestrator}" "$*" >&2; exit 2; }
+# aes_block <reason> [<allowed way>] [<refused part>]: refuses the call. Every refusal ends with what to do next, so
+# a role can tell a command to correct from an action nobody gave it (Akashic_finance US-003: five BLOCKED reports
+# came from refusals that said neither which part was refused nor what was allowed; 06 §6.1).
+aes_block() {
+  {
+    printf 'AES [%s]: %s\n' "${AES_ROLE:-orchestrator}" "$1"
+    [[ -z "${3:-}" ]] || printf '  Refused part: %s\n' "$(cut -c1-300 <<< "$3")"
+    if [[ -n "${2:-}" ]]; then printf '  Do this instead: %s\n' "$2"
+    elif [[ -n "${AES_ROLE:-}" ]]; then echo '  There is no allowed way for this role: end with BLOCKED and quote this message.'
+    else echo '  There is no allowed way: ask the human and quote this message.'; fi
+  } >&2
+  exit 2
+}
 
 # Does another live process hold the "servers" lock (aes-lock.sh)? Then the ports it uses are its own:
 # a role working in parallel did not leave them taken (04 §5). Prints the owner.

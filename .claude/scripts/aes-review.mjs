@@ -39,11 +39,36 @@ function ask(prompt, model) {
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 }
 
+const rank = severity => ['low', 'medium', 'high', 'critical'].indexOf(severity);
+function linesAt(commit, path) {
+  try { return run('git', 'show', commit + ':' + path).replace(/\r/g, '').split('\n'); } catch { return []; }
+}
+// A refutation holds while every block of code it quotes is still in its file, wherever it moved (2.25.0).
+function holds(refutation, commit) {
+  return refutation.evidence.every(e => ('\n' + linesAt(commit, e.path).join('\n') + '\n').includes('\n' + e.text + '\n'));
+}
+function refute(state, head, [id, reason, ...ranges]) {
+  const finding = state.findings.find(f => f.id === id);
+  check(finding, 'No open finding ' + id);
+  check(finding.severity !== 'critical', 'A critical finding is the human\'s to dismiss, for this commit. Give them your evidence in the report');
+  check(reason?.trim() && ranges.length, 'Usage: aes-ocr.sh refute <id> "<why it is not a defect>" <path>:<from>-<to>…');
+  const evidence = ranges.map(range => {
+    const [, path, from, to] = range.match(/^(.+):(\d+)-(\d+)$/) ?? [];
+    const text = path ? linesAt(head, path).slice(from - 1, Number(to)) : [];
+    check(path && from >= 1 && text.length === to - from + 1 && text.some(line => line.trim()), 'Not lines of this commit: ' + range);
+    return { path, text: text.join('\n') };
+  });
+  check(evidence.some(e => e.path === finding.path), 'Quote the lines of ' + finding.path + ' the finding is about too: if they change, it is looked at again');
+  state.refuted = [...(state.refuted ?? []).filter(r => r.id !== id),
+    { id, path: finding.path, symbol: finding.symbol, category: finding.category, severity: finding.severity, reason: reason.trim(), evidence, head }];
+}
+
 function review() {
   const [action, ...args] = process.argv.slice(2);
   const verified = action === 'status' && args[0] === '--verified' ? args.splice(0, 3) : null;
   if (verified) check(verified.length === 3 && verified[1] && /^[0-9a-f]{40,64}$/.test(verified[2]), 'Invalid verified branch or SHA');
   const full = args.includes('--full');
+  const refutation = action === 'refute' ? args.splice(0) : null;
   const refs = args.filter(a => a !== '--full');
   check(refs.length <= 1 && !refs[0]?.startsWith('-'), 'Expected [base] [--full]');
   process.chdir(git('rev-parse', '--show-toplevel'));
@@ -73,7 +98,12 @@ function review() {
   try {
     let state = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
     const current = state?.key === key && state.head === head;
-    if (action === 'status') check(current, 'No current local review. Run aes-ocr.sh review in the task worktree.');
+    const save = () => {
+      writeFileSync(file + '.tmp', JSON.stringify(state, null, 2), { mode: 0o600 });
+      renameSync(file + '.tmp', file);
+    };
+    if (action !== 'review') check(current, 'No current local review. Run aes-ocr.sh review in the task worktree.');
+    if (refutation) { refute(state, head, refutation); save(); }
     if (action === 'review' && (!current || full)) {
       const incremental = !full && state?.key === key &&
         spawnSync('git', ['merge-base', '--is-ancestor', state.head, head]).status === 0;
@@ -90,7 +120,10 @@ function review() {
         '--no-renames', '--no-color', from, head, '--', ...files);
       const previous = state?.findings ?? [];
       console.log('OCR selected', paths.size, 'files. Excluded:', preview.excluded_count);
-      const affected = previous.filter(f => !incremental || paths.has(f.path));
+      let refuted = (state?.refuted ?? []).filter(r => holds(r, head));
+      const reopened = (state?.refuted ?? []).filter(r => !refuted.includes(r));
+      const cleared = id => refuted.some(r => r.id === id);
+      const affected = previous.filter(f => !cleared(f.id) && (!incremental || paths.has(f.path)));
       const history = state?.history ?? [];
       const closed = state?.closed ?? [];
       let findings = [...previous];
@@ -102,7 +135,9 @@ function review() {
           'Focus on concrete logic, state, data integrity, boundary and regression problems. Skip style, build-only claims, design preferences, test coverage and acceptance checks handled by CI and the verifier.',
           'Return ONLY JSON {"findings":[{"path":"relative path","symbol":"function or scope","category":"stable short defect name","severity":"critical|high|medium|low","detail":"evidence and impact"}],"resolved":[]}.',
           'Report only new defects. Do not repeat open findings. Put an existing ID in resolved only if the patch demonstrates the fix. Do not guess from omission.',
-          JSON.stringify({ background: background.slice(0, 7800), plan, open: affected, patch: patch() })
+          'The refuted entries were checked against the code and are not defects. Do not report them again under any name, unless the patch changes what their reason relies on.',
+          JSON.stringify({ background: background.slice(0, 7800), plan, open: affected,
+            refuted: refuted.map(({ path, symbol, category, reason }) => ({ path, symbol, category, reason })), patch: patch() })
         ].join('\n');
         metric.mode = incremental ? 'incremental' : 'full';
         const answer = ask(prompt, model);
@@ -124,18 +159,23 @@ function review() {
             ['critical', 'high', 'medium', 'low'].includes(f.severity), 'Invalid finding');
           const id = hash([f.path, f.symbol, f.category]).slice(0, 16);
           const prior = open.get(id);
+          const known = refuted.find(r => r.id === id);
+          if (known && rank(f.severity) > rank(known.severity)) { reopened.push(known); refuted = refuted.filter(r => r !== known); }
           const regression = !prior && closed.some(entry => entry.id === id);
           open.set(id, { ...f, id, first: prior?.first || head, regression: prior?.regression || regression,
             severity: prior?.severity === 'critical' ? 'critical' : f.severity });
         }
         findings = [...open.values()];
       }
+      findings = findings.map(f => {
+        const before = reopened.find(r => r.id === f.id);
+        return before ? { ...f, refutedBefore: before.reason } : f;
+      });
       check(git('rev-parse', 'HEAD') === head && git('symbolic-ref', '--short', 'HEAD') === branch, 'HEAD changed while reviewing');
-      const attention = findings.filter(f => !incremental || paths.has(f.path)).map(f => f.id);
+      const attention = findings.filter(f => !cleared(f.id) && (!incremental || paths.has(f.path) || reopened.some(r => r.id === f.id))).map(f => f.id);
       history.push({ head, from, model, tokens, incremental, attention, open: findings.map(f => f.id) });
-      state = { branch, target, head, from, key, model, findings, closed, history };
-      writeFileSync(file + '.tmp', JSON.stringify(state, null, 2), { mode: 0o600 });
-      renameSync(file + '.tmp', file);
+      state = { branch, target, head, from, key, model, findings, refuted, closed, history };
+      save();
       console.log(incremental ? 'Incremental review' : 'Full review', from, head, tokens || '');
     } else {
       metric.mode = 'reuse';
@@ -143,9 +183,12 @@ function review() {
     }
     metric.ok = true;
     const attention = state.history.at(-1).attention;
-    console.log(JSON.stringify(state.findings.map(f => ({ ...f, recheck: attention.includes(f.id) })), null, 2));
+    const refuted = state.refuted ?? [];
+    const open = state.findings.filter(f => !refuted.some(r => r.id === f.id));
+    console.log(JSON.stringify(open.map(f => ({ ...f, recheck: attention.includes(f.id) })), null, 2));
+    for (const r of refuted) console.log('refuted', r.id, r.path, r.symbol + ':', r.reason);
     const dismissed = config('ocrDismissed', '').split(' ');
-    if (state.findings.some(f => f.severity === 'critical' && !dismissed.includes(head + '/' + f.id))) {
+    if (open.some(f => f.severity === 'critical' && !dismissed.includes(head + '/' + f.id))) {
       console.error('Unresolved critical finding. Fix it or request a human dismissal for this commit.');
       process.exitCode = 1;
     }

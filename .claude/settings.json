@@ -10,7 +10,8 @@
       "Bash(bash .claude/scripts/aes-servers.sh:*)",
       "Bash(bash .claude/scripts/aes-probe.sh:*)",
       "Bash(bash .claude/scripts/aes-ci.sh:*)",
-      "Bash(bash .claude/scripts/aes-harness.sh:*)"
+      "Bash(bash .claude/scripts/aes-harness.sh:*)",
+      "Bash(bash .claude/scripts/aes-map.sh:*)"
     ],
     "deny": [
       "Bash(git push --force:*)",

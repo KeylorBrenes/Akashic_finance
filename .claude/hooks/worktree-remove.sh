@@ -14,4 +14,4 @@ branch=$(git -C "$path" branch --show-current) || exit 1
 [[ "$path" -ef "$(bash "$root/.claude/scripts/aes-wt.sh" path "$branch")" ]] || exit 1
 python3 "$root/.claude/scripts/aes-lease.py" gate "$branch" "$path" >/dev/null || exit 1
 bash "$root/.claude/scripts/aes-wt.sh" close "$branch" || echo "AES: kept $path for inspection" >&2
-python3 "$root/.claude/scripts/aes-lease.py" release "$branch"
+python3 "$root/.claude/scripts/aes-lease.py" finish "$branch"
