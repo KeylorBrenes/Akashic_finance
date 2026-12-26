@@ -211,7 +211,7 @@ impl PageMove {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::{
         PageMove, fitted_scroll_area, page_key, reveal_offset, reveal_on_focus, scroll_area,
     };
@@ -318,26 +318,32 @@ mod tests {
     }
 
     /// Two frames: the second one draws what the first one revealed.
-    fn frame(window: &mut Window, cx: &mut App) {
+    pub(crate) fn frame(window: &mut Window, cx: &mut App) {
         for _ in 0..2 {
             test_support::begin_frame(window);
             window.render_frame(cx);
         }
     }
 
-    fn thumbs(window: &Window) -> usize {
-        let wide = SCROLLBAR_WIDTH * window.scale_factor();
-        let quads = window.painted_quads().into_iter();
+    /// The thumbs painted in the window, in window pixels: (left, right).
+    pub(crate) fn thumbs(window: &Window) -> Vec<(f32, f32)> {
+        let scale = window.scale_factor();
         let muted = Background::from(Tea::MUTED);
+        let quads = window.painted_quads().into_iter();
         quads
-            .filter(|q| q.background == muted && q.bounds.size.width.0 == wide)
-            .count()
+            .filter(|q| q.background == muted)
+            .filter(|q| q.bounds.size.width.0 == SCROLLBAR_WIDTH * scale)
+            .map(|q| {
+                let left = q.bounds.origin.x.0 / scale;
+                (left, left + SCROLLBAR_WIDTH)
+            })
+            .collect()
     }
 
     #[gpui_kit::test]
     fn la_barra_esta_solo_mientras_algo_no_cabe(cx: &mut TestAppContext) {
         let (view, mut cx) = rows(cx, 3);
-        cx.update(|w, _| assert_eq!(thumbs(w), 0));
+        cx.update(|w, _| assert_eq!(thumbs(w).len(), 0));
         for (shown, bars) in [(20, 1), (3, 0), (6, 1)] {
             view.update(&mut cx, |view, cx| {
                 view.shown = shown;
@@ -345,7 +351,7 @@ mod tests {
             });
             cx.update(|w, cx| {
                 frame(w, cx);
-                assert_eq!(thumbs(w), bars, "{shown} filas");
+                assert_eq!(thumbs(w).len(), bars, "{shown} filas");
             });
         }
         // Growing until everything fits goes back to the start.
@@ -355,7 +361,7 @@ mod tests {
             cx.update(|w, cx| {
                 frame(w, cx);
                 assert_eq!(view.read(cx).handle.offset().y, px(offset));
-                assert_eq!(thumbs(w), bars, "{height}");
+                assert_eq!(thumbs(w).len(), bars, "{height}");
             });
         }
     }
@@ -457,7 +463,7 @@ mod tests {
             cx.update(|w, cx| {
                 frame(w, cx);
                 assert_eq!(w.find("area").bounds().size.height, px(height), "{rows}");
-                assert_eq!(thumbs(w), bars, "{rows} filas");
+                assert_eq!(thumbs(w).len(), bars, "{rows} filas");
             });
         }
     }
