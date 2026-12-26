@@ -33,17 +33,30 @@ pub(super) fn table(
     let area = area.w_full().overflow_x_scroll().track_scroll(scroll);
     // Without it, the vertical wheel over the table would move it sideways.
     let area = area.restrict_scroll_to_axis();
-    // The ring is always there, so nothing moves when it shows.
+    // The ring and its gap are always there, so nothing moves when it shows.
+    let area = area.p(px(SPACING[1])).rounded(px(BUTTON_RADIUS));
     let area = area
         .border(px(FOCUS_RING))
         .border_color(transparent_black());
     let drawn = overflows(scroll);
     let area = area.when(drawn, |area| tab_stop(area, scroll, focus));
     // Outside the space of the table, so that the ring takes no width from the columns.
-    let frame = div().relative().m(px(-FOCUS_RING)).child(area.child(body));
+    let outside = -(FOCUS_RING + SPACING[1]);
+    let area = area.child(body).child(reach());
+    let frame = div().relative().m(px(outside)).child(area);
     let frame = frame.child(side_bar("cuentas-barra", scroll, page));
     let frame = frame.on_prepaint(follow_fit(drawn, scroll, focus, fallback));
     reveal_on_focus(frame, "cuentas-tabla-reveal", focus)
+}
+
+/// GPUI's sideways range falls short by the two borders of the area: this mark, as wide as
+/// them past the columns, adds it, so that the gap also shows after the last one.
+fn reach() -> Div {
+    let past = SPACING[1] + ACCOUNTS_TABLE_WIDTH;
+    div()
+        .absolute()
+        .left(px(past))
+        .w(px(FOCUS_RING + FOCUS_RING))
 }
 
 /// As measured the last time the table was drawn.
@@ -124,8 +137,9 @@ mod tests {
         entities::tests::Source,
         health::tests::{HEALTH, Reply, SESSION, serve},
     };
+    use crate::cuentas::texts;
     use crate::cuentas::view::tests::{focused, press, rendered};
-    use akashic_ui::{metrics::SCROLLBAR_WIDTH, theme::RosaDeTe as Tea};
+    use akashic_ui::{metrics::*, theme::RosaDeTe as Tea};
     use gpui_kit::{
         App, Background, Pixels, ScrollDelta, TestAppContext, VisualTestContext, Window,
         base::test_support, point, px, size, test::TestWindowExt,
@@ -279,5 +293,59 @@ mod tests {
         cx.update(|w, cx| press(w, cx, &["shift-tab"]));
         resize(&mut cx, 1280., 700.);
         cx.update(|w, _| assert!(focused(w, "agregar-cuenta")));
+    }
+
+    #[gpui_kit::test]
+    fn el_anillo_deja_aire_alrededor_sin_mover_las_columnas(cx: &mut TestAppContext) {
+        let mut cx = open(cx, 360., 1400.);
+        cx.update(|w, cx| {
+            let start = at(w, "Entidad");
+            assert_eq!(start.x - at(w, texts::PRIVACY).x, px(1. + SPACING[4]));
+            press(w, cx, &["tab", "tab", "tab"]);
+            assert_eq!(at(w, "Entidad"), start);
+            let scale = w.scale_factor();
+            let wine = gpui_kit::Hsla::from(Tea::WINE);
+            let mut quads = w.painted_quads().into_iter();
+            // The other wine border is the primary button, much narrower than the table.
+            let ring = quads
+                .find(|q| q.border_color == wine && q.bounds.size.width.0 > 200. * scale)
+                .unwrap();
+            assert_eq!(ring.corner_radii.top_left.0, BUTTON_RADIUS * scale);
+            let ring = ring.bounds;
+            let gap = FOCUS_RING + SPACING[1];
+            let left = f32::from(start.x) - gap;
+            assert_eq!(ring.origin.x.0 / scale, left);
+            let top = f32::from(start.y) - SPACING[2] - gap;
+            assert_eq!(ring.origin.y.0 / scale, top);
+            // The bar stays in the gap, under the line that closes the last row.
+            let foot = (ring.origin.y.0 + ring.size.height.0) / scale;
+            let line = f32::from(at(w, "a7@b.c").y) - SPACING[2];
+            let line = line + f32::from(at(w, "a7@b.c").y - at(w, "a6@b.c").y);
+            assert_eq!(foot, line + gap);
+            let bar = bars(w)[0];
+            assert!(bar - SCROLLBAR_WIDTH >= line && bar <= foot, "{bar} {line}");
+            press(w, cx, &["right"; 40]);
+            let end = f32::from(at(w, "Entidad").x) + ACCOUNTS_TABLE_WIDTH + gap;
+            assert_eq!((ring.origin.x.0 + ring.size.width.0) / scale, end);
+        });
+    }
+
+    #[gpui_kit::test]
+    fn la_tabla_vuelve_a_la_primera_columna_al_cerrar_un_formulario(cx: &mut TestAppContext) {
+        let mut cx = open(cx, 360., 700.);
+        let start = cx.update(|w, cx| {
+            let start = at(w, "Entidad");
+            press(w, cx, &["tab", "tab", "tab"]);
+            press(w, cx, &["right"; 40]);
+            assert!(at(w, "Entidad").x < start.x);
+            w.click("agregar-entidad", cx);
+            settle(w, cx);
+            w.click("cancelar-entidad", cx);
+            start
+        });
+        cx.update(|w, cx| {
+            settle(w, cx);
+            assert_eq!(at(w, "Entidad"), start);
+        });
     }
 }

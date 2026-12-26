@@ -121,6 +121,7 @@ impl CuentasView {
         let failed = matches!(self.state, Listing::Failed(..));
         window.focus(if failed { &self.retry } else { opener }, cx);
         self.scroll.set_offset(Point::default());
+        self.table_scroll.set_offset(Point::default());
         cx.notify();
     }
 
