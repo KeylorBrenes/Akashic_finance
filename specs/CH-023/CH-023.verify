@@ -1,0 +1,78 @@
+# aes: no-red la corrección es de la propia comprobación de QA y va en este mismo PR (CH-023 D-04)
+#!/usr/bin/env bash
+# CH-023 AC-02: BUG-009.verify rejects both known causes before compiling and names file and line.
+set -uo pipefail
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# A cargo that only records the call: it shows whether the check got as far as compiling.
+mkdir "$tmp/bin"
+printf '#!/bin/sh\ntouch "%s/compiled"\nexit 1\n' "$tmp" > "$tmp/bin/cargo"
+chmod +x "$tmp/bin/cargo"
+
+failed=0
+fail() {
+  echo "FALLA: $1"
+  sed 's/^/  salida: /' "$tmp/out" | tail -n 5
+  failed=1
+}
+
+check() {
+  rm -f "$tmp/compiled"
+  PATH="$tmp/bin:$PATH" BUG_009_SOURCES="$1" timeout 20 bash specs/BUG-009/BUG-009.verify > "$tmp/out" 2>&1
+  status=$?
+}
+
+# rejects <case> <sources> <text the output must contain>
+rejects() {
+  check "$2"
+  if (( status == 124 )); then fail "$1: se agotó el tiempo, no es una detección."
+  elif (( status == 0 )); then fail "$1: la comprobación pasó."
+  elif [[ -e $tmp/compiled ]]; then fail "$1: llegó a compilar."
+  elif ! grep -qF -- "$3" "$tmp/out"; then fail "$1: no nombra $3."
+  fi
+}
+
+mkdir -p "$tmp/clean" "$tmp/reply/src" "$tmp/port" "$tmp/chain" "$tmp/empty"
+
+# Anchor: correct code passes the source check and reaches the compilation.
+cat > "$tmp/clean/server.rs" <<'RS'
+let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+let addr = listener.local_addr().unwrap();
+let reply = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+RS
+check "$tmp/clean"
+[[ -e $tmp/compiled ]] || fail 'código correcto: la revisión lo rechazó.'
+
+cat > "$tmp/reply/src/server.rs" <<'RS'
+fn serve(stream: &mut TcpStream) {
+    write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n").unwrap();
+}
+RS
+rejects 'respuesta sin Connection: close' "$tmp/reply" "$tmp/reply/src/server.rs:2:"
+
+cat > "$tmp/port/port.rs" <<'RS'
+fn free_port() -> SocketAddr {
+    // The listener is dropped at the end of the statement.
+    TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap()
+}
+RS
+rejects 'puerto soltado en una línea' "$tmp/port" "$tmp/port/port.rs:3:"
+
+cat > "$tmp/chain/chain.rs" <<'RS'
+fn free_port() -> SocketAddr {
+    let addr = TcpListener::bind("127.0.0.1:0")
+        .expect("bind")
+        .local_addr()
+        .unwrap();
+    addr
+}
+RS
+rejects 'puerto soltado en varias líneas' "$tmp/chain" "$tmp/chain/chain.rs:2:"
+
+rejects 'directorio sin archivos .rs' "$tmp/clean $tmp/empty" "$tmp/empty"
+rejects 'directorio inexistente' "$tmp/missing" "$tmp/missing"
+
+(( failed == 0 )) && echo 'BUG-009.verify rechaza las dos causas antes de compilar y nombra el archivo y la línea.'
+exit "$failed"

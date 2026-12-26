@@ -5,6 +5,37 @@ set -uo pipefail
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
+# Repeating the tests rarely catches the two known causes, so read the sources first: it takes
+# milliseconds, never misses them and runs before compiling.
+read -ra source_dirs <<< "${BUG_009_SOURCES:-crates/finanzas-ui crates/finanzas-ui-driver}"
+sources=()
+for dir in "${source_dirs[@]}"; do
+  found=()
+  [[ -d $dir ]] && mapfile -d '' found < <(find "$dir" -type f -name '*.rs' -print0)
+  # Never pass on empty input: a moved or renamed directory would disable the check.
+  if (( ${#found[@]} == 0 )); then
+    echo "$dir: el directorio no existe o no tiene archivos .rs que revisar." >&2
+    exit 1
+  fi
+  sources+=("${found[@]}")
+done
+# $p matches balanced parentheses, so arguments and messages may contain them.
+if ! perl -0777 -n -e '
+  BEGIN { $p = qr/(\((?:[^()]++|(?-1))*\))/ }
+  sub report { my ($at, $why) = @_; my $line = 1 + (substr($_, 0, $at) =~ tr/\n//); print "$ARGV:$line: $why\n"; $bad = 1 }
+  while (/TcpListener::bind\s*$p\s*\.(?:unwrap\(\)|expect\s*$p)\s*\.local_addr\(\)/g) {
+    report($-[0], "puerto soltado: el listener se cierra al leer su dirección y otra prueba puede tomar el puerto")
+  }
+  while (/"HTTP\/1\.1 (?:[^"\\]|\\.)*+"/sg) {
+    my ($at, $reply) = ($-[0], $&);
+    report($at, "respuesta sin \"Connection: close\": el cliente puede reutilizar una conexión que se está cerrando")
+      unless $reply =~ /Connection: close/
+  }
+  END { $? = 1 if $bad }
+' "${sources[@]}"; then
+  exit 1
+fi
+
 # The whole workspace, as ci/stack.sh builds it: with -p, Cargo picks other features and rebuilds GPUI.
 if ! cargo test --workspace --locked --no-run --message-format=json > "$tmp/build.json"; then
   echo 'Falló la compilación de las pruebas.' >&2
@@ -18,9 +49,17 @@ if [[ ! -x "$driver" || ! -x "$ui" ]]; then
   exit 1
 fi
 
+# Only the network tests are repeated: screenshots need a renderer and the picker lists use no network.
+# They still run once in ci/stack.sh, and a new driver test joins the repetitions by itself.
+driver_args=(runner::tests --skip captura --skip elige_por_nombre --skip una_opcion_ausentes --skip las_flechas)
+# Without a renderer each window skips preparing one, slow when simulated in software as in CI.
+# Vulkan alone is not enough: it falls back to EGL.
+no_renderer=(env "VK_DRIVER_FILES=$tmp/none" "VK_ICD_FILENAMES=$tmp/none" "__EGL_VENDOR_LIBRARY_FILENAMES=$tmp/none")
+
 run_one() {
-  local binary=$1 filter=$2 output=$3
-  "$binary" "$filter" > "$output" 2>&1
+  local output=$1
+  shift
+  "$@" > "$output" 2>&1
   local status=$?
   if (( status != 0 )) || ! grep -Eq 'test result: ok\. [1-9][0-9]* passed' "$output"; then
     touch "$output.failed"
@@ -28,11 +67,11 @@ run_one() {
 }
 
 for group in driver ui; do
-  if [[ $group == driver ]]; then binary=$driver; filter='runner::tests'; else binary=$ui; filter='api::'; fi
+  if [[ $group == driver ]]; then command=("${no_renderer[@]}" "$driver" "${driver_args[@]}"); else command=("$ui" 'api::'); fi
   for ((batch=0; batch<5; batch++)); do
     pids=()
     for ((slot=0; slot<8; slot++)); do
-      run_one "$binary" "$filter" "$tmp/$group-$batch-$slot" &
+      run_one "$tmp/$group-$batch-$slot" "${command[@]}" &
       pids+=("$!")
     done
     for pid in "${pids[@]}"; do wait "$pid"; done
