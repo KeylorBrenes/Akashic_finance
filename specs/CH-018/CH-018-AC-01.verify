@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# CH-018 AC-01: the per-commit check names each intermediate commit with a Clippy warning (code or tests).
+set -euo pipefail
+src=$(git rev-parse --show-toplevel)
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+export CARGO_TARGET_DIR="$tmp/target" CARGO_NET_OFFLINE=true GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
+# A throwaway repository with this checkout's CI scripts and a workspace without dependencies.
+mkdir -p "$tmp/repo/ci" "$tmp/repo/crates/demo/src"; cd "$tmp/repo"
+cp "$src"/ci/{stack.sh,aes-each-commit.sh,aes-comment-width.sh} ci/; cp "$src/rust-toolchain.toml" .
+printf '[workspace]\nresolver = "3"\nmembers = ["crates/*"]\n' > Cargo.toml
+printf '[package]\nname = "demo"\nedition = "2024"\nversion = "0.1.0"\n' > crates/demo/Cargo.toml
+lib() {  # $1: body of double(), $2: body of the test helper
+  printf 'pub fn double(x: i32) -> i32 {\n    %s\n}\n\n#[cfg(test)]\nmod tests {\n    use super::double;\n\n    fn two() -> i32 {\n        %s\n    }\n\n    #[test]\n    fn doubles() {\n        assert_eq!(double(two()), 4);\n    }\n}\n' "$1" "$2" > crates/demo/src/lib.rs
+}
+commit() { cargo fmt --all --check; git add -A; git commit -qm "$1"; git rev-parse --short=7 HEAD; }
+lib 'x * 2' '2'; cargo generate-lockfile -q
+git init -q; git config user.name qa; git config user.email qa@example.invalid
+base=$(commit base)
+
+# Control: a range whose commits are all clean passes.
+lib 'x + x' '2'; commit clean-1 >/dev/null
+lib 'x * 2' '1 + 1'; clean=$(commit clean-2)
+bash ci/aes-each-commit.sh "$base" || { echo "A branch with clean commits must pass." >&2; exit 1; }
+
+# The history goes on with two bad commits, each fixed by the next one.
+lib 'return x * 2;' '2'; in_code=$(commit warning-in-code)
+lib 'x * 2' '2'; fixed=$(commit fix-code)
+lib 'x * 2' 'return 2;'; in_test=$(commit warning-in-test)
+lib 'x * 2' '2'; commit fix-test >/dev/null
+
+status=0; bash ci/aes-each-commit.sh "$clean" > "$tmp/out" 2>&1 || status=$?
+cat "$tmp/out"
+[[ $status == 1 ]] || { echo "Expected exit 1, got $status." >&2; exit 1; }
+for c in "$in_code" "$in_test"; do
+  # The commit is named, and the reason under its name is the Clippy lint.
+  awk -v c="$c" '/^(✓|✗) / { on = index($0, "✗ " c) == 1 } on' "$tmp/out" | grep -q 'needless.return' ||
+    { echo "Commit $c was not rejected for its Clippy warning." >&2; exit 1; }
+done
+grep -q "^✓ $fixed " "$tmp/out" || { echo "The clean commit $fixed must pass." >&2; exit 1; }
