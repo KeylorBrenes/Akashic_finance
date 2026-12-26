@@ -38,7 +38,10 @@ TASK-002 usa la barra y el contenedor de TASK-001: se apila sobre su rama en cua
 - Que la rueda sobre la tabla la mueva a lo ancho en lugar de mover la pantalla: prueba técnica.
 
 ## Riesgo y comprobaciones independientes
-- `aes-risk.py`: riesgo bajo, sin señales; sin pasadas adversariales. Se repite sobre el diff final.
+- `aes-risk.py`: sin señales sobre el diseño; `high` con las pruebas de QA en el diff, por palabras de helpers movidos (`currency`, `moneda`). Se conserva el nivel más alto: hubo tres pasadas adversariales. Se repite sobre el diff final.
+- Pasadas (`claude-sonnet-5-6`, esfuerzo medio, sin herramientas): 7, 5 y 6 propuestas. Originales en `.aes/items/BUG-011/adversarial/`. Tres resultados en disputa, resueltos con la versión del revisor, que precisa la del diseñador sin contradecirla: teclas con modificador desde la mitad (C-01), formulario que de verdad no cabe (C-02), y no afirmar en qué columna queda la tabla al volver a angostarse, porque no está definido (C-09).
+- Lo que ya cubre la aceptación no se repite. El resto necesita la rueda o cambiar el tamaño de la ventana, que el driver no ofrece: son pruebas técnicas, C-01 a C-07 en TASK-001 y C-08 y C-09 en TASK-002.
+- Secuencias contra un modelo y mutación: no hay reglas de negocio ni estado persistido. El único estado es el desplazamiento, acotado por la biblioteca.
 - Fuzzing: no aplica, no hay analizadores ni entradas externas.
 - Propiedad: ninguna de negocio. El desplazamiento lo acota la biblioteca; el cálculo propio, «mover lo mínimo para que un rectángulo quepa», es una función pura, probada sobre una cuadrícula de posiciones (TASK-001; sin `proptest`, que `akashic-ui` no declara).
 
