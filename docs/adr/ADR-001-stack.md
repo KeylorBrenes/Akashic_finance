@@ -11,7 +11,7 @@ Akashic se rehace como tres servicios independientes (Finanzas, Salud, Notas), c
 
 - REL-001 corre **solo local** (laptop Windows); el VPS llega en REL-002 (EN-003).
 - **Docker Desktop** para Postgres en desarrollo y pruebas, y la **imagen del servicio desde EN-001**.
-- El shell de escritorio y el sistema de diseño compartido viven **en este repo por ahora** como crates separadas, y se mueven a `akashic-desktop` cuando empiece Salud (CH-001).
+- El shell de escritorio y el sistema de diseño compartido viven **en este repo por ahora** como crates separadas, y se mueven a `akashic-desktop` cuando empiece Salud (CH-001). **Actualizado por el dueño el 2026-12-25:** se mueve toda la interfaz, también las pantallas de Finanzas, y no al empezar Salud, sino cuando esas pantallas estén terminadas y el backend de Salud esté listo.
 - Los roles QA, programador y mecánico corren en Codex (`gpt-6.3-astra`, esfuerzo bajo); el verificador en Claude.
 
 Lo que queda por decidir aquí es **cómo se prueba** (el corredor de aceptación y el driver de interfaz, AES 05 §11), porque las herramientas de AES (RED confirmado, etiquetas por criterio) leen el informe JSON de Playwright.
@@ -53,7 +53,7 @@ Lo que queda por decidir aquí es **cómo se prueba** (el corredor de aceptació
 
 - `ci/stack.sh` declara los ecosistemas `cargo` y `npm` (solo `tests/acceptance`) y los lenguajes `rust` y `typescript`; auditoría con `cargo audit` y `npm audit`.
 - Máquina local: Rust 1.100.1 (ya instalado), **Docker Desktop**, Node LTS y los navegadores de Playwright no hacen falta (solo `request` y el driver), Semgrep vía `aes-doctor`.
-- Las crates del cliente nunca dependen de las del servidor (regla de lint: solo `finanzas-contract`), para que CH-001 sea mover carpetas.
+- Las crates del cliente nunca dependen de las del servidor (regla de lint: solo `finanzas-contract`), para facilitar CH-001 (el shell, hoy en `finanzas-ui`, hay que separarlo antes de mover).
 - La CI de Linux compila GPUI: necesita las dependencias de sistema de GPUI (xcb, xkbcommon, wayland, fontconfig, vulkan headers) en la acción de stack.
 
 ## Reversibilidad y riesgos

@@ -66,7 +66,7 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 | US-042 | Story | Conciliar con el banco | Como dueño, quiero conciliar el saldo de una cuenta contra su estado de cuenta, para confirmar que no falta nada | US-041 | 3 | P2 | REL-003 | — | Draft |
 | US-043 | Story | Que el asistente me ayude | Como dueño, quiero preguntar en lenguaje natural por mis gastos con respuestas calculadas por el código, para consultar sin armar filtros | EN-002 | 5 | P3 | REL-003 | — | Draft |
 | US-044 | Story | Que el asistente me ayude | Como dueño, quiero conversar con el asistente desde el panel de chat del cliente, para no cambiar de aplicación | EN-002 | 5 | P3 | REL-003 | — | Draft |
-| CH-001 | Chore | — | Para que Salud y Notas compartan la interfaz, necesitamos mover el shell de escritorio y el sistema de diseño (akashic-desktop, akashic-ui) a su propio repositorio, y que Finanzas aporte solo su módulo | — | 3 | P2 | — | — | Draft |
+| CH-001 | Chore | — | Para que Finanzas, Salud y Notas compartan una sola aplicación, necesitamos mover toda la interfaz (shell, sistema de diseño, pantallas de Finanzas y su driver de pruebas) a su propio repositorio, y que este quede solo con el servicio | — | 8 | P2 | — | — | Draft |
 | CH-005 | Chore | — | Para que los roles en Codex puedan instalar dependencias (npm, cargo), necesitamos correr Codex con `AES_CODEX_SANDBOX=danger-full-access` (el sandbox `workspace-write` denegó la caché de npm a QA en EN-001) | — | 1 | P1 | — | — | Accepted |
 | CH-006 | Chore | — | Para que el formato pase igual en Windows y en la CI, necesitamos que git saque todos los archivos de texto con LF (`.gitattributes`): con `core.autocrlf=true`, prettier rechazó la suite de aceptación en EN-001/TASK-001 | — | 1 | P0 | — | — | Accepted |
 | CH-007 | Chore | — | Para que el diseño aprobado no se pierda entre sesiones ni en otra máquina, necesitamos que `CLAUDE.md` diga que `context/` es el diseño hecho y aprobado (pantallas, Aki), que no se sube a git y cómo llega a los roles | — | 1 | P1 | — | — | Accepted |
@@ -126,4 +126,9 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 - US-025: T3 (toca datos). Va después de que el modelo de movimientos esté completo (US-024).
 - US-037: el método de gasto sostenible está por definir (brief §14) y se decide en su refinamiento.
 - EN-003: empieza con un ADR que compara `docker compose` y k3s (Kubernetes ligero) para el VPS; el dueño quiere aprender Kubernetes y eso cuenta como criterio. Requiere confirmar la memoria del VPS.
-- CH-001: se activa cuando empiece el servicio de Salud; sin release hasta entonces.
+- CH-001 (decisión del dueño, 2026-12-25; reemplaza "cuando empiece Salud" y "cada servicio aporta su módulo"):
+  - **Qué:** todas las pantallas, las de cada servicio incluidas, viven en el repositorio de la aplicación. Cada servicio queda solo con su backend: API, workers y base.
+  - **Cuándo:** cuando las pantallas de Finanzas estén terminadas y aceptadas y el backend de Salud esté listo; antes de la primera pantalla de Salud. Hasta entonces la interfaz de Finanzas sigue en este repositorio y Salud avanza en el suyo sin interfaz.
+  - **Alcance conocido:** se mudan `akashic-ui`, `akashic-desktop`, `finanzas-ui`, `finanzas-ui-driver` y las pruebas de aceptación de interfaz. No es solo mover carpetas: la ventana y la navegación están hoy en `finanzas-ui/src/shell.rs` y `akashic-desktop` depende de `finanzas-ui`; primero se separan aquí (`struct:`, sin cambio de comportamiento) y después se mudan.
+  - **Por decidir en su refinamiento:** cómo recibe la aplicación el contrato de cada API (`finanzas-contract` por git con versión fija, o cliente generado del OpenAPI) y cómo prueba contra cada servicio (su imagen Docker publicada).
+  - **Riesgo:** es un cambio grande que puede romper pantallas y CI. Los 8 puntos son provisionales: se parte antes de Ready (AES 02).
