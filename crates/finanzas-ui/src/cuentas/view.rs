@@ -33,6 +33,9 @@ pub(crate) struct CuentasView {
     add_account: FocusHandle,
     return_focus: FocusHandle,
     scroll: ScrollHandle,
+    /// The sideways position of the accounts table.
+    table_scroll: ScrollHandle,
+    table_focus: FocusHandle,
     form: Option<Form>,
     submission: Submission,
     notice: Option<String>,
@@ -57,6 +60,8 @@ impl CuentasView {
             add_account: cx.focus_handle().tab_stop(true),
             return_focus,
             scroll,
+            table_scroll: ScrollHandle::new(),
+            table_focus: cx.focus_handle().tab_stop(true),
             form: None,
             submission: Submission::Idle,
             notice: None,
@@ -116,6 +121,7 @@ impl CuentasView {
         let failed = matches!(self.state, Listing::Failed(..));
         window.focus(if failed { &self.retry } else { opener }, cx);
         self.scroll.set_offset(Point::default());
+        self.table_scroll.set_offset(Point::default());
         cx.notify();
     }
 
@@ -204,7 +210,13 @@ impl Render for CuentasView {
             return page(div().child(content), None, &self.notice);
         }
         let content = match &self.state {
-            Listing::Loaded(book) if !book.entities.is_empty() => table::table(state::rows(book)),
+            Listing::Loaded(book) if !book.entities.is_empty() => table::table(
+                state::rows(book),
+                &self.table_scroll,
+                &self.scroll,
+                &self.table_focus,
+                &self.add,
+            ),
             _ => status(&self.state, &self.retry, cx),
         };
         page(content, self.actions(cx), &self.notice)
@@ -212,7 +224,7 @@ impl Render for CuentasView {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::CuentasView;
     use crate::api::health::tests::Seen;
     use crate::{
@@ -230,7 +242,7 @@ mod tests {
 
     pub(super) type Stop = Box<dyn FnOnce() -> Vec<Seen>>;
 
-    pub(super) fn rendered(window: &mut Window, cx: &mut App) -> Vec<String> {
+    pub(in crate::cuentas) fn rendered(window: &mut Window, cx: &mut App) -> Vec<String> {
         test_support::begin_frame(window);
         window.render_frame(cx);
         test_support::texts(window)
@@ -240,7 +252,7 @@ mod tests {
             .collect()
     }
 
-    pub(super) fn focused(window: &Window, id: &'static str) -> bool {
+    pub(in crate::cuentas) fn focused(window: &Window, id: &'static str) -> bool {
         window
             .try_find(id)
             .is_some_and(|element| element.focused() == Some(true))
@@ -287,7 +299,7 @@ mod tests {
         }
     }
 
-    pub(super) fn press(w: &mut Window, cx: &mut App, keys: &[&str]) {
+    pub(in crate::cuentas) fn press(w: &mut Window, cx: &mut App, keys: &[&str]) {
         for key in keys {
             w.press(key, cx);
             rendered(w, cx);

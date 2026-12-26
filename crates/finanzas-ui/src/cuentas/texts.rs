@@ -11,6 +11,8 @@ pub(crate) const ADD: &str = "Agregar entidad";
 pub(crate) const FORM_TITLE: &str = "Nueva entidad";
 pub(crate) const NAME: &str = "Nombre";
 pub(crate) const SENDERS: &str = "Remitentes";
+/// Names the accounts table when it takes the focus.
+pub(crate) const TABLE: &str = "Cuentas";
 pub(crate) const ADD_ACCOUNT: &str = "Agregar cuenta";
 pub(crate) const ACCOUNT_FORM_TITLE: &str = "Nueva cuenta";
 pub(crate) const ALIAS: &str = "Alias";
