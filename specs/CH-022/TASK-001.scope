@@ -1,0 +1,8 @@
+crates/akashic-ui/src/lib.rs
+crates/akashic-ui/src/dialog.rs
+crates/akashic-ui/src/scroll.rs
+crates/akashic-ui/src/metrics.rs
+crates/akashic-ui/src/theme.rs
+crates/akashic-ui/src/selector.rs
+crates/akashic-ui/assets/x.svg
+crates/akashic-ui/assets/Licencias.txt
