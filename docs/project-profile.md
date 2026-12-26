@@ -140,7 +140,7 @@ Si un rol vuelve a Codex (06 §12, punto 3): los hooks de AES corren por `.codex
   3. El fixture de aceptación arranca el binario ya construido (`target/debug/finanzas-server`, `finanzas-ui-driver`), nunca `cargo run`.
   4. Aceptación en paralelo desde la primera prueba: cada worker de Playwright con su servidor en `AES_PORT_5080` + índice del worker y **su propia base** Postgres (nombre único por worker); ningún puerto literal.
   5. Herramientas cacheadas: cargo-audit vía `install-action`, Semgrep en `.aes/tools`; sin navegadores de Playwright (solo `request` y el driver).
-  6. Un `.verify` pesado corre solo su módulo.
+  6. Un `.verify` pesado corre solo su módulo, y uno que repite pruebas repite solo las que lo necesitan (CH-023: `BUG-009.verify` pasó de 71–132 s a 19 s en la CI).
   7. Toda regla verificable va al linter (`stack_validate`): fmt, clippy, ancho de comentarios 100, dependencias del cliente, tipos prohibidos.
   8. Configuración de formato versionada: `rustfmt.toml` (ancho 100), `.editorconfig`, `tsconfig` de aceptación (EN-001).
   9. Herramientas para cada vinculación: `aes-doctor` cubre Rust, Node, Docker, Codex, Semgrep, OCR; Codex corre sin sandbox (`AES_CODEX_SANDBOX=danger-full-access`, CH-005): `workspace-write` denegó la caché de npm; el control que queda son los hooks de AES, comprobados por `aes-codex.sh`.
