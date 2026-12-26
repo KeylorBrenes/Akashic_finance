@@ -3,7 +3,7 @@ use crate::api::{
     accounts::{Book, Source},
     entities::ApiError,
 };
-use finanzas_contract::{Account, Entity};
+use finanzas_contract::{Account, Entity, NewAccount};
 
 impl Book {
     pub(crate) fn add_account(&mut self, account: Account) {
@@ -42,6 +42,26 @@ impl Listing {
         }
         true
     }
+}
+
+/// Whether nothing was written in the entity form: any character counts.
+pub(crate) fn untouched_entity(name: &str, senders: &str) -> bool {
+    name.is_empty() && senders.is_empty()
+}
+
+/// Whether nothing was written or chosen in the account form.
+pub(crate) fn untouched_account(account: &NewAccount) -> bool {
+    let texts = [
+        &account.entity_id,
+        &account.alias,
+        &account.kind,
+        &account.currency,
+    ];
+    let optional = [&account.last4, &account.mailbox];
+    texts
+        .into_iter()
+        .chain(optional.into_iter().flatten())
+        .all(String::is_empty)
 }
 
 /// One table row: a text for each column of `texts::COLUMNS`.
@@ -359,7 +379,45 @@ mod tests {
         }
     }
 
+    #[test]
+    fn un_solo_caracter_o_una_sola_opcion_ya_no_esta_intacto() {
+        assert!(untouched_entity("", ""));
+        for (name, senders) in [(" ", ""), ("", " "), ("", "\n")] {
+            assert!(!untouched_entity(name, senders), "{name:?} {senders:?}");
+        }
+        for field in 0..6 {
+            for text in [" ", "7"] {
+                let mut written = <[String; 6]>::default();
+                written[field] = text.into();
+                assert!(!untouched_account(&new_account(written)), "{field}");
+            }
+        }
+        assert!(untouched_account(&new_account(Default::default())));
+    }
+
+    fn new_account(written: [String; 6]) -> NewAccount {
+        let [entity_id, alias, kind, currency, last4, mailbox] = written;
+        NewAccount {
+            entity_id,
+            alias,
+            kind,
+            currency,
+            last4: Some(last4),
+            mailbox: Some(mailbox),
+        }
+    }
+
     proptest! {
+        #[test]
+        fn esta_intacto_solo_con_todos_los_textos_vacios(
+            written in proptest::array::uniform6(prop_oneof![Just(String::new()), ".{0,4}"]),
+        ) {
+            let empty = written.iter().all(String::is_empty);
+            let entity = untouched_entity(&written[0], &written[1]);
+            prop_assert_eq!(entity, written[0].is_empty() && written[1].is_empty());
+            prop_assert_eq!(untouched_account(&new_account(written)), empty);
+        }
+
         #[test]
         fn el_detalle_de_la_api_llega_intacto_y_un_campo_ajeno_va_a_guardar(
             detail in ".{0,40}",

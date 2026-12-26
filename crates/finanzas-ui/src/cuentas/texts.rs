@@ -27,6 +27,10 @@ pub(crate) const SENDERS_HINT: &str = "Una dirección por línea.";
 pub(crate) const SAVE: &str = "Guardar";
 pub(crate) const CANCEL: &str = "Cancelar";
 pub(crate) const SAVING: &str = "Guardando…";
+pub(crate) const DISCARD_ACCOUNT: &str = "¿Descartar esta cuenta?";
+pub(crate) const DISCARD_ENTITY: &str = "¿Descartar esta entidad?";
+pub(crate) const DISCARD_WARNING: &str = "Se pierde lo que escribiste.";
+pub(crate) const DISCARD: &str = "Descartar";
 pub(crate) const SAVE_FAILED: &str = "No pude guardar la entidad. Intentá de nuevo.";
 pub(crate) const ACCOUNT_SAVE_FAILED: &str = "No pude guardar la cuenta. Intentá de nuevo.";
 

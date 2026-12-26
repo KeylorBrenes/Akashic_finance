@@ -24,6 +24,12 @@ enum Form {
     Account(AccountForm),
 }
 
+/// The question shown in place of the form, before discarding what it has.
+struct Asking {
+    /// The control that had the focus.
+    back: Option<FocusHandle>,
+}
+
 pub(crate) struct CuentasView {
     url: String,
     token: Arc<dyn TokenSource>,
@@ -39,6 +45,9 @@ pub(crate) struct CuentasView {
     table_focus: FocusHandle,
     form: Option<Form>,
     dialog: Dialog,
+    /// The button that discards, in the question.
+    discard: FocusHandle,
+    asking: Option<Asking>,
     submission: Submission,
     notice: Option<String>,
 }
@@ -66,6 +75,8 @@ impl CuentasView {
             table_focus: cx.focus_handle().tab_stop(true),
             form: None,
             dialog: Dialog::new(cx),
+            discard: cx.focus_handle().tab_stop(true),
+            asking: None,
             submission: Submission::Idle,
             notice: None,
         };
@@ -205,6 +216,7 @@ impl CuentasView {
         let save = cx.listener(Self::submit);
         let cancel = cx.listener(|view, _: &ClickEvent, window, cx| view.ask_to_close(window, cx));
         let (title, content) = match form {
+            form if self.asking.is_some() => self.question(form, cx),
             Form::Entity(form) => (texts::FORM_TITLE, form.render(status, cx, save, cancel)),
             Form::Account(form) => (
                 texts::ACCOUNT_FORM_TITLE,

@@ -1,6 +1,6 @@
 use super::{
     form::{self, Emphasis},
-    state::AccountField,
+    state::{self, AccountField},
     texts,
 };
 use akashic_ui::{
@@ -114,6 +114,10 @@ impl AccountForm {
             last4: Some(written(&self.last4)),
             mailbox: Some(written(&self.mailbox)),
         }
+    }
+
+    pub(crate) fn is_untouched(&self, cx: &App) -> bool {
+        state::untouched_account(&self.account(cx))
     }
 
     pub(crate) fn focus(&self, field: AccountField, window: &mut Window, cx: &mut App) {

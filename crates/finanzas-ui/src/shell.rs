@@ -828,6 +828,30 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn en_una_ventana_baja_av_pag_desde_la_x_mueve_el_dialogo_y_nunca_lo_de_atras(
+        cx: &mut TestAppContext,
+    ) {
+        let (mut cx, stop) = accounts_screen(cx, 300., 16, vec![]);
+        cx.update(|w, cx| {
+            w.click("agregar-cuenta", cx);
+            framed(w, cx);
+            press(w, cx, "shift-tab");
+            assert!(focused(w, "cerrar-dialogo"));
+            let behind = top_of(w, "Banco 1");
+            let alias = |w: &Window| w.find("cuenta-alias").bounds().top();
+            let content = alias(w);
+            press(w, cx, "pagedown");
+            assert!(alias(w) < content);
+            for key in ["end", "pagedown", "pagedown", "home", "pageup", "pageup"] {
+                press(w, cx, key);
+                assert_eq!(top_of(w, "Banco 1"), behind, "{key}");
+            }
+            assert_eq!(alias(w), content);
+        });
+        assert_eq!(stop().len(), 4);
+    }
+
+    #[gpui_kit::test]
     fn con_la_pantalla_desplazada_abrir_y_cancelar_no_la_mueven(cx: &mut TestAppContext) {
         let (mut cx, stop) = accounts_screen(cx, 800., 16, vec![]);
         cx.update(|w, cx| {

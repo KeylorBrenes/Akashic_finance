@@ -1,4 +1,7 @@
-use crate::cuentas::{state::Field, texts};
+use crate::cuentas::{
+    state::{self, Field},
+    texts,
+};
 use akashic_ui::{
     metrics::*,
     scroll::{page_key, reveal_on_focus},
@@ -177,6 +180,12 @@ impl EntityForm {
             name: self.name.read(cx).value().to_string(),
             senders: senders_of(&self.senders.read(cx).value()),
         }
+    }
+
+    /// Reads the text of the senders: the list of them leaves blank lines out.
+    pub(crate) fn is_untouched(&self, cx: &App) -> bool {
+        let (name, senders) = (self.name.read(cx).value(), self.senders.read(cx).value());
+        state::untouched_entity(&name, &senders)
     }
 
     pub(crate) fn focus(&self, field: Field, window: &mut Window, cx: &mut App) {
