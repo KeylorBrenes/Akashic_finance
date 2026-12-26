@@ -42,6 +42,10 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Un solo contenedor vertical (`scroll_area`), montado por el Shell, dueño del `ScrollHandle`. Una pantalla crece con su contenido (`min_h_full`, nunca `size_full`) y vuelve al comienzo al cambiar lo que muestra. Las barras comparten estilo y se ven solo si algo no cabe | `akashic-ui/src/scroll.rs`, `finanzas-ui/src/shell.rs` | Lo que no cabe se alcanza en toda pantalla nueva sin código propio | BUG-011 |
 | Todo control con foco propio usa `reveal_on_focus`: pide verse al **recibir** el foco, nunca mientras lo tiene ni bajo el puntero de un clic. El contenedor lo atiende con `take_autoscroll` y mueve lo mínimo | `akashic-ui/src/scroll.rs`, `cuentas/form.rs`, `selector.rs` | Tab lleva a la vista sin impedir alejarse con la rueda ni perder un clic | BUG-011 |
 | Todo contenedor que se desplaza declara `restrict_scroll_to_axis()`: sin eso, GPUI convierte un gesto en el otro eje | `akashic-ui/src/scroll.rs`, `cuentas/table.rs` | La tabla y la pantalla no se mueven a la vez | BUG-011 |
+| Diálogo modal: `Dialog` sobre el de `gpui-base`. La pantalla decide si está abierto (lo dibuja o no) y qué hacer en `on_close`, que atiende la X y Escape; llama a `reset` al cambiar el contenido. Deja pasar Enter (la base se lo queda y los botones no responderían) y atiende las teclas de página para que no muevan lo de atrás | `akashic-ui/src/dialog.rs` | Lo usarán también editar y eliminar (US-004, US-005), aclarar y descartar pendientes | CH-022 |
+| Lo que se despliega sobre un diálogo lleva `with_priority` mayor que la suya (10): si no, se dibuja debajo aunque reciba el clic. La lista de `Selector` usa 20 | `akashic-ui/src/selector.rs` | Una prueba que solo pulsa no lo nota: se comprueba el orden de pintado | CH-022 |
+| Cerrar un formulario pasa por un solo camino (`ask_to_close`), con el estado `asking` en la vista y una función pura que dice si está intacto; la pregunta ocupa el mismo diálogo | `cuentas/view/discard.rs`, `cuentas/state.rs` | Ninguna forma de cerrar pierde datos sin preguntar | CH-022 |
+| Un icono se incrusta con `svg().data(include_bytes!(…))`, desde `akashic-ui/assets/`, con `Licencias.txt` | `akashic-ui/src/dialog.rs` | El driver y la aplicación no necesitan un `AssetSource` | CH-022 |
 | Teclas de página por `on_key_down` en el Shell, más `observe_keystrokes` para cuando no hay nada enfocado (GPUI despacha entonces por encima del Shell) | `finanzas-ui/src/shell.rs` | Funcionan siempre, y un campo de texto conserva las suyas | BUG-011 |
 
 ## Decidido no usar
@@ -63,6 +67,7 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Enum en el contrato para tipo y moneda de una cuenta | Un valor vacío o desconocido sería un 400 sin `field`, y el formulario necesita saber qué campo corregir | Un consumidor de la API que no sea el formulario | US-003 |
 | Validar o limitar lo que se escribe en el cliente | La API es la única autoridad; dos validaciones se separan con el tiempo | El dueño pide aviso mientras escribe | US-003 |
 | Formulario genérico por configuración | Dos formularios con campos distintos; lo común ya son funciones | Un tercero con la misma forma | US-003 |
+| `AlertDialog`, `DialogHandle` o un diálogo encima de otro para confirmar | La pregunta es otro contenido del mismo diálogo, y la pantalla ya sabe si está abierto | Una confirmación que deba verse sobre el formulario | CH-022 |
 | `Scrollable` de `gpui-component`, o una entidad propia para el contenedor | La barra de `gpui-base` alcanza, y el único estado es el `ScrollHandle` | Un segundo contenedor vertical con estado propio | BUG-011 |
 
 ## Cómo se aplica el nivel 1 en este proyecto
