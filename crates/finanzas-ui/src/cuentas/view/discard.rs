@@ -80,11 +80,14 @@ mod tests {
     use crate::cuentas::view::{CuentasView, Form};
     use crate::cuentas::{state::Submission, texts};
     use gpui_kit::{
-        App, AppContext, Entity, ScrollHandle, TestAppContext, VisualTestContext, Window,
-        base::Root, point, px, test::TestWindowExt,
+        App, AppContext, Entity, ScrollDelta, ScrollHandle, TestAppContext, VisualTestContext,
+        Window,
+        base::{Root, test_support},
+        point, px, size,
+        test::TestWindowExt,
     };
     use proptest::{prelude::*, test_runner::TestRunner};
-    use std::sync::Arc;
+    use std::{cell::Cell, sync::Arc};
 
     const TWO: &str = r#"[{"id":"7","name":"Banco Uno","senders":["a@b.c"]},
 {"id":"8","name":"Banco Dos","senders":["d@e.f"]}]"#;
@@ -176,6 +179,17 @@ mod tests {
         rendered(w, cx).iter().any(|text| text == expected)
     }
 
+    /// Whether the text painted last shows whole inside the dialog's content.
+    fn entire(w: &Window, expected: &str) -> bool {
+        let area = w.find("dialogo").bounds();
+        test_support::texts(w).iter().any(|text| {
+            let bounds = text.bounds();
+            text.text() == expected
+                && bounds.top() >= area.top()
+                && bounds.bottom() <= area.bottom()
+        })
+    }
+
     /// Writes `text` over whatever the field `id` has.
     fn write(cx: &mut VisualTestContext, id: &'static str, text: &str) {
         click(cx, id);
@@ -249,8 +263,19 @@ mod tests {
         cx.update(|w, cx| press(w, cx, &["enter", "down", "enter"]));
         write(&mut cx, "cuenta-alias", "a");
         write(&mut cx, "cuenta-alias", "");
+        // In a very low window, with the form scrolled to its end.
+        cx.simulate_resize(size(px(424.), px(240.)));
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            let end = ScrollDelta::Pixels(point(px(0.), px(-5000.)));
+            w.scroll("dialogo", end, cx);
+            rendered(w, cx);
+        });
         close(&mut cx, "escape", cancel);
-        cx.update(|w, cx| assert!(shows(w, cx, texts::DISCARD_ACCOUNT)));
+        cx.update(|w, cx| {
+            assert!(shows(w, cx, texts::DISCARD_ACCOUNT));
+            assert!(entire(w, texts::DISCARD_WARNING), "desde el comienzo");
+        });
         assert_eq!(stop().len(), 2);
     }
 
@@ -396,6 +421,7 @@ mod tests {
         Close(&'static str),
         Discard,
         Back(&'static str),
+        Save,
     }
 
     /// What the screen should be: the text written in the open form, and whether it asks.
@@ -407,7 +433,14 @@ mod tests {
 
     #[gpui_kit::test]
     fn cualquier_orden_de_acciones_coincide_con_el_modelo(cx: &mut TestAppContext) {
-        let (view, cx, stop) = screen(cx, vec![]);
+        const CASES: u32 = 48;
+        const STEPS: usize = 12;
+        let created = r#"{"id":"9","name":"a","senders":[]}"#;
+        // One answer for each save the sequences can ask for.
+        let replies = (0..CASES as usize * STEPS)
+            .map(|_| Reply::new("POST", "entities", 201, created))
+            .collect();
+        let (view, cx, stop) = screen(cx, replies);
         cx.run_until_parked();
         let [opener, first, cancel] = FORMS[0];
         let orders = prop_oneof![
@@ -417,13 +450,15 @@ mod tests {
             proptest::sample::select(&WAYS[..]).prop_map(Order::Close),
             Just(Order::Discard),
             proptest::sample::select(&WAYS[..2]).prop_map(Order::Back),
+            Just(Order::Save),
         ];
         let mut runner = TestRunner::new(ProptestConfig {
-            cases: 48,
+            cases: CASES,
             failure_persistence: None,
             ..ProptestConfig::default()
         });
-        let sequences = proptest::collection::vec(orders, 1..12);
+        let sequences = proptest::collection::vec(orders, 1..STEPS);
+        let saves = Cell::new(0);
         let result = runner.run(&sequences, |orders| {
             let mut cx = cx.clone();
             cx.update(|w, cx| view.update(cx, |view, cx| view.discard(w, cx)));
@@ -460,6 +495,12 @@ mod tests {
                         close(&mut cx, way, cancel);
                         model.asking = false;
                     }
+                    Order::Save if form => {
+                        click(&mut cx, "guardar-entidad");
+                        cx.run_until_parked();
+                        model = Model::default();
+                        saves.set(saves.get() + 1);
+                    }
                     _ => {}
                 }
                 let (written, asking, inside) = cx.update(|w, cx| {
@@ -487,6 +528,7 @@ mod tests {
             Ok(())
         });
         assert!(result.is_ok(), "{result:?}");
-        assert_eq!(stop().len(), 2);
+        assert!(saves.get() > 0);
+        assert_eq!(stop().len(), 2 + saves.get());
     }
 }
