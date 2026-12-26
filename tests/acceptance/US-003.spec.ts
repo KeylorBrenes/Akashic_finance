@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { consultar } from './support/api';
 import { completar, cuentas, type Cuenta, type Formulario } from './support/cuentas';
 import { fallarEscrituras } from './support/database';
+import { descartarSiPregunta } from './support/dialogo';
 import {
   entidades,
   iniciar,
@@ -346,6 +347,7 @@ test(
       ultimos4: '5678',
     });
     await paso('click cancelar-cuenta');
+    await descartarSiPregunta(paso);
     await paso(`expect "${remitente}"`);
     await paso('absent Cancelar');
     expect(await filas(paso)).toEqual([[nombre, '—', '—', '—', '—', '—', remitente]]);

@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { capturar, sinImagen, tema } from './support/captura';
 import { cuentas } from './support/cuentas';
+import { descartarSiPregunta } from './support/dialogo';
 import { abrir, formularioQueNoCabe, registrarVarias } from './support/formulario-largo';
 import { iniciar, marca, registrar } from './support/entidades';
 import { test, type Servicio } from './support/fixture';
@@ -224,6 +225,7 @@ test(
     for (let i = 0; i < 7; i++) await paso('press tab');
     await paso('expect Cancelar');
     await paso('press enter');
+    await descartarSiPregunta(paso);
     await paso('absent "Nueva cuenta"');
     // After closing the form the start of the screen is in view.
     await paso('expect "Agregar cuenta"');
