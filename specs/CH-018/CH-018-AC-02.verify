@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# CH-018 AC-02: the check before a commit (--now) fails when the uncommitted tests do not compile.
+set -euo pipefail
+src=$(git rev-parse --show-toplevel)
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+export CARGO_TARGET_DIR="$tmp/target" CARGO_NET_OFFLINE=true GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
+# A throwaway repository with this checkout's CI scripts and a workspace without dependencies.
+mkdir -p "$tmp/repo/ci" "$tmp/repo/crates/demo/src"; cd "$tmp/repo"
+cp "$src"/ci/{stack.sh,aes-each-commit.sh,aes-comment-width.sh} ci/; cp "$src/rust-toolchain.toml" .
+printf '[workspace]\nresolver = "3"\nmembers = ["crates/*"]\n' > Cargo.toml
+printf '[package]\nname = "demo"\nedition = "2024"\nversion = "0.1.0"\n' > crates/demo/Cargo.toml
+lib() {  # $1: the function the test calls
+  printf 'pub fn double(x: i32) -> i32 {\n    x * 2\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn doubles() {\n        assert_eq!(super::%s(2), 4);\n    }\n}\n' "$1" > crates/demo/src/lib.rs
+}
+lib double; cargo generate-lockfile -q
+git init -q; git config user.name qa; git config user.email qa@example.invalid
+git add -A; git commit -qm base
+
+# Uncommitted, well formatted, and only the tests do not compile.
+lib missing; cargo fmt --all --check
+status=0; bash ci/aes-each-commit.sh --now > "$tmp/out" 2>&1 || status=$?
+cat "$tmp/out"
+[[ $status == 1 ]] || { echo "Expected exit 1 with tests that do not compile, got $status." >&2; exit 1; }
+grep -q 'E0425' "$tmp/out" || { echo "It failed, but not for the compile error." >&2; exit 1; }
+
+# With the tests fixed (still uncommitted) it passes.
+lib double; printf '\n// Fixed.\n' >> crates/demo/src/lib.rs
+bash ci/aes-each-commit.sh --now || { echo "With the tests fixed it must pass." >&2; exit 1; }
