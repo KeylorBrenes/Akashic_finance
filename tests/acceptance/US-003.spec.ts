@@ -5,19 +5,11 @@ import { readFile } from 'node:fs/promises';
 import { createServer, request as pedirHttp } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { consultar } from './support/api';
+import { completar, cuentas, type Cuenta, type Formulario } from './support/cuentas';
 import { fallarEscrituras } from './support/database';
 import { iniciar, marca, normalizada, registrar, type Entidad } from './support/entidades';
 import { test, type Servicio } from './support/fixture';
 
-type Cuenta = {
-  id: string;
-  entity_id: string;
-  alias: string;
-  kind: string;
-  currency: string;
-  last4: string | null;
-  mailbox: string | null;
-};
 type Datos = Record<string, unknown>;
 type Paso = (orden: string) => Promise<string>;
 
@@ -70,9 +62,6 @@ async function crearCuenta(
   expect(respuesta.status(), 'alta de ' + JSON.stringify(data)).toBe(201);
   return respuesta.json();
 }
-
-const cuentas = (request: APIRequestContext, servicio: Servicio): Promise<Cuenta[]> =>
-  consultar(request, servicio.url + '/api/accounts', 200, servicio.token);
 
 const entidades = (request: APIRequestContext, servicio: Servicio): Promise<Entidad[]> =>
   consultar(request, servicio.url + '/api/entities', 200, servicio.token);
@@ -174,24 +163,6 @@ async function abrirAltaCuenta(servicio: Servicio, nombre: string, direccion?: s
   await paso('click agregar-cuenta');
   await paso('expect "Nueva cuenta"');
   return paso;
-}
-
-type Formulario = {
-  entidad?: string;
-  alias?: string;
-  tipo?: string;
-  moneda?: string;
-  ultimos4?: string;
-  buzon?: string;
-};
-
-async function completar(paso: Paso, f: Formulario) {
-  if (f.entidad) await paso(`select cuenta-entidad "${f.entidad}"`);
-  if (f.alias) await paso(`fill cuenta-alias "${f.alias}"`);
-  if (f.tipo) await paso(`select cuenta-tipo "${f.tipo}"`);
-  if (f.moneda) await paso(`select cuenta-moneda "${f.moneda}"`);
-  if (f.ultimos4) await paso(`fill cuenta-ultimos4 "${f.ultimos4}"`);
-  if (f.buzon) await paso(`fill cuenta-buzon "${f.buzon}"`);
 }
 
 test(

@@ -1,0 +1,13 @@
+crates/akashic-ui/src/lib.rs
+crates/akashic-ui/src/scroll.rs
+crates/akashic-ui/src/metrics.rs
+crates/akashic-ui/src/selector.rs
+crates/finanzas-ui/src/shell.rs
+crates/finanzas-ui/src/inicio/view.rs
+crates/finanzas-ui/src/cuentas/form.rs
+crates/finanzas-ui/src/cuentas/view.rs
+crates/finanzas-ui/src/cuentas/view/page.rs
+crates/finanzas-ui/src/cuentas/view/account.rs
+crates/finanzas-ui/src/cuentas/view/entity.rs
+crates/finanzas-ui-driver/src/runner.rs
+crates/finanzas-ui-driver/src/runner/tests/controls.rs
