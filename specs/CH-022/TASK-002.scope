@@ -1,4 +1,5 @@
 crates/finanzas-ui/src/cuentas/view.rs
+crates/finanzas-ui/src/cuentas/table.rs
 crates/finanzas-ui/src/cuentas/view/page.rs
 crates/finanzas-ui/src/cuentas/view/account.rs
 crates/finanzas-ui/src/cuentas/view/entity.rs
@@ -8,4 +9,6 @@ crates/finanzas-ui/src/cuentas/account_form.rs
 crates/finanzas-ui/src/cuentas/state.rs
 crates/finanzas-ui/src/cuentas/texts.rs
 crates/finanzas-ui/src/shell.rs
+crates/finanzas-ui-driver/src/runner/controls.rs
 crates/finanzas-ui-driver/src/runner/tests/accounts.rs
+crates/finanzas-ui-driver/src/runner/tests/controls.rs
