@@ -1,24 +1,13 @@
 import { expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { capturar, sinImagen, tema } from './support/captura';
 import { test, type Servicio } from './support/fixture';
 import { leerPng, type Imagen } from './support/png';
 
-const tokens = join(__dirname, '../../docs/design/tokens/akashic-tokens.json');
-const tema = JSON.parse(readFileSync(tokens, 'utf8')).RosaDeTe as { side: string; paper: string };
-// The library draws nothing on Windows: AC-03 applies there, not the image.
-const sinImagen = process.platform === 'win32';
-
 type Paso = (orden: string) => Promise<string>;
-
-// Takes the capture and returns the image the step reports.
-async function capturar(servicio: Servicio, paso: Paso, nombre: string) {
-  const ruta = join(servicio.carpetaTemporal, 'finanzas-ui-driver', nombre + '.png');
-  expect(await paso('shot ' + nombre)).toBe(`ok shot ${nombre} ${ruta}`);
-  return { ruta, ...leerPng(ruta) };
-}
 
 const iguales = (a: Imagen, b: Imagen) => a.pixeles.equals(b.pixeles);
 
