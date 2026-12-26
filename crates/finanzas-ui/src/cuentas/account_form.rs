@@ -155,7 +155,7 @@ impl AccountForm {
             &self.cancel,
             cancel,
         );
-        let fields = form::column(texts::ACCOUNT_FORM_TITLE).child(self.entity.clone());
+        let fields = form::column().child(self.entity.clone());
         let fields = fields.child(framed("cuenta-alias", texts::ALIAS, &self.alias, cx));
         let mailbox = framed("cuenta-buzon", texts::MAILBOX, &self.mailbox, cx);
         let fields = fields.child(row).child(mailbox);

@@ -40,7 +40,7 @@ impl CuentasView {
                     self.state = Listing::Loading;
                     self.query(window, cx);
                 }
-                self.close_form(window, cx);
+                self.close_saved(window, cx);
             }
             Err(field) => {
                 if let Some(Form::Entity(form)) = &self.form {
@@ -84,7 +84,9 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn abrir_o_cerrar_un_formulario_vuelve_al_comienzo(cx: &mut TestAppContext) {
+    fn abrir_o_cancelar_no_mueve_la_pantalla_y_guardar_la_lleva_al_comienzo(
+        cx: &mut TestAppContext,
+    ) {
         let (url, stop) = serve(vec![Reply::new("GET", "entities", 200, "[]")]);
         let token = Arc::new(Source::new(Some("abc")));
         let scroll = ScrollHandle::new();
@@ -95,14 +97,31 @@ mod tests {
         cx.run_until_parked();
         cx.update(|w, cx| {
             rendered(w, cx);
-            let down = point(px(0.), px(-90.));
+            let (down, aside) = (point(px(0.), px(-90.)), point(px(-40.), px(0.)));
             scroll.set_offset(down);
-            view.update(cx, |view, cx| view.open_form(&ClickEvent::default(), w, cx));
+            let table = view.read(cx).table_scroll.clone();
+            table.set_offset(aside);
+            view.update(cx, |view, cx| {
+                view.open_form(&ClickEvent::default(), w, cx);
+                view.ask_to_close(w, cx);
+                assert!(view.form.is_none());
+            });
+            assert_eq!((scroll.offset(), table.offset()), (down, aside));
+            view.update(cx, |view, cx| {
+                view.open_form(&ClickEvent::default(), w, cx);
+                view.submission.start();
+                let entity = Saved {
+                    id: "8".into(),
+                    name: "Banco Dos".into(),
+                    senders: vec![],
+                };
+                view.saved(Ok(entity), w, cx);
+            });
             assert_eq!(scroll.offset(), Point::default());
-            scroll.set_offset(down);
-            view.update(cx, |view, cx| view.close_form(w, cx));
-            assert_eq!(scroll.offset(), Point::default());
+            assert_eq!(table.offset(), Point::default());
         });
+        cx.run_until_parked();
+        // Saving on a listing that had no entities yet adds to it without asking again.
         assert_eq!(stop().len(), 1);
     }
 
@@ -298,7 +317,7 @@ mod tests {
                 ("shift-tab", "guardar-entidad"),
                 ("shift-tab", "entidad-remitentes"),
                 ("shift-tab", "entidad-nombre"),
-                ("shift-tab", "nav-cuentas"),
+                ("shift-tab", "cerrar-dialogo"),
                 ("tab", "entidad-nombre"),
                 ("tab", "entidad-remitentes"),
                 ("tab", "guardar-entidad"),

@@ -43,7 +43,7 @@ impl CuentasView {
                 if let Listing::Loaded(book) = &mut self.state {
                     book.add_account(account);
                 }
-                self.close_form(window, cx);
+                self.close_saved(window, cx);
             }
             Err(field) => {
                 if let Some(Form::Account(form)) = &self.form {
@@ -164,7 +164,7 @@ mod tests {
                 ("shift-tab", "cuenta-tipo"),
                 ("shift-tab", "cuenta-alias"),
                 ("shift-tab", "cuenta-entidad"),
-                ("shift-tab", "nav-cuentas"),
+                ("shift-tab", "cerrar-dialogo"),
                 ("tab", "cuenta-entidad"),
             ] {
                 press(w, cx, &[key]);
@@ -206,8 +206,8 @@ mod tests {
             let option = w.within("cuenta-entidad").find(("option", 1_usize));
             let option = option.path().to_vec();
             let painted = test_support::texts(w);
-            let detail = painted.iter().find(|t| t.text() == "d@e.f, g@h.i");
-            assert!(detail.is_some_and(|t| t.path().starts_with(&option)));
+            let mut details = painted.iter().filter(|t| t.text() == "d@e.f, g@h.i");
+            assert!(details.any(|t| t.path().starts_with(&option)));
         });
         assert_eq!(stop().len(), 4);
     }
@@ -270,8 +270,11 @@ mod tests {
                     );
                     return;
                 }
+                let form = w.find("dialogo");
                 let line = |label: &str| {
-                    let text = texts.iter().find(|t| t.text() == label);
+                    let text = texts
+                        .iter()
+                        .find(|t| t.text() == label && t.path().starts_with(form.path()));
                     text.unwrap().bounds().size.height
                 };
                 for label in ["Tipo", "Moneda", "Últimos 4"] {

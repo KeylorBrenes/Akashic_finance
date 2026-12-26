@@ -1,4 +1,5 @@
 mod account;
+mod discard;
 mod entity;
 mod page;
 
@@ -12,12 +13,12 @@ use crate::{
     api::{accounts, entities},
     token::TokenSource,
 };
-use akashic_ui::metrics::*;
+use akashic_ui::{dialog::Dialog, metrics::*};
 use gpui_kit::{prelude::*, *};
 use page::{page, status};
 use std::sync::Arc;
 
-/// The form that replaces the listing: one at a time.
+/// The form open over the listing: one at a time.
 enum Form {
     Entity(EntityForm),
     Account(AccountForm),
@@ -37,6 +38,7 @@ pub(crate) struct CuentasView {
     table_scroll: ScrollHandle,
     table_focus: FocusHandle,
     form: Option<Form>,
+    dialog: Dialog,
     submission: Submission,
     notice: Option<String>,
 }
@@ -63,6 +65,7 @@ impl CuentasView {
             table_scroll: ScrollHandle::new(),
             table_focus: cx.focus_handle().tab_stop(true),
             form: None,
+            dialog: Dialog::new(cx),
             submission: Submission::Idle,
             notice: None,
         };
@@ -108,11 +111,11 @@ impl CuentasView {
     fn show(&mut self, form: Form, cx: &mut Context<Self>) {
         self.form = Some(form);
         self.notice = None;
-        self.scroll.set_offset(Point::default());
+        self.dialog.reset();
         cx.notify();
     }
 
-    /// Back to the listing, with the focus on the button that opened the form.
+    /// Closes the dialog, with the focus on the button that opened it.
     fn close_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let opener = match self.form.take() {
             Some(Form::Account(_)) => &self.add_account,
@@ -120,16 +123,14 @@ impl CuentasView {
         };
         let failed = matches!(self.state, Listing::Failed(..));
         window.focus(if failed { &self.retry } else { opener }, cx);
-        self.scroll.set_offset(Point::default());
-        self.table_scroll.set_offset(Point::default());
         cx.notify();
     }
 
-    fn cancel(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.form.is_some() && !matches!(self.submission, Submission::Saving) {
-            self.submission = Submission::Idle;
-            self.close_form(window, cx);
-        }
+    /// Closes after saving, showing the start of the listing: the notice is there.
+    fn close_saved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_form(window, cx);
+        self.scroll.set_offset(Point::default());
+        self.table_scroll.set_offset(Point::default());
     }
 
     fn submit(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -198,17 +199,28 @@ impl CuentasView {
     }
 }
 
+impl CuentasView {
+    fn form_dialog(&self, form: &Form, window: &Window, cx: &mut Context<Self>) -> Div {
+        let status = texts::form_status(&self.submission);
+        let save = cx.listener(Self::submit);
+        let cancel = cx.listener(|view, _: &ClickEvent, window, cx| view.ask_to_close(window, cx));
+        let (title, content) = match form {
+            Form::Entity(form) => (texts::FORM_TITLE, form.render(status, cx, save, cancel)),
+            Form::Account(form) => (
+                texts::ACCOUNT_FORM_TITLE,
+                form.render(status, cx, save, cancel),
+            ),
+        };
+        let view = cx.entity();
+        let close = move |window: &mut Window, cx: &mut App| {
+            view.update(cx, |view, cx| view.ask_to_close(window, cx));
+        };
+        self.dialog.render(title, content, close, window, cx)
+    }
+}
+
 impl Render for CuentasView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if let Some(form) = &self.form {
-            let status = texts::form_status(&self.submission);
-            let (save, cancel) = (cx.listener(Self::submit), cx.listener(Self::cancel));
-            let content = match form {
-                Form::Entity(form) => form.render(status, cx, save, cancel),
-                Form::Account(form) => form.render(status, cx, save, cancel),
-            };
-            return page(div().child(content), None, &self.notice);
-        }
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match &self.state {
             Listing::Loaded(book) if !book.entities.is_empty() => table::table(
                 state::rows(book),
@@ -219,7 +231,11 @@ impl Render for CuentasView {
             ),
             _ => status(&self.state, &self.retry, cx),
         };
-        page(content, self.actions(cx), &self.notice)
+        let listing = page(content, self.actions(cx), &self.notice);
+        match &self.form {
+            Some(form) => listing.child(self.form_dialog(form, window, cx)),
+            None => listing,
+        }
     }
 }
 
