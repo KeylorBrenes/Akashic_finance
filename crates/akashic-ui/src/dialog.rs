@@ -135,7 +135,10 @@ mod tests {
     use super::Dialog;
     use crate::{
         metrics::*,
-        scroll::{page_key, reveal_on_focus, scroll_area},
+        scroll::{
+            page_key, reveal_on_focus, scroll_area,
+            tests::{frame, thumbs},
+        },
         selector::{Choice, Selector},
         theme::RosaDeTe as Tea,
     };
@@ -249,14 +252,6 @@ mod tests {
         cx.update(frame);
     }
 
-    /// Two frames: the second one draws what the first one revealed.
-    fn frame(window: &mut Window, cx: &mut App) {
-        for _ in 0..2 {
-            test_support::begin_frame(window);
-            window.render_frame(cx);
-        }
-    }
-
     fn keys(window: &mut Window, cx: &mut App, keys: &[&str]) {
         for key in keys {
             window.press(key, cx);
@@ -275,19 +270,10 @@ mod tests {
     }
 
     /// The thumbs painted inside the dialog, in window pixels: (left, right).
-    fn thumbs(window: &Window) -> Vec<(f32, f32)> {
-        let scale = window.scale_factor();
-        let muted = Background::from(Tea::MUTED);
+    fn thumbs_inside(window: &Window) -> Vec<(f32, f32)> {
         let inside = popup(window);
-        let quads = window.painted_quads().into_iter();
-        quads
-            .filter(|q| q.background == muted)
-            .filter(|q| q.bounds.size.width.0 == SCROLLBAR_WIDTH * scale)
-            .map(|q| {
-                let left = q.bounds.origin.x.0 / scale;
-                (left, left + SCROLLBAR_WIDTH)
-            })
-            .filter(|(left, _)| px(*left) >= inside.left() && px(*left) < inside.right())
+        let all = thumbs(window).into_iter();
+        all.filter(|(left, _)| px(*left) >= inside.left() && px(*left) < inside.right())
             .collect()
     }
 
@@ -470,14 +456,14 @@ mod tests {
     fn la_barra_aparece_solo_si_no_cabe_y_no_cruza_los_campos(cx: &mut TestAppContext) {
         let (screen, cx) = open(cx);
         cx.update(|w, _| {
-            assert!(thumbs(w).is_empty());
+            assert!(thumbs_inside(w).is_empty());
             let (area, last) = (w.find("dialogo").bounds(), w.find("dos").bounds());
             assert_eq!(area.bottom() - last.bottom(), px(DIALOG_PADDING));
             assert_eq!(popup(w).bottom() - area.bottom(), px(1.));
         });
         resize(cx, 800., 300.);
         cx.update(|w, _| {
-            let bars = thumbs(w);
+            let bars = thumbs_inside(w);
             assert_eq!(bars.len(), 1);
             for id in &INSIDE[1..] {
                 assert!(w.find(*id).bounds().right() <= px(bars[0].0), "{id}");
@@ -486,7 +472,7 @@ mod tests {
         cx.update(|w, cx| keys(w, cx, &["end"]));
         resize(cx, 800., 700.);
         cx.update(|w, cx| {
-            assert!(thumbs(w).is_empty());
+            assert!(thumbs_inside(w).is_empty());
             assert_eq!(screen.read(cx).dialog.scroll.offset().y, px(0.));
         });
     }
