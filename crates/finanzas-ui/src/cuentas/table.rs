@@ -346,21 +346,22 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn la_tabla_vuelve_a_la_primera_columna_al_cerrar_un_formulario(cx: &mut TestAppContext) {
+    fn cancelar_un_formulario_deja_la_tabla_donde_estaba(cx: &mut TestAppContext) {
         let mut cx = open(cx, 360., 700.);
-        let start = cx.update(|w, cx| {
+        let aside = cx.update(|w, cx| {
             let start = at(w, "Entidad");
             press(w, cx, &["tab", "tab", "tab"]);
             press(w, cx, &["right"; 40]);
-            assert!(at(w, "Entidad").x < start.x);
+            let aside = at(w, "Entidad");
+            assert!(aside.x < start.x);
             w.click("agregar-entidad", cx);
             settle(w, cx);
             w.click("cancelar-entidad", cx);
-            start
+            aside
         });
         cx.update(|w, cx| {
             settle(w, cx);
-            assert_eq!(at(w, "Entidad"), start);
+            assert_eq!(at(w, "Entidad"), aside);
         });
     }
 }
