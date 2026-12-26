@@ -1,6 +1,6 @@
 use super::CuentasView;
 use crate::cuentas::{state::Listing, texts};
-use akashic_ui::{metrics::*, theme::RosaDeTe as Tea};
+use akashic_ui::{metrics::*, scroll::reveal_on_focus, theme::RosaDeTe as Tea};
 use gpui_kit::{base::TestTextExt, prelude::*, *};
 
 pub(super) fn page(content: Div, actions: Option<AnyElement>, notice: &Option<String>) -> Div {
@@ -12,11 +12,12 @@ pub(super) fn page(content: Div, actions: Option<AnyElement>, notice: &Option<St
     let aviso = div().id("entidades-aviso").test_support();
     let aviso = aviso.role(Role::Status).aria_label(message);
     let aviso = aviso.children(notice.as_ref().map(|message| text(message.clone())));
-    let root = div().size_full().flex().flex_col().bg(Tea::PAPER);
+    // Grows with its content: the area around it is the one that scrolls.
+    let root = div().w_full().min_h_full().flex().flex_col().bg(Tea::PAPER);
     let root = root.text_color(Tea::INK).text_size(px(BODY_SIZE));
     let root = root.p(px(SPACING[6])).gap(px(SPACING[4])).child(head);
     let root = root.child(div().w_full().border_t_1().border_color(Tea::LINE));
-    let card = div().flex_1().bg(Tea::CARD).border_1();
+    let card = div().flex_auto().bg(Tea::CARD).border_1();
     let card = card.border_color(Tea::LINE).rounded(px(CARD_RADIUS));
     let card = card.p(px(SPACING[4])).child(content);
     root.child(aviso).child(card)
@@ -56,7 +57,8 @@ pub(super) fn status(state: &Listing, focus: &FocusHandle, cx: &mut Context<Cuen
         let r = r.focus(|s| s.border_color(Tea::WINE));
         let r = r.hover(|s| s.bg(Tea::BLUSH));
         let r = r.on_click(cx.listener(CuentasView::retry));
-        panel = panel.child(r.child(texts::RETRY.test_text(texts::RETRY)));
+        let r = r.child(texts::RETRY.test_text(texts::RETRY));
+        panel = panel.child(reveal_on_focus(r, "cuentas-retry", focus));
     }
     panel
 }

@@ -1,5 +1,9 @@
 use crate::cuentas::{state::Field, texts};
-use akashic_ui::{metrics::*, theme::RosaDeTe as Tea};
+use akashic_ui::{
+    metrics::*,
+    scroll::{page_key, reveal_on_focus},
+    theme::RosaDeTe as Tea,
+};
 use finanzas_contract::NewEntity;
 use gpui_kit::base::input::{InputAccessibility, InputEditorStyle, InputState, TextareaState};
 use gpui_kit::base::{Input, TestTextExt, Textarea};
@@ -80,7 +84,7 @@ pub(crate) fn button(
     let button = button.border_2().border_color(edge);
     let button = button.focus(move |s| s.border_color(ring));
     let button = button.hover(move |s| s.bg(hover)).on_click(on_click);
-    button.child(label.test_text(label))
+    reveal_on_focus(button.child(label.test_text(label)), id, focus)
 }
 
 pub(crate) fn field(
@@ -94,6 +98,7 @@ pub(crate) fn field(
     // the shared record. Register the frame with its stop off, then restore the editor's
     // value immediately. A second stop for the same handle would trap Shift+Tab.
     let editor_stop = focus.tab_stop;
+    let editor = focus.clone();
     let focus = focus.tab_stop(false);
     let frame = div().id(id).test_support().track_focus(&focus);
     focus.tab_stop(editor_stop);
@@ -101,8 +106,17 @@ pub(crate) fn field(
     let frame = frame.border_1().border_color(Tea::LINE);
     let frame = frame.rounded(px(BUTTON_RADIUS));
     let frame = frame.focus(|s| s.border_color(Tea::WINE).border_2());
+    // A one-line editor leaves the page keys unused: they stay in the field all the same.
+    let frame = frame.on_key_down(|event, _, cx| {
+        if page_key(&event.keystroke).is_some() {
+            cx.stop_propagation();
+        }
+    });
     let column = div().flex().flex_col().gap(px(SPACING[0]));
-    column.child(label).child(frame.child(input))
+    // The editor asks to be revealed by itself; asked later, the whole frame and its ring win.
+    column
+        .child(label)
+        .child(reveal_on_focus(frame.child(input), id, &editor))
 }
 
 /// The column of a form, under its title.
