@@ -15,15 +15,26 @@ pub fn scroll_area(
     handle: &ScrollHandle,
     content: impl IntoElement,
 ) -> Div {
+    let scrolled = scrolled(id, handle).size_full().child(content);
+    with_bar(div().relative().size_full(), scrolled, handle)
+}
+
+/// The part of a scroll area that moves, still without a size.
+fn scrolled(
+    id: impl Into<ElementId>,
+    handle: &ScrollHandle,
+) -> impl IntoElement + Styled + ParentElement {
     let followed = handle.clone();
     let scrolled = div().on_children_prepainted(move |_, window, _| reveal(&followed, window));
-    let scrolled = scrolled.id(id).test_support().size_full();
+    let scrolled = scrolled.id(id).test_support();
     let scrolled = scrolled.track_scroll(handle).overflow_y_scroll();
     // Without it, a sideways gesture would move the area up and down.
-    let scrolled = scrolled.restrict_scroll_to_axis();
+    scrolled.restrict_scroll_to_axis()
+}
+
+fn with_bar(area: Div, scrolled: impl IntoElement, handle: &ScrollHandle) -> Div {
     let bar = styled(Scrollbar::vertical(handle));
-    let area = div().relative().size_full();
-    area.child(scrolled.child(content)).child(layer(bar))
+    area.child(scrolled).child(layer(bar))
 }
 
 /// The horizontal scrollbar of `handle`, to lay over what it scrolls: at the foot of the
