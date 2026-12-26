@@ -20,6 +20,17 @@ fn pulsa_las_teclas_admitidas_y_rechaza_otras() {
 }
 
 #[test]
+fn acepta_las_teclas_de_pagina_y_de_los_lados() {
+    let (mut runner, server, _file) = on_accounts(800);
+    runner.run(Step::Goto("cuentas")).unwrap();
+    for key in ["pageup", "pagedown", "home", "end", "left", "right"] {
+        assert_eq!(runner.run(Step::Press(key)), Ok(String::new()), "{key}");
+    }
+    runner.run(Step::Expect("Banco Uno")).unwrap();
+    server.join().unwrap();
+}
+
+#[test]
 fn vuelve_a_inicio_por_id_y_por_texto() {
     for control in ["nav-inicio", "Inicio"] {
         let (mut runner, server, _file) = on_accounts(800);
