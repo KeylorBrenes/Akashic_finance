@@ -77,14 +77,23 @@ stack_setup() {
   done
 }
 
-# The quick checks (seconds, no tests) every commit passes on its own (ci/aes-each-commit.sh).
-stack_quick() {
+# Format, comment width and the acceptance suite's types: what needs no Rust build.
+stack_format() {
   if [[ -f Cargo.toml ]]; then
     cargo fmt --all --check || return 1
     bash ci/aes-comment-width.sh 100 crates || return 1
   fi
   if [[ -f tests/acceptance/package.json ]]; then
     (cd tests/acceptance && npx prettier --check . && npx tsc --noEmit) || return 1
+  fi
+}
+
+# The quick checks (no tests) every commit passes on its own (ci/aes-each-commit.sh). Clippy also
+# compiles the tests, so a commit whose tests do not build is refused too (CH-018).
+stack_quick() {
+  stack_format || return 1
+  if [[ -f Cargo.toml ]]; then
+    cargo clippy --workspace --all-targets --locked -- -D warnings || return 1
   fi
 }
 
@@ -112,7 +121,8 @@ stack_task() {
   local crates
   crates=$(bash ci/aes-crates.sh "$1") || return 1
   if [[ "$crates" == all ]]; then stack_validate; return; fi
-  if declare -F stack_quick >/dev/null; then stack_quick || return 1; fi
+  # Not stack_quick: its Clippy covers the whole workspace, and the one below covers these crates.
+  stack_format || return 1
   [[ -n "$crates" ]] || return 0
   # shellcheck disable=SC2086  # several -p <crate>
   cargo clippy $crates --all-targets --locked -- -D warnings || return 1
