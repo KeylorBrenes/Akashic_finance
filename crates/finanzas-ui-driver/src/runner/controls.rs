@@ -78,7 +78,7 @@ pub(super) fn operate(
     fill: Option<&str>,
 ) -> Result<(), String> {
     let elements = test_support::snapshots(w);
-    let mut controls = elements.iter().filter_map(|el| match el.path().last() {
+    let controls = elements.iter().filter_map(|el| match el.path().last() {
         Some(ElementId::Name(id)) => Some((el, id.as_ref())),
         _ => None,
     });
@@ -86,11 +86,15 @@ pub(super) fn operate(
         .clone()
         .find(|(el, id)| *id == name && el.focused().is_some())
         .or_else(|| {
+            // A focusable container also holds the text: of those around the first one
+            // drawn, the innermost is the control that shows it.
             let texts = test_support::texts(w);
-            controls.find(|(el, _)| {
-                texts.iter().any(|text| {
-                    text.visible() && text.text() == name && text.path().starts_with(el.path())
-                }) && el.focused().is_some()
+            let shown = texts.iter().filter(|t| t.visible() && t.text() == name);
+            shown.into_iter().find_map(|text| {
+                let around = controls
+                    .clone()
+                    .filter(|(el, _)| el.focused().is_some() && text.path().starts_with(el.path()));
+                around.max_by_key(|(el, _)| el.path().len())
             })
         })
         .map(|(_, id)| id)
