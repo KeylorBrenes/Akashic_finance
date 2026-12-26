@@ -644,8 +644,14 @@ mod tests {
 
     #[gpui_kit::test]
     fn las_teclas_de_pagina_recorren_el_listado_y_el_menu_no_se_mueve(cx: &mut TestAppContext) {
-        let (mut cx, stop) = accounts_screen(cx, 800., 16, vec![]);
-        cx.update(|w, cx| {
+        let again = vec![
+            Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
+            Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
+            Reply::new("GET", "entities", 200, banks(16)),
+            Reply::new("GET", "accounts", 200, "[]"),
+        ];
+        let (mut cx, stop) = accounts_screen(cx, 800., 16, again);
+        let start = cx.update(|w, cx| {
             let nav = w.find("nav-inicio").bounds();
             let start = top_of(w, "Banco 1");
             for focused_nothing in [false, true] {
@@ -670,13 +676,39 @@ mod tests {
                 press(w, cx, "pageup");
                 assert_eq!(top_of(w, "Banco 1"), start);
             }
-            // Another screen starts at its beginning.
             press(w, cx, "end");
-            w.click("nav-inicio", cx);
-            framed(w, cx);
-            w.click("nav-cuentas", cx);
+            assert!(top_of(w, "Banco 1") < start);
+            start
         });
-        assert_eq!(stop().len(), 4);
+        // Another screen starts at its beginning. The window is low so that the
+        // short screens in between scroll too and do not clamp the position away.
+        cx.simulate_resize(size(px(1280.), px(100.)));
+        // The menu is out of sight at this height: it is reached from the keyboard.
+        for destination in ["nav-inicio", "nav-cuentas"] {
+            cx.update(|w, cx| {
+                press(w, cx, "tab");
+                assert!(focused(w, destination));
+                press(w, cx, "enter");
+            });
+            cx.run_until_parked();
+            if destination == "nav-inicio" {
+                cx.update(|w, cx| {
+                    framed(w, cx);
+                    let arrived = top_of(w, "Akashic · Finanzas");
+                    press(w, cx, "home");
+                    assert_eq!(top_of(w, "Akashic · Finanzas"), arrived);
+                    press(w, cx, "end");
+                    assert!(top_of(w, "Akashic · Finanzas") < arrived);
+                });
+            }
+        }
+        cx.simulate_resize(size(px(1280.), px(800.)));
+        cx.update(|w, cx| {
+            let shown = framed(w, cx);
+            assert_eq!(top_of(w, "Banco 1"), start);
+            assert!(!shown.iter().any(|text| text == "Banco 16"));
+        });
+        assert_eq!(stop().len(), 8);
     }
 
     #[gpui_kit::test]
