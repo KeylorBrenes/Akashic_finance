@@ -1,4 +1,7 @@
-use crate::cuentas::{state::Field, texts};
+use crate::cuentas::{
+    state::{self, Field},
+    texts,
+};
 use akashic_ui::{
     metrics::*,
     scroll::{page_key, reveal_on_focus},
@@ -119,20 +122,12 @@ pub(crate) fn field(
         .child(reveal_on_focus(frame.child(input), id, &editor))
 }
 
-/// The column of a form, under its title.
-pub(crate) fn column(title: &'static str) -> Div {
-    let heading = div()
-        .text_size(px(SUBHEADING_SIZE))
-        .font_weight(FontWeight::SEMIBOLD);
-    let form = div()
-        .flex()
-        .flex_col()
-        .gap(px(SPACING[3]))
-        .max_w(px(FORM_WIDTH));
+/// The column of a form; the dialog shows its title.
+pub(crate) fn column() -> Div {
+    let form = div().flex().flex_col().gap(px(SPACING[3]));
     form.key_context(FIELDS_CONTEXT)
         .on_action(|_: &NextField, window, cx| window.focus_next(cx))
         .on_action(|_: &PreviousField, window, cx| window.focus_prev(cx))
-        .child(heading.child(title.test_text(title)))
 }
 
 /// Ends a form with its status region, mounted even without a message, and its buttons.
@@ -187,6 +182,12 @@ impl EntityForm {
         }
     }
 
+    /// Reads the text of the senders: the list of them leaves blank lines out.
+    pub(crate) fn is_untouched(&self, cx: &App) -> bool {
+        let (name, senders) = (self.name.read(cx).value(), self.senders.read(cx).value());
+        state::untouched_entity(&name, &senders)
+    }
+
     pub(crate) fn focus(&self, field: Field, window: &mut Window, cx: &mut App) {
         match field {
             Field::Name => self.name.update(cx, |input, cx| input.focus(window, cx)),
@@ -219,7 +220,7 @@ impl EntityForm {
             &self.cancel,
             cancel,
         );
-        let form = column(texts::FORM_TITLE);
+        let form = column();
         let form = form.child(field("entidad-nombre", texts::NAME, name.0, name.1));
         let form = form.child(field("entidad-remitentes", texts::SENDERS, senders, area));
         let buttons = [save.into_any_element(), cancel.into_any_element()];

@@ -1,6 +1,6 @@
 use super::{
     form::{self, Emphasis},
-    state::AccountField,
+    state::{self, AccountField},
     texts,
 };
 use akashic_ui::{
@@ -116,6 +116,10 @@ impl AccountForm {
         }
     }
 
+    pub(crate) fn is_untouched(&self, cx: &App) -> bool {
+        state::untouched_account(&self.account(cx))
+    }
+
     pub(crate) fn focus(&self, field: AccountField, window: &mut Window, cx: &mut App) {
         match field {
             AccountField::Entity => self.entity.update(cx, |s, cx| s.focus(window, cx)),
@@ -155,7 +159,7 @@ impl AccountForm {
             &self.cancel,
             cancel,
         );
-        let fields = form::column(texts::ACCOUNT_FORM_TITLE).child(self.entity.clone());
+        let fields = form::column().child(self.entity.clone());
         let fields = fields.child(framed("cuenta-alias", texts::ALIAS, &self.alias, cx));
         let mailbox = framed("cuenta-buzon", texts::MAILBOX, &self.mailbox, cx);
         let fields = fields.child(row).child(mailbox);

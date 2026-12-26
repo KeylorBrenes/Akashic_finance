@@ -599,8 +599,17 @@ mod tests {
         text.unwrap().bounds().top()
     }
 
+    fn on_screen(window: &Window, id: &'static str) -> bool {
+        inside(window, "contenido", id)
+    }
+
+    /// Whether the control shows whole inside the dialog's content.
     fn entire(window: &Window, id: &'static str) -> bool {
-        let (area, control) = (window.find("contenido").bounds(), window.find(id));
+        inside(window, "dialogo", id)
+    }
+
+    fn inside(window: &Window, area: &'static str, id: &'static str) -> bool {
+        let (area, control) = (window.find(area).bounds(), window.find(id));
         let bounds = control.bounds();
         control.visible() && bounds.top() >= area.top() && bounds.bottom() <= area.bottom()
     }
@@ -721,11 +730,11 @@ mod tests {
         cx.update(|w, cx| {
             framed(w, cx);
             // The window shrank after the focus arrived: the page keys reach it.
-            assert!(focused(w, "retry") && !entire(w, "retry"));
+            assert!(focused(w, "retry") && !on_screen(w, "retry"));
             press(w, cx, "end");
-            assert!(entire(w, "retry"));
+            assert!(on_screen(w, "retry"));
             press(w, cx, "home");
-            assert!(!entire(w, "retry"));
+            assert!(!on_screen(w, "retry"));
         });
         assert_eq!(stop().len(), 1);
     }
@@ -748,7 +757,7 @@ mod tests {
         let refused = || Reply::new("POST", "accounts", 422, invalid);
         let (mut cx, stop) = accounts_screen(cx, 300., 1, vec![refused(), refused()]);
         let wheel = |w: &mut Window, cx: &mut App, y: f32| {
-            w.scroll("contenido", ScrollDelta::Pixels(point(px(0.), px(y))), cx);
+            w.scroll("dialogo", ScrollDelta::Pixels(point(px(0.), px(y))), cx);
             framed(w, cx);
         };
         cx.update(|w, cx| {
@@ -816,6 +825,54 @@ mod tests {
             "{}",
             seen[4].body
         );
+    }
+
+    #[gpui_kit::test]
+    fn en_una_ventana_baja_av_pag_desde_la_x_mueve_el_dialogo_y_nunca_lo_de_atras(
+        cx: &mut TestAppContext,
+    ) {
+        let (mut cx, stop) = accounts_screen(cx, 300., 16, vec![]);
+        cx.update(|w, cx| {
+            w.click("agregar-cuenta", cx);
+            framed(w, cx);
+            press(w, cx, "shift-tab");
+            assert!(focused(w, "cerrar-dialogo"));
+            let behind = top_of(w, "Banco 1");
+            let alias = |w: &Window| w.find("cuenta-alias").bounds().top();
+            let content = alias(w);
+            press(w, cx, "pagedown");
+            assert!(alias(w) < content);
+            for key in ["end", "pagedown", "pagedown", "home", "pageup", "pageup"] {
+                press(w, cx, key);
+                assert_eq!(top_of(w, "Banco 1"), behind, "{key}");
+            }
+            assert_eq!(alias(w), content);
+        });
+        assert_eq!(stop().len(), 4);
+    }
+
+    #[gpui_kit::test]
+    fn con_la_pantalla_desplazada_abrir_y_cancelar_no_la_mueven(cx: &mut TestAppContext) {
+        let (mut cx, stop) = accounts_screen(cx, 800., 16, vec![]);
+        cx.update(|w, cx| {
+            let delta = ScrollDelta::Pixels(point(px(0.), px(-20.)));
+            w.scroll("contenido", delta, cx);
+            framed(w, cx);
+            let scrolled = top_of(w, "Banco 1");
+            for [open, cancel] in [
+                ["agregar-entidad", "cancelar-entidad"],
+                ["agregar-cuenta", "cancelar-cuenta"],
+            ] {
+                w.click(open, cx);
+                framed(w, cx);
+                assert_eq!(top_of(w, "Banco 1"), scrolled, "{open}");
+                w.click(cancel, cx);
+                framed(w, cx);
+                assert!(focused(w, open));
+                assert_eq!(top_of(w, "Banco 1"), scrolled, "{cancel}");
+            }
+        });
+        assert_eq!(stop().len(), 4);
     }
 
     #[gpui_kit::test]
