@@ -1,14 +1,21 @@
 import { expect, type APIRequestContext, type APIResponse } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
 import { createServer, request as pedirHttp } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { consultar } from './support/api';
 import { completar, cuentas, type Cuenta, type Formulario } from './support/cuentas';
 import { fallarEscrituras } from './support/database';
-import { iniciar, marca, normalizada, registrar, type Entidad } from './support/entidades';
+import {
+  entidades,
+  iniciar,
+  marca,
+  normalizada,
+  registrar,
+  type Entidad,
+} from './support/entidades';
 import { test, type Servicio } from './support/fixture';
+import { textos } from './support/pantalla';
 
 type Datos = Record<string, unknown>;
 type Paso = (orden: string) => Promise<string>;
@@ -63,9 +70,6 @@ async function crearCuenta(
   return respuesta.json();
 }
 
-const entidades = (request: APIRequestContext, servicio: Servicio): Promise<Entidad[]> =>
-  consultar(request, servicio.url + '/api/entities', 200, servicio.token);
-
 // The order of the listing is not part of the API contract.
 const porId = (lista: Cuenta[]) => [...lista].sort((a, b) => a.id.localeCompare(b.id));
 
@@ -103,17 +107,6 @@ async function unaEntidad(request: APIRequestContext, servicio: Servicio, m: str
   return registrar(request, servicio, `Banco ${sufijo}${m}`, [
     `avisos-${sufijo.trim().toLowerCase()}${m}@banco.example`,
   ]);
-}
-
-// Every text drawn on the screen, in drawing order (the driver leaves them next to the capture).
-// What is typed inside a field is not part of them.
-async function textos(paso: Paso) {
-  const linea = await paso('shot pantalla');
-  const ruta = linea.slice('ok shot pantalla '.length).replace(/\.png$/, '.txt');
-  return (await readFile(ruta, 'utf8'))
-    .split('\n')
-    .filter((texto) => texto.includes(': '))
-    .map((texto) => texto.slice(texto.indexOf(': ') + 2));
 }
 
 // The table as a list of rows of seven cells: whatever follows the seven headings.

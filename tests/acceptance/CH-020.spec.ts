@@ -3,22 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { capturar, sinImagen, tema } from './support/captura';
+import { capturar, esperarColor, sinImagen, tema } from './support/captura';
 import { test, type Servicio } from './support/fixture';
 import { leerPng, type Imagen } from './support/png';
 
 type Paso = (orden: string) => Promise<string>;
 
 const iguales = (a: Imagen, b: Imagen) => a.pixeles.equals(b.pixeles);
-
-// A flat zone of the image has the theme's colour: opaque, and red and blue not swapped.
-function esperarColor(imagen: Imagen, x: number, y: number, hex: string) {
-  const [r, g, b, alfa] = imagen.punto(x, y);
-  const esperado = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const desvio = Math.max(...[r, g, b].map((v, i) => Math.abs(v - esperado[i])));
-  expect(desvio, `píxel (${x}, ${y}) = ${r},${g},${b}; se esperaba ${hex}`).toBeLessThanOrEqual(2);
-  expect(alfa, `opacidad en (${x}, ${y})`).toBe(255);
-}
 
 async function conServicio(servicio: Servicio) {
   await servicio.crearBase();
