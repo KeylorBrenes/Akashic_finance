@@ -19,6 +19,8 @@ pub fn scroll_area(
     let scrolled = div().on_children_prepainted(move |_, window, _| reveal(&followed, window));
     let scrolled = scrolled.id(id).test_support().size_full();
     let scrolled = scrolled.track_scroll(handle).overflow_y_scroll();
+    // Without it, a sideways gesture would move the area up and down.
+    let scrolled = scrolled.restrict_scroll_to_axis();
     let bar = styled(Scrollbar::vertical(handle));
     let area = div().relative().size_full();
     area.child(scrolled.child(content)).child(layer(bar))

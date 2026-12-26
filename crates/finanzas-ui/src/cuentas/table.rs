@@ -276,6 +276,21 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn el_gesto_horizontal_no_mueve_la_pantalla(cx: &mut TestAppContext) {
+        let mut cx = open(cx, 360., 700.);
+        cx.update(|w, cx| {
+            let start = at(w, "Entidad");
+            let sideways = ScrollDelta::Pixels(point(px(-100.), px(0.)));
+            w.scroll("cuentas-tabla", sideways, cx);
+            rendered(w, cx);
+            assert_eq!(at(w, "Entidad"), point(start.x - px(100.), start.y));
+            w.scroll("agregar-entidad", sideways, cx);
+            rendered(w, cx);
+            assert_eq!(at(w, "Entidad").y, start.y);
+        });
+    }
+
+    #[gpui_kit::test]
     fn al_caber_la_tabla_enfocada_el_foco_pasa_a_agregar_entidad(cx: &mut TestAppContext) {
         let mut cx = open(cx, 360., 500.);
         cx.update(|w, cx| press(w, cx, &["tab", "tab", "tab"]));
