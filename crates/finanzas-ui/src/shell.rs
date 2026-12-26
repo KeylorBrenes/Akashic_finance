@@ -728,7 +728,8 @@ mod tests {
                 }
                 assert!(focused(w, id) && entire(w, id), "Tab hacia {id}");
             }
-            for id in FORM.into_iter().rev().skip(1) {
+            // Back from the last one, which has the focus.
+            for &id in FORM[..FORM.len() - 1].iter().rev() {
                 press(w, cx, "shift-tab");
                 assert!(focused(w, id) && entire(w, id), "Shift+Tab hacia {id}");
             }
