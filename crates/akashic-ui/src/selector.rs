@@ -1,4 +1,4 @@
-use crate::{metrics::*, theme::RosaDeTe as Tea};
+use crate::{metrics::*, scroll::reveal_on_focus, theme::RosaDeTe as Tea};
 use gpui_kit::{
     AnyElement, App, Context, Deferred, Div, FocusHandle, InteractiveElement, IntoElement,
     MouseDownEvent, ParentElement, Render, Role, ScrollHandle, SharedString, Stateful,
@@ -107,12 +107,13 @@ impl Selector {
         let trigger = trigger.w_full().p(px(padding)).bg(Tea::CARD);
         let trigger = trigger.border(ring).border_color(edge);
         let trigger = trigger.rounded(px(BUTTON_RADIUS)).text_color(ink);
-        trigger
+        let trigger = trigger
             .on_click(cx.listener(|this, _, window, cx| {
                 this.focus(window, cx);
                 this.set_open(!this.open, cx);
             }))
-            .child(div().min_w(px(0.)).child(shown.clone().test_text(shown)))
+            .child(div().min_w(px(0.)).child(shown.clone().test_text(shown)));
+        reveal_on_focus(trigger, "reveal", &self.focus)
     }
 
     fn option(&self, index: usize, choice: &Choice, cx: &mut Context<Self>) -> AnyElement {
@@ -202,13 +203,13 @@ impl Render for Selector {
 #[cfg(test)]
 mod tests {
     use super::{Choice, Selector};
-    use crate::metrics::SPACING;
+    use crate::{metrics::SPACING, scroll::scroll_area};
     use gpui_kit::{
         App, AppContext, Context, Entity, IntoElement, ParentElement, Render, Role, Styled,
         TestAppContext, VisualTestContext, Window, base::Root, base::test_support, div, px,
         test::TestWindowExt,
     };
-    use gpui_kit::{Bounds, Modifiers, Pixels, point};
+    use gpui_kit::{Bounds, Modifiers, Pixels, ScrollHandle, point, size};
 
     struct Pair {
         first: Entity<Selector>,
@@ -220,6 +221,39 @@ mod tests {
             let column = div().flex().flex_col().w(px(300.)).gap(px(8.));
             column.child(self.first.clone()).child(self.second.clone())
         }
+    }
+
+    struct Below {
+        handle: ScrollHandle,
+        selector: Entity<Selector>,
+    }
+
+    impl Render for Below {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let above = div().h(px(400.)).flex_none();
+            let column = div().flex().flex_col().child(above);
+            scroll_area("area", &self.handle, column.child(self.selector.clone()))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn al_recibir_el_foco_fuera_de_la_vista_se_muestra(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::init);
+        let (view, cx) = cx.add_window_view(|_, cx| Below {
+            handle: ScrollHandle::new(),
+            selector: cx.new(|cx| Selector::new("uno", "Uno", "Elegí", choices(2), cx)),
+        });
+        cx.simulate_resize(size(px(300.), px(200.)));
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert_eq!(view.read(cx).handle.offset().y, px(0.));
+            let selector = view.read(cx).selector.clone();
+            selector.update(cx, |selector, cx| selector.focus(w, cx));
+            w.render_frame(cx);
+            w.render_frame(cx);
+            let field = view.read(cx).handle.offset().y;
+            assert!(field < px(-200.), "{field:?}");
+        });
     }
 
     fn choices(count: usize) -> Vec<Choice> {
