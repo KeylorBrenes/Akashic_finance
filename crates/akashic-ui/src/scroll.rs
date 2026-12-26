@@ -37,6 +37,17 @@ fn with_bar(area: Div, scrolled: impl IntoElement, handle: &ScrollHandle) -> Div
     area.child(scrolled).child(layer(bar))
 }
 
+/// Like `scroll_area`, but as tall as its content, up to the height its parent leaves it.
+pub fn fitted_scroll_area(
+    id: impl Into<ElementId>,
+    handle: &ScrollHandle,
+    content: impl IntoElement,
+) -> Div {
+    let scrolled = scrolled(id, handle).min_h(px(0.)).child(content);
+    let area = div().relative().flex().flex_col().min_h(px(0.));
+    with_bar(area, scrolled, handle)
+}
+
 /// The horizontal scrollbar of `handle`, to lay over what it scrolls: at the foot of the
 /// part of it that shows inside `within`.
 pub fn side_bar(id: impl Into<ElementId>, handle: &ScrollHandle, within: &ScrollHandle) -> Div {
@@ -201,7 +212,9 @@ impl PageMove {
 
 #[cfg(test)]
 mod tests {
-    use super::{PageMove, page_key, reveal_offset, reveal_on_focus, scroll_area};
+    use super::{
+        PageMove, fitted_scroll_area, page_key, reveal_offset, reveal_on_focus, scroll_area,
+    };
     use crate::{metrics::*, theme::RosaDeTe as Tea};
     use gpui_kit::{
         App, Background, Bounds, Context, FocusHandle, InteractiveElement, IntoElement, Keystroke,
@@ -407,5 +420,45 @@ mod tests {
             assert_eq!(view.read(cx).clicked, [5]);
             assert_eq!(view.read(cx).handle.offset().y, px(-30.));
         });
+    }
+
+    /// A column 500 px tall at most, holding only the area.
+    struct Fitted {
+        handle: ScrollHandle,
+        rows: usize,
+    }
+
+    impl Render for Fitted {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let row = |n| div().id(("row", n)).test_support().h(px(CONTROL_HEIGHT));
+            let rows = (0..self.rows).map(row);
+            let column = div().flex().flex_col().children(rows);
+            let area = fitted_scroll_area("area", &self.handle, column);
+            let holder = div().flex().flex_col().items_start().max_h(px(500.));
+            holder.w(px(300.)).child(area.w_full())
+        }
+    }
+
+    #[gpui_kit::test]
+    fn la_zona_ajustada_mide_lo_que_su_contenido_hasta_el_alto_que_le_dejan(
+        cx: &mut TestAppContext,
+    ) {
+        cx.update(gpui_kit::init);
+        let (view, cx) = cx.add_window_view(|_, _| Fitted {
+            handle: ScrollHandle::new(),
+            rows: 3,
+        });
+        cx.simulate_resize(size(px(600.), px(800.)));
+        for (rows, height, bars) in [(3, 120., 0), (20, 500., 1), (2, 80., 0)] {
+            view.update(cx, |view, cx| {
+                view.rows = rows;
+                cx.notify();
+            });
+            cx.update(|w, cx| {
+                frame(w, cx);
+                assert_eq!(w.find("area").bounds().size.height, px(height), "{rows}");
+                assert_eq!(thumbs(w), bars, "{rows} filas");
+            });
+        }
     }
 }
