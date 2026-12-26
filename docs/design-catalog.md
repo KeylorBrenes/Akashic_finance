@@ -75,7 +75,7 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 |---|---|
 | El cliente solo depende de `finanzas-contract` entre las crates del servidor | `ci/client-deps.sh` en `stack_validate` |
 | Formato y ancho 100 (código y comentarios) | `cargo fmt`, `ci/aes-comment-width.sh 100`, prettier (`tests/acceptance/.prettierrc`) |
-| Sin advertencias | `cargo clippy -D warnings` |
+| Sin advertencias | `cargo clippy -D warnings`, en la CI y en cada commit (`stack_quick`, CH-018) |
 | Finales de línea LF en todas las máquinas | `.gitattributes` (CH-006) |
 | Alertas de dependencias solo de lo que se compila | `cargo_audit` en `ci/stack.sh` (D-11) |
 | Toda imagen que baja la CI tiene su copia propia en `ghcr.io` | `ci/ci-images.txt` y `ci/ci-images.sh`; lo comprueba `CH-019-AC-04.verify` (CH-019) |
