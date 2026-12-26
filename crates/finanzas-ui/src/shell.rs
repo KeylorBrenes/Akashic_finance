@@ -1,5 +1,9 @@
 use crate::{cuentas::view::CuentasView, inicio::view::InicioView, token::TokenSource};
-use akashic_ui::{metrics::*, theme::RosaDeTe as Tea};
+use akashic_ui::{
+    metrics::*,
+    scroll::{page_key, scroll_area},
+    theme::RosaDeTe as Tea,
+};
 use gpui_kit::{
     base::{Root, TestTextExt},
     prelude::*,
@@ -28,6 +32,9 @@ pub struct Shell {
     screen: Screen,
     nav_inicio: FocusHandle,
     nav_cuentas: FocusHandle,
+    /// The position of the screen: each one starts at its beginning.
+    scroll: ScrollHandle,
+    _keys: Subscription,
 }
 
 pub fn root(
@@ -53,12 +60,31 @@ impl Shell {
             cx.focus_handle().tab_stop(true),
             cx.focus_handle().tab_stop(true),
         );
+        // With nothing focused, keys are dispatched above the shell.
+        let handle = window.window_handle();
+        let keys = cx.observe_keystrokes(move |shell, event, window, cx| {
+            if event.action.is_none()
+                && window.window_handle() == handle
+                && window.focused(cx).is_none()
+            {
+                shell.page(&event.keystroke, cx);
+            }
+        });
         Self {
             url,
             token,
             screen: Screen::Inicio(inicio),
             nav_inicio,
             nav_cuentas,
+            scroll: ScrollHandle::new(),
+            _keys: keys,
+        }
+    }
+
+    fn page(&mut self, keystroke: &Keystroke, cx: &mut Context<Self>) {
+        if let Some(movement) = page_key(keystroke) {
+            movement.apply(&self.scroll);
+            cx.notify();
         }
     }
 
@@ -69,6 +95,7 @@ impl Shell {
                     let (url, token) = (self.url.clone(), self.token.clone());
                     let view = cx.new(|cx| InicioView::new(url, token, window, cx));
                     self.screen = Screen::Inicio(view);
+                    self.scroll.set_offset(Point::default());
                 }
                 window.focus(&self.nav_inicio, cx);
             }
@@ -76,8 +103,11 @@ impl Shell {
                 if !matches!(&self.screen, Screen::Cuentas(_)) {
                     let (url, token) = (self.url.clone(), self.token.clone());
                     let return_focus = self.nav_cuentas.clone();
-                    let view = cx.new(|cx| CuentasView::new(url, token, return_focus, window, cx));
+                    let scroll = self.scroll.clone();
+                    let view =
+                        cx.new(|cx| CuentasView::new(url, token, return_focus, scroll, window, cx));
                     self.screen = Screen::Cuentas(view);
+                    self.scroll.set_offset(Point::default());
                 }
                 window.focus(&self.nav_cuentas, cx);
             }
@@ -145,11 +175,15 @@ impl Render for Shell {
         } else {
             area.h_full()
         };
-        let main = match &self.screen {
-            Screen::Inicio(view) => area.child(view.clone()),
-            Screen::Cuentas(view) => area.child(view.clone()),
+        let screen: AnyView = match &self.screen {
+            Screen::Inicio(view) => view.clone().into(),
+            Screen::Cuentas(view) => view.clone().into(),
         };
+        let main = area.child(scroll_area("contenido", &self.scroll, screen));
         let root = div().size_full().flex().bg(Tea::PAPER);
+        let root = root.on_key_down(
+            cx.listener(|shell, event: &KeyDownEvent, _, cx| shell.page(&event.keystroke, cx)),
+        );
         root.when(narrow, |root| root.flex_col())
             .child(panel)
             .child(main)
@@ -163,10 +197,14 @@ mod tests {
         entities::tests::Source,
         health::tests::{HEALTH, Reply, SESSION, serve},
     };
+    use akashic_ui::{metrics::SCROLLBAR_WIDTH, theme::RosaDeTe as Tea};
     use gpui_kit::{
-        App, TestAppContext, Window, base::test_support, px, size, test::TestWindowExt,
+        App, Background, Pixels, ScrollDelta, TestAppContext, VisualTestContext, Window,
+        base::test_support, point, px, size, test::TestWindowExt,
     };
     use std::sync::Arc;
+
+    type Stop = Box<dyn FnOnce() -> Vec<crate::api::health::tests::Seen>>;
 
     fn rendered(window: &mut Window, cx: &mut App) -> Vec<String> {
         test_support::begin_frame(window);
@@ -542,5 +580,272 @@ mod tests {
             assert!(focused(w, "nav-cuentas"));
         });
         assert_eq!(stop().len(), 5);
+    }
+
+    /// Two frames: the second one draws what the first one revealed.
+    fn framed(window: &mut Window, cx: &mut App) -> Vec<String> {
+        rendered(window, cx);
+        rendered(window, cx)
+    }
+
+    fn press(window: &mut Window, cx: &mut App, key: &str) {
+        window.press(key, cx);
+        framed(window, cx);
+    }
+
+    fn top_of(window: &Window, expected: &str) -> Pixels {
+        let painted = test_support::texts(window);
+        let text = painted.iter().find(|text| text.text() == expected);
+        text.unwrap().bounds().top()
+    }
+
+    fn entire(window: &Window, id: &'static str) -> bool {
+        let (area, control) = (window.find("contenido").bounds(), window.find(id));
+        let bounds = control.bounds();
+        control.visible() && bounds.top() >= area.top() && bounds.bottom() <= area.bottom()
+    }
+
+    fn banks(count: usize) -> &'static str {
+        let bank = |n: usize| {
+            format!(r#"{{"id":"{n}","name":"Banco {n}","senders":["a{n}@b.c","d{n}@e.f"]}}"#)
+        };
+        let all: Vec<_> = (1..=count).map(bank).collect();
+        format!("[{}]", all.join(",")).leak()
+    }
+
+    fn accounts_screen(
+        cx: &mut TestAppContext,
+        height: f32,
+        entities: usize,
+        replies: Vec<Reply>,
+    ) -> (VisualTestContext, Stop) {
+        let mut all = vec![
+            Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
+            Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
+            Reply::new("GET", "entities", 200, banks(entities)),
+            Reply::new("GET", "accounts", 200, "[]"),
+        ];
+        all.extend(replies);
+        let (url, stop) = serve(all);
+        let token = Arc::new(Source::new(Some("abc")));
+        let (_, cx) = cx.add_window_view(|w, cx| root(url, token, w, cx));
+        cx.simulate_resize(size(px(1280.), px(height)));
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            framed(w, cx);
+            w.click("nav-cuentas", cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            framed(w, cx);
+        });
+        (cx.clone(), Box::new(stop))
+    }
+
+    #[gpui_kit::test]
+    fn las_teclas_de_pagina_recorren_el_listado_y_el_menu_no_se_mueve(cx: &mut TestAppContext) {
+        let again = vec![
+            Reply::new("GET", HEALTH.0, HEALTH.1, HEALTH.2),
+            Reply::new("GET", SESSION.0, SESSION.1, SESSION.2),
+            Reply::new("GET", "entities", 200, banks(16)),
+            Reply::new("GET", "accounts", 200, "[]"),
+        ];
+        let (mut cx, stop) = accounts_screen(cx, 800., 16, again);
+        let start = cx.update(|w, cx| {
+            let nav = w.find("nav-inicio").bounds();
+            let start = top_of(w, "Banco 1");
+            for focused_nothing in [false, true] {
+                if focused_nothing {
+                    w.blur(cx);
+                }
+                assert!(!framed(w, cx).iter().any(|text| text == "Banco 16"));
+                press(w, cx, "end");
+                assert!(framed(w, cx).iter().any(|text| text == "Banco 16"));
+                assert_eq!(w.find("nav-inicio").bounds(), nav);
+                press(w, cx, "home");
+                assert_eq!(top_of(w, "Banco 1"), start);
+                press(w, cx, "pagedown");
+                let middle = top_of(w, "Banco 1");
+                assert!(middle < start);
+                for held in ["ctrl", "alt", "shift"] {
+                    for key in ["pageup", "pagedown", "home", "end"] {
+                        press(w, cx, &format!("{held}-{key}"));
+                        assert_eq!(top_of(w, "Banco 1"), middle, "{held}-{key}");
+                    }
+                }
+                press(w, cx, "pageup");
+                assert_eq!(top_of(w, "Banco 1"), start);
+            }
+            press(w, cx, "end");
+            assert!(top_of(w, "Banco 1") < start);
+            start
+        });
+        // Another screen starts at its beginning. The window is low so that the
+        // short screens in between scroll too and do not clamp the position away.
+        cx.simulate_resize(size(px(1280.), px(100.)));
+        // The menu is out of sight at this height: it is reached from the keyboard.
+        for destination in ["nav-inicio", "nav-cuentas"] {
+            cx.update(|w, cx| {
+                press(w, cx, "tab");
+                assert!(focused(w, destination));
+                press(w, cx, "enter");
+            });
+            cx.run_until_parked();
+            if destination == "nav-inicio" {
+                cx.update(|w, cx| {
+                    framed(w, cx);
+                    let arrived = top_of(w, "Akashic · Finanzas");
+                    press(w, cx, "home");
+                    assert_eq!(top_of(w, "Akashic · Finanzas"), arrived);
+                    press(w, cx, "end");
+                    assert!(top_of(w, "Akashic · Finanzas") < arrived);
+                });
+            }
+        }
+        cx.simulate_resize(size(px(1280.), px(800.)));
+        cx.update(|w, cx| {
+            let shown = framed(w, cx);
+            assert_eq!(top_of(w, "Banco 1"), start);
+            assert!(!shown.iter().any(|text| text == "Banco 16"));
+        });
+        assert_eq!(stop().len(), 8);
+    }
+
+    #[gpui_kit::test]
+    fn alcanza_el_reintento_de_inicio_en_una_ventana_baja(cx: &mut TestAppContext) {
+        let (url, stop) = serve(vec![Reply::new("GET", HEALTH.0, 500, "")]);
+        let token = Arc::new(Source::new(Some("abc")));
+        let (_, cx) = cx.add_window_view(|w, cx| root(url, token, w, cx));
+        cx.simulate_resize(size(px(360.), px(200.)));
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            framed(w, cx);
+            // The window shrank after the focus arrived: the page keys reach it.
+            assert!(focused(w, "retry") && !entire(w, "retry"));
+            press(w, cx, "end");
+            assert!(entire(w, "retry"));
+            press(w, cx, "home");
+            assert!(!entire(w, "retry"));
+        });
+        assert_eq!(stop().len(), 1);
+    }
+
+    const FORM: [&str; 8] = [
+        "cuenta-entidad",
+        "cuenta-alias",
+        "cuenta-tipo",
+        "cuenta-moneda",
+        "cuenta-ultimos4",
+        "cuenta-buzon",
+        "guardar-cuenta",
+        "cancelar-cuenta",
+    ];
+
+    #[gpui_kit::test]
+    fn en_una_ventana_baja_el_foco_del_formulario_queda_a_la_vista(cx: &mut TestAppContext) {
+        let invalid = r#"{"type":"x/invalid-account","title":"t","status":422,
+"detail":"Escribí un alias.","field":"alias"}"#;
+        let refused = || Reply::new("POST", "accounts", 422, invalid);
+        let (mut cx, stop) = accounts_screen(cx, 300., 1, vec![refused(), refused()]);
+        let wheel = |w: &mut Window, cx: &mut App, y: f32| {
+            w.scroll("contenido", ScrollDelta::Pixels(point(px(0.), px(y))), cx);
+            framed(w, cx);
+        };
+        cx.update(|w, cx| {
+            w.click("agregar-cuenta", cx);
+            framed(w, cx);
+            for (index, id) in FORM.into_iter().enumerate() {
+                if index > 0 {
+                    press(w, cx, "tab");
+                }
+                assert!(focused(w, id) && entire(w, id), "Tab hacia {id}");
+            }
+            // Back from the last one, which has the focus.
+            for &id in FORM[..FORM.len() - 1].iter().rev() {
+                press(w, cx, "shift-tab");
+                assert!(focused(w, id) && entire(w, id), "Shift+Tab hacia {id}");
+            }
+            // The wheel leaves the focused control behind, and a redraw does not go back.
+            wheel(w, cx, -5000.);
+            framed(w, cx);
+            assert!(!entire(w, "cuenta-entidad"));
+            press(w, cx, "tab");
+            assert!(entire(w, "cuenta-alias"));
+            wheel(w, cx, -5000.);
+            press(w, cx, "shift-tab");
+            assert!(entire(w, "cuenta-entidad"));
+            press(w, cx, "tab");
+            // Inside a text field, the page keys belong to the field.
+            w.input("ab", cx);
+            framed(w, cx);
+            wheel(w, cx, -20.);
+            let top = w.find("cuenta-alias").bounds().top();
+            for key in ["end", "home", "pagedown", "pageup"] {
+                press(w, cx, key);
+                assert_eq!(w.find("cuenta-alias").bounds().top(), top, "{key}");
+            }
+            press(w, cx, "home");
+            w.input("x", cx);
+            // On a button they move the screen.
+            for _ in 0..5 {
+                press(w, cx, "tab");
+            }
+            assert!(focused(w, "guardar-cuenta"));
+            let top = w.find("guardar-cuenta").bounds().top();
+            press(w, cx, "pageup");
+            assert!(w.find("guardar-cuenta").bounds().top() > top);
+            press(w, cx, "end");
+            press(w, cx, "enter");
+        });
+        for again in [false, true] {
+            cx.run_until_parked();
+            cx.update(|w, cx| {
+                framed(w, cx);
+                assert!(focused(w, "cuenta-alias") && entire(w, "cuenta-alias"));
+                if !again {
+                    wheel(w, cx, -5000.);
+                    assert!(!entire(w, "cuenta-alias"));
+                    w.click("guardar-cuenta", cx);
+                }
+            });
+        }
+        let seen = stop();
+        assert_eq!(seen.len(), 6);
+        assert!(
+            seen[4].body.contains(r#""alias":"xab""#),
+            "{}",
+            seen[4].body
+        );
+    }
+
+    #[gpui_kit::test]
+    fn la_barra_sigue_al_alto_del_contenido(cx: &mut TestAppContext) {
+        let (mut cx, stop) = accounts_screen(cx, 500., 1, vec![]);
+        let bars = |w: &Window| {
+            let wide = SCROLLBAR_WIDTH * w.scale_factor();
+            let muted = Background::from(Tea::MUTED);
+            let quads = w.painted_quads().into_iter();
+            quads
+                .filter(|q| q.background == muted && q.bounds.size.width.0 == wide)
+                .count()
+        };
+        cx.update(|w, cx| {
+            assert_eq!(bars(w), 0);
+            w.click("agregar-cuenta", cx);
+            framed(w, cx);
+            assert_eq!(bars(w), 1);
+            press(w, cx, "shift-tab");
+            press(w, cx, "end");
+            for _ in 0..20 {
+                if focused(w, "cancelar-cuenta") {
+                    break;
+                }
+                press(w, cx, "tab");
+            }
+            press(w, cx, "enter");
+            assert!(w.try_find("cancelar-cuenta").is_none());
+            assert_eq!(bars(w), 0);
+        });
+        assert_eq!(stop().len(), 4);
     }
 }

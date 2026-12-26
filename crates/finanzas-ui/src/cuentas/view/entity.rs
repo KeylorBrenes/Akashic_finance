@@ -56,7 +56,7 @@ impl CuentasView {
 mod tests {
     use crate::api::{accounts::Source as Query, entities::ApiError};
     use crate::cuentas::view::tests::{LISTED, focused, open, rendered};
-    use crate::cuentas::view::{Form, Listing};
+    use crate::cuentas::view::{CuentasView, Form, Listing};
     use crate::{
         api::{
             entities::tests::Source,
@@ -65,7 +65,10 @@ mod tests {
         cuentas::texts,
     };
     use finanzas_contract::Entity as Saved;
-    use gpui_kit::{TestAppContext, VisualTestContext, test::TestWindowExt};
+    use gpui_kit::{
+        ClickEvent, Point, ScrollHandle, TestAppContext, VisualTestContext, point, px,
+        test::TestWindowExt,
+    };
     use std::sync::Arc;
 
     fn type_into(cx: &mut VisualTestContext, id: &'static str, lines: &[&str]) {
@@ -78,6 +81,29 @@ mod tests {
                 w.input(line, cx);
             }
         });
+    }
+
+    #[gpui_kit::test]
+    fn abrir_o_cerrar_un_formulario_vuelve_al_comienzo(cx: &mut TestAppContext) {
+        let (url, stop) = serve(vec![Reply::new("GET", "entities", 200, "[]")]);
+        let token = Arc::new(Source::new(Some("abc")));
+        let scroll = ScrollHandle::new();
+        let handle = scroll.clone();
+        let (view, cx) = cx.add_window_view(|w, cx| {
+            CuentasView::new(url, token, cx.focus_handle(), handle, w, cx)
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            rendered(w, cx);
+            let down = point(px(0.), px(-90.));
+            scroll.set_offset(down);
+            view.update(cx, |view, cx| view.open_form(&ClickEvent::default(), w, cx));
+            assert_eq!(scroll.offset(), Point::default());
+            scroll.set_offset(down);
+            view.update(cx, |view, cx| view.close_form(w, cx));
+            assert_eq!(scroll.offset(), Point::default());
+        });
+        assert_eq!(stop().len(), 1);
     }
 
     fn submit(cx: &mut VisualTestContext) {

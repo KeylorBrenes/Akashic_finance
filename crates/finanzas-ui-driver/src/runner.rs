@@ -59,7 +59,8 @@ impl Runner {
                 Fill(s, v) => cx.update(|w, c| operate(w, c, s, Some(v))).map(|()| true)?,
                 Select(id, text) => cx.update(|w, c| select(w, c, id, text)).map(|()| true)?,
                 Press(
-                    key @ ("tab" | "shift-tab" | "enter" | "space" | "escape" | "up" | "down"),
+                    key @ ("tab" | "shift-tab" | "enter" | "space" | "escape" | "up" | "down"
+                    | "left" | "right" | "pageup" | "pagedown" | "home" | "end"),
                 ) => {
                     cx.update(|w, c| w.press(key, c));
                     true

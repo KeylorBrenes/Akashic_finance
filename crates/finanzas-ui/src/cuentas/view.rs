@@ -32,6 +32,7 @@ pub(crate) struct CuentasView {
     add: FocusHandle,
     add_account: FocusHandle,
     return_focus: FocusHandle,
+    scroll: ScrollHandle,
     form: Option<Form>,
     submission: Submission,
     notice: Option<String>,
@@ -42,6 +43,7 @@ impl CuentasView {
         url: String,
         token: Arc<dyn TokenSource>,
         return_focus: FocusHandle,
+        scroll: ScrollHandle,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -54,6 +56,7 @@ impl CuentasView {
             add: cx.focus_handle().tab_stop(true),
             add_account: cx.focus_handle().tab_stop(true),
             return_focus,
+            scroll,
             form: None,
             submission: Submission::Idle,
             notice: None,
@@ -100,6 +103,7 @@ impl CuentasView {
     fn show(&mut self, form: Form, cx: &mut Context<Self>) {
         self.form = Some(form);
         self.notice = None;
+        self.scroll.set_offset(Point::default());
         cx.notify();
     }
 
@@ -111,6 +115,7 @@ impl CuentasView {
         };
         let failed = matches!(self.state, Listing::Failed(..));
         window.focus(if failed { &self.retry } else { opener }, cx);
+        self.scroll.set_offset(Point::default());
         cx.notify();
     }
 
@@ -218,8 +223,8 @@ mod tests {
         cuentas::texts,
     };
     use gpui_kit::{
-        App, Entity, ScrollDelta, TestAppContext, VisualTestContext, Window, base::test_support,
-        point, px, size, test::TestWindowExt,
+        App, Entity, ScrollDelta, ScrollHandle, TestAppContext, VisualTestContext, Window,
+        base::test_support, point, px, size, test::TestWindowExt,
     };
     use std::sync::Arc;
 
@@ -258,6 +263,7 @@ mod tests {
                 url,
                 Arc::new(Source::new(Some("abc"))),
                 cx.focus_handle(),
+                ScrollHandle::new(),
                 w,
                 cx,
             )
@@ -368,8 +374,9 @@ mod tests {
             ),
         ]);
         let token = Arc::new(Source::new(Some("abc")));
-        let (_, cx) =
-            cx.add_window_view(|w, cx| CuentasView::new(url, token, cx.focus_handle(), w, cx));
+        let (_, cx) = cx.add_window_view(|w, cx| {
+            CuentasView::new(url, token, cx.focus_handle(), ScrollHandle::new(), w, cx)
+        });
         cx.simulate_resize(size(px(1280. - 216.), px(800.)));
         cx.run_until_parked();
         cx.update(|w, cx| {
@@ -520,6 +527,7 @@ mod tests {
                 url,
                 Arc::new(Source::new(Some("abc"))),
                 cx.focus_handle(),
+                ScrollHandle::new(),
                 w,
                 cx,
             )
@@ -552,6 +560,7 @@ mod tests {
                 url,
                 Arc::new(Source::new(Some("abc"))),
                 cx.focus_handle(),
+                ScrollHandle::new(),
                 w,
                 cx,
             )
@@ -579,6 +588,7 @@ mod tests {
                 url,
                 Arc::new(Source::new(Some("abc"))),
                 cx.focus_handle(),
+                ScrollHandle::new(),
                 w,
                 cx,
             )

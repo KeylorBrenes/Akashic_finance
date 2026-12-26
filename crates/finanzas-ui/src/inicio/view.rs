@@ -1,7 +1,7 @@
 use super::check::check;
 use super::{state::Connection, texts};
 use crate::token::TokenSource;
-use akashic_ui::{metrics::*, theme::RosaDeTe as Tea};
+use akashic_ui::{metrics::*, scroll::reveal_on_focus, theme::RosaDeTe as Tea};
 use gpui_kit::{base::TestTextExt, prelude::*, *};
 use std::sync::Arc;
 
@@ -88,28 +88,28 @@ impl Render for InicioView {
                     .child(status.clone().test_text(status)),
             )
             .when(self.state.is_error(), |card| {
-                card.child(
-                    div()
-                        .id("retry")
-                        .test_support()
-                        .track_focus(&self.retry)
-                        .role(Role::Button)
-                        .aria_label(texts::RETRY)
-                        .cursor_pointer()
-                        .px(px(SPACING[3]))
-                        .py(px(SPACING[1]))
-                        .rounded(px(BUTTON_RADIUS))
-                        .bg(Tea::SOFT)
-                        .border_2()
-                        .border_color(Tea::LINE)
-                        .focus(|style| style.border_color(Tea::WINE))
-                        .hover(|style| style.bg(Tea::BLUSH))
-                        .on_click(cx.listener(Self::retry))
-                        .child(texts::RETRY.test_text(texts::RETRY)),
-                )
+                let retry = div()
+                    .id("retry")
+                    .test_support()
+                    .track_focus(&self.retry)
+                    .role(Role::Button)
+                    .aria_label(texts::RETRY)
+                    .cursor_pointer()
+                    .px(px(SPACING[3]))
+                    .py(px(SPACING[1]))
+                    .rounded(px(BUTTON_RADIUS))
+                    .bg(Tea::SOFT)
+                    .border_2()
+                    .border_color(Tea::LINE)
+                    .focus(|style| style.border_color(Tea::WINE))
+                    .hover(|style| style.bg(Tea::BLUSH))
+                    .on_click(cx.listener(Self::retry))
+                    .child(texts::RETRY.test_text(texts::RETRY));
+                card.child(reveal_on_focus(retry, "retry", &self.retry))
             });
         div()
-            .size_full()
+            .w_full()
+            .min_h_full()
             .flex()
             .items_center()
             .justify_center()
