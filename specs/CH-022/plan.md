@@ -42,7 +42,7 @@ Las superficies no se cruzan. TASK-002 se apila sobre TASK-001 en cuanto su prog
 ## Riesgo y comprobaciones independientes
 - Pasadas adversariales (`claude-sonnet-5-6`, esfuerzo medio, sin herramientas): 12, 8 y 10 propuestas en unos 75 s, ninguna en disputa. Originales en `.aes/items/CH-022/adversarial/`. El destino de cada caso C-NN está en `acceptance-test-plan.md`; C-11, C-20, C-21, C-23, C-24 y C-30 son pruebas técnicas de TASK-002.
 - Las 18 pruebas de aceptación y la regresión de los otros ítems (75) pasaron contra el prototipo desechable: se pueden poner en verde tal como están escritas.
-- `aes-risk.py` en el diseño: `medium`, señal `validation`; pide pasadas adversariales y propiedades. Se repite sobre el diff final.
+- `aes-risk.py` en el diseño: `medium`, señal `validation`; pide pasadas adversariales y propiedades. Con las pruebas de QA en el diff sube a `high` por palabras de los ayudantes (`money`, `boundary`); se conserva el nivel más alto. Se repite sobre el diff final.
 - Propiedad: «intacto» equivale a que todos los datos que se enviarían estén vacíos, para cualquier combinación de campos (`proptest` en TASK-002, sobre una función pura).
 - Secuencias: abrir, escribir, pedir cerrar, volver, descartar y guardar, comparadas con un modelo de tres estados (cerrado, formulario, pregunta). TASK-002.
 - Mutación: la decide el verificador sobre la regla de «intacto» y las transiciones, con copia desechable.
