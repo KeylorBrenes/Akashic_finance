@@ -326,7 +326,8 @@ mod tests {
     fn tab_y_mayus_tab_dan_la_vuelta_sin_salir(cx: &mut TestAppContext) {
         let (_, cx) = open(cx);
         cx.update(|w, cx| {
-            for expected in INSIDE.into_iter().cycle().skip(1).take(INSIDE.len() * 2) {
+            let once = INSIDE[1..].iter().chain(&INSIDE[..1]);
+            for &expected in once.clone().chain(once) {
                 keys(w, cx, &["tab"]);
                 assert_eq!(focused(w), [expected]);
             }
