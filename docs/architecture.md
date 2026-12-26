@@ -4,8 +4,8 @@ Solo lo que EN-001 y las primeras historias necesitan (AES 01 §3, §6). El diag
 
 ## Contexto y límites
 
-- **Akashic** son tres servicios independientes (Finanzas, Salud, Notas), cada uno con su repositorio, su contenedor y **su propia base Postgres**. Ninguno depende de otro para funcionar. Convergen en un único cliente de escritorio, donde cada servicio aporta un módulo; si un servicio no responde, su módulo muestra "no disponible" y el resto sigue.
-- **Este repositorio** es el servicio de Finanzas (API + worker) y, mientras sea el único servicio, también el shell de escritorio y el sistema de diseño compartido (CH-001 los mueve a `akashic-desktop` al empezar Salud).
+- **Akashic** son tres servicios independientes (Finanzas, Salud, Notas), cada uno con su repositorio, su contenedor y **su propia base Postgres**. Ninguno depende de otro para funcionar. Cada servicio es solo backend (API, workers y base). Convergen en un único cliente de escritorio, que tiene su propio repositorio con las pantallas de todos (decisión del dueño, 2026-12-25); si un servicio no responde, su módulo muestra "no disponible" y el resto sigue.
+- **Este repositorio** es el servicio de Finanzas (API + worker) y, hasta CH-001, también toda la interfaz: shell de escritorio, sistema de diseño y pantallas de Finanzas. CH-001 la mueve al repositorio de la aplicación cuando las pantallas de Finanzas estén terminadas y el backend de Salud esté listo.
 - **Actores:** el dueño (único usuario), el cliente de escritorio, el servicio asistente (otro repo, REL-002, solo por MCP).
 - **Sistemas externos:** Proton Bridge (IMAP local), BCCR (tipo de cambio). Sin open banking ni scraping con credenciales bancarias.
 - **Límite de confianza:** la API no se expone a internet. En REL-001 todo corre en la laptop; en REL-002 el VPS se alcanza solo por Tailscale/WireGuard. Cada consumidor tiene su token.
