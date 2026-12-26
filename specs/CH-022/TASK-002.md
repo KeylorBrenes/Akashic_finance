@@ -19,6 +19,8 @@
 ## Fuera de alcance
 - Cambiar los campos, sus mensajes, el envío o el listado.
 - `akashic-ui`: si falta algo ahí, es un BLOCKED.
+- Pasos nuevos en el driver, o cambiar cómo busca por id.
+- Cambiar la tabla: de `table.rs` solo se toca su prueba.
 
 ## Criterios que pone en verde
 AC-01 a AC-05 (última tarea: corre el ítem completo).
@@ -41,6 +43,7 @@ Sin dependencias nuevas. `finanzas-ui` no escribe medidas en píxeles (`BUG-006.
 | `state.rs`: `untouched_entity(name: &str, senders: &str) -> bool` y `untouched_account(&NewAccount) -> bool` | nuevas, puras | Decir si no hay nada escrito ni elegido |
 | `form.rs`: `EntityForm::is_untouched(&App)`; `account_form.rs`: `AccountForm::is_untouched(&App)` | nuevas | Aplicar lo anterior a los datos del formulario |
 | `form.rs`: `column` | existente | Pierde el título, que ahora es del diálogo, y el ancho máximo |
+| `finanzas-ui-driver/src/runner/controls.rs`: `operate` | existente | Al buscar por texto, operar el control más interno que lo contiene |
 | `texts.rs` | existente | `DISCARD_ACCOUNT`, `DISCARD_ENTITY`, `DISCARD_WARNING` («Se pierde lo que escribiste.»), `DISCARD` |
 
 ### Cómo funciona
@@ -53,6 +56,7 @@ Sin dependencias nuevas. `finanzas-ui` no escribe medidas en píxeles (`BUG-006.
 7. **Foco al cerrar.** El de hoy en `close_form`: el botón que abrió, o «Reintentar» si el listado falló.
 8. **Una consulta que termina con el diálogo abierto** no mueve el foco, como hoy (`view.form.is_some()`), pero ahora el listado se ve actualizado detrás.
 9. **La pregunta.** El título es la pregunta; debajo, la línea de aviso, una línea `LINE` como en la captura `descartar-rosa.png`, y «Descartar» (`form::button`, `Emphasis::Primary`, id `descartar-cambios`), que no se estira a todo el ancho.
+10. **El driver, por texto.** `operate` toma el primer control enfocable que contiene el texto, y con el diálogo abierto ese es un contenedor (el diálogo tiene foco propio), no el botón. La regla pasa a ser: en orden de dibujo, el primer texto visible igual al pedido que esté dentro de algún control enfocable con id; de esos controles, el de ruta más larga. Así, dos controles separados con el mismo texto se siguen eligiendo en el orden de hoy. La búsqueda por id no cambia.
 
 ### Patrón
 Ninguno. Un estado explícito en la vista, como `Submission`.
@@ -101,6 +105,8 @@ El aviso de un registro anterior se quita al abrir un formulario, como hoy.
 |---|---|---|
 | `view/entity.rs`: `abrir_o_cerrar_un_formulario_vuelve_al_comienzo` | D-11: ahora solo al guardar | sí |
 | `view/entity.rs`: `recorre_con_tab_los_campos_y_los_botones`; `view/account.rs`: `registra_una_cuenta_solo_con_teclado` | Mayús+Tab desde el primer campo va a la X y no al menú | sí |
+| `table.rs`: `la_tabla_vuelve_a_la_primera_columna_al_cerrar_un_formulario` | D-11: al cancelar, la tabla queda como estaba. Tomar la posición antes de abrir, afirmar que es la misma al cancelar, y renombrarla | sí |
+| `runner/tests/controls.rs` | Se agrega un caso: un botón dentro de un contenedor con foco propio se pulsa por su texto; dos controles separados con el mismo texto, el primero | sí |
 | Las que cancelan con datos escritos en `view/entity.rs` y `view/account.rs` | Ahora aparece la pregunta | sí |
 | `shell.rs`: `en_una_ventana_baja_el_foco_del_formulario_queda_a_la_vista` y `la_barra_sigue_al_alto_del_contenido` | Se desplaza `dialogo`, no `contenido`; un formulario ya no alarga la pantalla | sí |
 | Las que montan `CuentasView` sin `Root` y dependen de Tab | El foco capturado lo aplica `Root` | sí |
@@ -109,6 +115,7 @@ El aviso de un registro anterior se quita al abrir un formulario, como hoy.
 Ninguna aserción sobre lo que se envía, los mensajes o el foco tras un error cambia.
 
 ## Plan de commits
+0. `fix(CH-022): press the innermost control that shows a text` — driver y su prueba. Puede ir después del commit 1, que ya está hecho.
 1. `feat(CH-022): open the account and entity forms in a dialog` — dibujo, `column`, posición de la tabla y sus pruebas. Cancelar cierra, como hoy.
 2. `feat(CH-022): ask before discarding what was written` — la pregunta, `untouched_*`, textos y sus pruebas.
 
@@ -123,5 +130,5 @@ bash .claude/scripts/aes-lock.sh servers -- npm --prefix tests/acceptance test -
 ```
 
 ## Presupuesto
-- **Producción:** 150 líneas (dibujo y estado en `view.rs` 45, `view/discard.rs` 65, formularios y textos 40)
+- **Producción:** 160 líneas (driver 10, dibujo y estado en `view.rs` 45, `view/discard.rs` 65, formularios y textos 40)
 - **Pruebas:** 330 líneas
