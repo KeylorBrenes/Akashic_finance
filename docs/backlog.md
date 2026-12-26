@@ -97,7 +97,7 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 | CH-021 | Chore | — | Configurar Claude Sonnet para todos los roles, incluidas las pruebas adversariales de AES 2.24.0, con el orquestador en Opus: no hay cuota semanal de ChatGPT (T0) | — | 1 | P1 | — | — | Accepted |
 | CH-022 | Chore | — | Para seguir el diseño aprobado, necesitamos que «Nueva cuenta» y «Nueva entidad» se abran en un diálogo sobre la tabla, con el foco dentro, Escape para cerrar y confirmación antes de descartar (US-003, D-02) | BUG-011 | 3 | P3 | REL-001 | — | Draft |
 | CH-023 | Chore | — | Para que la CI de una tarea vuelva a tardar menos de 5 minutos, necesitamos abaratar los comandos de verificación: tardaron hasta 109 s en US-003, sobre todo `BUG-009.verify` (78 a 98 s, sobre un aviso de 60) | — | 1 | P2 | — | — | Draft |
-| CH-024 | Chore | — | Para programar a la vez tareas de una misma pantalla, necesitamos partir los archivos que casi todas tocan: `cuentas/view.rs` (con sus pruebas) y el `runner.rs` del driver (6 de los últimos 11 PR de tarea cada uno) | — | 2 | P3 | — | — | Draft |
+| CH-024 | Chore | — | Para programar a la vez tareas de una misma pantalla, necesitamos partir los archivos que casi todas tocan: `cuentas/view.rs` (con sus pruebas) y el `runner.rs` del driver (6 de los últimos 11 PR de tarea cada uno) (T0) | — | 2 | P3 | — | — | Accepted |
 
 ## Epics
 | Épica | Qué hace el usuario |
