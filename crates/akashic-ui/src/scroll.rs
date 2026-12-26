@@ -1,10 +1,10 @@
-//! A vertically scrolling area with its scrollbar, and what keeps the focus in sight.
+//! Scrolling with visible scrollbars, and what keeps the focus in sight.
 
 use crate::{metrics::*, theme::RosaDeTe as Tea};
 use gpui_kit::{
     App, Bounds, Div, ElementId, FocusHandle, InteractiveElement, IntoElement, Keystroke,
-    ParentElement, Pixels, Point, ScrollHandle, StatefulInteractiveElement, Styled, Window,
-    base::{ElementExt, Scrollbar, ScrollbarMode, TestSupportExt},
+    ParentElement, Pixels, Point, ScrollHandle, Size, StatefulInteractiveElement, Styled, Window,
+    base::{ElementExt, Scrollbar, ScrollbarHandle, ScrollbarMode, TestSupportExt},
     div, point, px, transparent_black,
 };
 
@@ -20,9 +20,48 @@ pub fn scroll_area(
     let scrolled = scrolled.id(id).test_support().size_full();
     let scrolled = scrolled.track_scroll(handle).overflow_y_scroll();
     let bar = styled(Scrollbar::vertical(handle));
-    let layer = div().absolute().top_0().left_0().size_full().child(bar);
     let area = div().relative().size_full();
-    area.child(scrolled.child(content)).child(layer)
+    area.child(scrolled.child(content)).child(layer(bar))
+}
+
+/// The horizontal scrollbar of `handle`, to lay over what it scrolls: at the foot of the
+/// part of it that shows inside `within`.
+pub fn side_bar(id: impl Into<ElementId>, handle: &ScrollHandle, within: &ScrollHandle) -> Div {
+    let shown = Shown {
+        content: handle.clone(),
+        within: within.clone(),
+    };
+    layer(styled(Scrollbar::horizontal(&shown)).id(id))
+}
+
+fn layer(bar: Scrollbar) -> Div {
+    div().absolute().top_0().left_0().size_full().child(bar)
+}
+
+/// `content` as its scrollbar sees it from inside `within`. Read while drawing, so the bar
+/// is never a frame behind.
+#[derive(Clone)]
+struct Shown {
+    content: ScrollHandle,
+    within: ScrollHandle,
+}
+
+impl ScrollbarHandle for Shown {
+    fn viewport_bounds(&self) -> Bounds<Pixels> {
+        self.content.bounds().intersect(&self.within.bounds())
+    }
+
+    fn offset(&self) -> Point<Pixels> {
+        self.content.offset()
+    }
+
+    fn set_offset(&self, offset: Point<Pixels>) {
+        self.content.set_offset(offset);
+    }
+
+    fn content_size(&self) -> Size<Pixels> {
+        ScrollbarHandle::content_size(&self.content)
+    }
 }
 
 /// The look of every scrollbar: a thumb on the background, shown while something is left out.

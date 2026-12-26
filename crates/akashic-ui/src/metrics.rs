@@ -11,6 +11,8 @@ pub const CONTROL_SIZE: f32 = 14.;
 pub const BRAND_SIZE: f32 = 24.;
 pub const CONTROL_HEIGHT: f32 = 40.;
 pub const SCROLLBAR_WIDTH: f32 = 6.;
+/// The width of the border that shows which control has the focus.
+pub const FOCUS_RING: f32 = 2.;
 pub const FORM_WIDTH: f32 = 480.;
 /// The share of a form's row taken by each short field.
 pub const SHORT_FIELD_SHARE: f32 = 0.26;
