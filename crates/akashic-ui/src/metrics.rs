@@ -22,6 +22,12 @@ pub const LAST4_FIELD_SHARE: f32 = 0.31;
 pub const ACCOUNTS_TABLE_WIDTH: f32 = 900.;
 /// A longer list of choices scrolls.
 pub const SELECTOR_LIST_HEIGHT: f32 = 240.;
+pub const DIALOG_WIDTH: f32 = 490.;
+pub const DIALOG_RADIUS: f32 = 13.;
+pub const DIALOG_PADDING: f32 = 26.;
+/// The least room left between a dialog and the edge of the window.
+pub const DIALOG_MARGIN: f32 = 16.;
+pub const ICON_SIZE: f32 = 18.;
 
 #[cfg(test)]
 #[test]
