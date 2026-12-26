@@ -27,6 +27,11 @@ impl RosaDeTe {
     pub const TRACK: Rgba = color(0xebd6da);
     pub const GREEN: Rgba = color(0x465e41);
     pub const SAGE: Rgba = color(0xe3ecdb);
+    /// What darkens the window behind a dialog. It comes from the prototype, not the tokens.
+    pub const SHADE: Rgba = Rgba {
+        a: 0x63 as f32 / 255.,
+        ..color(0x2a1425)
+    };
 }
 
 #[cfg(test)]

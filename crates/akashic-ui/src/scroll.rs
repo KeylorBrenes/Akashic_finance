@@ -15,15 +15,37 @@ pub fn scroll_area(
     handle: &ScrollHandle,
     content: impl IntoElement,
 ) -> Div {
+    let scrolled = scrolled(id, handle).size_full().child(content);
+    with_bar(div().relative().size_full(), scrolled, handle)
+}
+
+/// The part of a scroll area that moves, still without a size.
+fn scrolled(
+    id: impl Into<ElementId>,
+    handle: &ScrollHandle,
+) -> impl IntoElement + Styled + ParentElement {
     let followed = handle.clone();
     let scrolled = div().on_children_prepainted(move |_, window, _| reveal(&followed, window));
-    let scrolled = scrolled.id(id).test_support().size_full();
+    let scrolled = scrolled.id(id).test_support();
     let scrolled = scrolled.track_scroll(handle).overflow_y_scroll();
     // Without it, a sideways gesture would move the area up and down.
-    let scrolled = scrolled.restrict_scroll_to_axis();
+    scrolled.restrict_scroll_to_axis()
+}
+
+fn with_bar(area: Div, scrolled: impl IntoElement, handle: &ScrollHandle) -> Div {
     let bar = styled(Scrollbar::vertical(handle));
-    let area = div().relative().size_full();
-    area.child(scrolled.child(content)).child(layer(bar))
+    area.child(scrolled).child(layer(bar))
+}
+
+/// Like `scroll_area`, but as tall as its content, up to the height its parent leaves it.
+pub fn fitted_scroll_area(
+    id: impl Into<ElementId>,
+    handle: &ScrollHandle,
+    content: impl IntoElement,
+) -> Div {
+    let scrolled = scrolled(id, handle).min_h(px(0.)).child(content);
+    let area = div().relative().flex().flex_col().min_h(px(0.));
+    with_bar(area, scrolled, handle)
 }
 
 /// The horizontal scrollbar of `handle`, to lay over what it scrolls: at the foot of the
@@ -189,8 +211,10 @@ impl PageMove {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{PageMove, page_key, reveal_offset, reveal_on_focus, scroll_area};
+pub(crate) mod tests {
+    use super::{
+        PageMove, fitted_scroll_area, page_key, reveal_offset, reveal_on_focus, scroll_area,
+    };
     use crate::{metrics::*, theme::RosaDeTe as Tea};
     use gpui_kit::{
         App, Background, Bounds, Context, FocusHandle, InteractiveElement, IntoElement, Keystroke,
@@ -294,26 +318,32 @@ mod tests {
     }
 
     /// Two frames: the second one draws what the first one revealed.
-    fn frame(window: &mut Window, cx: &mut App) {
+    pub(crate) fn frame(window: &mut Window, cx: &mut App) {
         for _ in 0..2 {
             test_support::begin_frame(window);
             window.render_frame(cx);
         }
     }
 
-    fn thumbs(window: &Window) -> usize {
-        let wide = SCROLLBAR_WIDTH * window.scale_factor();
-        let quads = window.painted_quads().into_iter();
+    /// The thumbs painted in the window, in window pixels: (left, right).
+    pub(crate) fn thumbs(window: &Window) -> Vec<(f32, f32)> {
+        let scale = window.scale_factor();
         let muted = Background::from(Tea::MUTED);
+        let quads = window.painted_quads().into_iter();
         quads
-            .filter(|q| q.background == muted && q.bounds.size.width.0 == wide)
-            .count()
+            .filter(|q| q.background == muted)
+            .filter(|q| q.bounds.size.width.0 == SCROLLBAR_WIDTH * scale)
+            .map(|q| {
+                let left = q.bounds.origin.x.0 / scale;
+                (left, left + SCROLLBAR_WIDTH)
+            })
+            .collect()
     }
 
     #[gpui_kit::test]
     fn la_barra_esta_solo_mientras_algo_no_cabe(cx: &mut TestAppContext) {
         let (view, mut cx) = rows(cx, 3);
-        cx.update(|w, _| assert_eq!(thumbs(w), 0));
+        cx.update(|w, _| assert_eq!(thumbs(w).len(), 0));
         for (shown, bars) in [(20, 1), (3, 0), (6, 1)] {
             view.update(&mut cx, |view, cx| {
                 view.shown = shown;
@@ -321,7 +351,7 @@ mod tests {
             });
             cx.update(|w, cx| {
                 frame(w, cx);
-                assert_eq!(thumbs(w), bars, "{shown} filas");
+                assert_eq!(thumbs(w).len(), bars, "{shown} filas");
             });
         }
         // Growing until everything fits goes back to the start.
@@ -331,7 +361,7 @@ mod tests {
             cx.update(|w, cx| {
                 frame(w, cx);
                 assert_eq!(view.read(cx).handle.offset().y, px(offset));
-                assert_eq!(thumbs(w), bars, "{height}");
+                assert_eq!(thumbs(w).len(), bars, "{height}");
             });
         }
     }
@@ -396,5 +426,45 @@ mod tests {
             assert_eq!(view.read(cx).clicked, [5]);
             assert_eq!(view.read(cx).handle.offset().y, px(-30.));
         });
+    }
+
+    /// A column 500 px tall at most, holding only the area.
+    struct Fitted {
+        handle: ScrollHandle,
+        rows: usize,
+    }
+
+    impl Render for Fitted {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let row = |n| div().id(("row", n)).test_support().h(px(CONTROL_HEIGHT));
+            let rows = (0..self.rows).map(row);
+            let column = div().flex().flex_col().children(rows);
+            let area = fitted_scroll_area("area", &self.handle, column);
+            let holder = div().flex().flex_col().items_start().max_h(px(500.));
+            holder.w(px(300.)).child(area.w_full())
+        }
+    }
+
+    #[gpui_kit::test]
+    fn la_zona_ajustada_mide_lo_que_su_contenido_hasta_el_alto_que_le_dejan(
+        cx: &mut TestAppContext,
+    ) {
+        cx.update(gpui_kit::init);
+        let (view, cx) = cx.add_window_view(|_, _| Fitted {
+            handle: ScrollHandle::new(),
+            rows: 3,
+        });
+        cx.simulate_resize(size(px(600.), px(800.)));
+        for (rows, height, bars) in [(3, 120., 0), (20, 500., 1), (2, 80., 0)] {
+            view.update(cx, |view, cx| {
+                view.rows = rows;
+                cx.notify();
+            });
+            cx.update(|w, cx| {
+                frame(w, cx);
+                assert_eq!(w.find("area").bounds().size.height, px(height), "{rows}");
+                assert_eq!(thumbs(w).len(), bars, "{rows} filas");
+            });
+        }
     }
 }

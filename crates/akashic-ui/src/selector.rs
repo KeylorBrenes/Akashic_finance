@@ -12,6 +12,9 @@ use gpui_kit::{
     px, relative,
 };
 
+/// A dialog is drawn deferred with priority 10: an open list inside it goes above.
+const LIST_PRIORITY: usize = 20;
+
 /// One option of a `Selector`.
 pub struct Choice {
     pub value: String,
@@ -159,7 +162,7 @@ impl Selector {
                 this.set_open(false, cx);
             }
         });
-        deferred(list.on_mouse_down_out(outside).children(options))
+        deferred(list.on_mouse_down_out(outside).children(options)).with_priority(LIST_PRIORITY)
     }
 }
 
