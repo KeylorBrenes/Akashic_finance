@@ -81,6 +81,7 @@ Si un rol vuelve a Codex (06 §12, punto 3): los hooks de AES corren por `.codex
 - Ecosistemas: `cargo` (auditoría `cargo audit --file <Cargo.lock>`), `npm` (solo `tests/acceptance`, `npm audit`).
 - Lenguajes: `rust` (fmt, clippy `-D warnings`, `cargo test`, ancho de comentarios 100), `typescript` (`prettier --check`, `tsc --noEmit`) y `sql` (las pruebas de integración de Rust aplican las migraciones SQLx a PostgreSQL real).
 - Herramientas: `cargo cargo-audit node npm`, instaladas en `.github/actions/aes-stack` (más las bibliotecas de sistema de GPUI).
+- Revisión por commit (`stack_quick`): formato, ancho de comentarios, tipos de `tests/acceptance` y Clippy de todo el workspace, con sus pruebas (CH-018). De 1 a 26 s con lo demás compilado; 92 s la primera vez en un worktree nuevo.
 - Exenciones (`ci/stack.exempt`): ninguna.
 - Recetas de `aes-stack`: cargo, npm y SQL con aplicación de migraciones en las pruebas del servidor.
 - Pruebas basadas en propiedades: `proptest`.
