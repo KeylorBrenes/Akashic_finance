@@ -39,6 +39,10 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Un solo formulario abierto a la vez (`enum Form`); los formularios comparten campo, columna, pie y envío (`form.rs`, `Submission::finish`) | `finanzas-ui/src/cuentas/` | Dos formularios con el mismo comportamiento de teclado y de error | US-003 |
 | Una pantalla con varios formularios se parte por formulario: `view.rs` conserva el estado, el envío y el listado, y cada formulario tiene en `view/<formulario>.rs` cómo se abre, qué hace al guardar y sus pruebas, que van dentro del mismo archivo, tras `#[cfg(test)]` (`BUG-006.verify` y `BUG-007.verify` solo omiten eso) | `finanzas-ui/src/cuentas/view.rs`, `cuentas/view/` | Dos tareas de una misma pantalla se programan a la vez casi sin tocar los mismos archivos | CH-024 |
 | Las pruebas del driver van por tema en `runner/tests/`, siempre bajo `runner::tests` (`BUG-009.verify` las busca por ese nombre y las repite sin dibujante). Una que captura la ventana lleva `captura` en el nombre, y así no se repite | `finanzas-ui-driver/src/runner/` | Lo mismo, y ninguna prueba sale en silencio de esa comprobación | CH-024, CH-023 |
+| Un solo contenedor vertical (`scroll_area`), montado por el Shell, dueño del `ScrollHandle`. Una pantalla crece con su contenido (`min_h_full`, nunca `size_full`) y vuelve al comienzo al cambiar lo que muestra. Las barras comparten estilo y se ven solo si algo no cabe | `akashic-ui/src/scroll.rs`, `finanzas-ui/src/shell.rs` | Lo que no cabe se alcanza en toda pantalla nueva sin código propio | BUG-011 |
+| Todo control con foco propio usa `reveal_on_focus`: pide verse al **recibir** el foco, nunca mientras lo tiene ni bajo el puntero de un clic. El contenedor lo atiende con `take_autoscroll` y mueve lo mínimo | `akashic-ui/src/scroll.rs`, `cuentas/form.rs`, `selector.rs` | Tab lleva a la vista sin impedir alejarse con la rueda ni perder un clic | BUG-011 |
+| Todo contenedor que se desplaza declara `restrict_scroll_to_axis()`: sin eso, GPUI convierte un gesto en el otro eje | `akashic-ui/src/scroll.rs`, `cuentas/table.rs` | La tabla y la pantalla no se mueven a la vez | BUG-011 |
+| Teclas de página por `on_key_down` en el Shell, más `observe_keystrokes` para cuando no hay nada enfocado (GPUI despacha entonces por encima del Shell) | `finanzas-ui/src/shell.rs` | Funcionan siempre, y un campo de texto conserva las suyas | BUG-011 |
 
 ## Decidido no usar
 | Patrón o abstracción | Razón | Señal que haría reconsiderarlo | Desde |
@@ -59,6 +63,7 @@ La memoria de diseño del proyecto (10 §6). El orquestador lo lee antes de cada
 | Enum en el contrato para tipo y moneda de una cuenta | Un valor vacío o desconocido sería un 400 sin `field`, y el formulario necesita saber qué campo corregir | Un consumidor de la API que no sea el formulario | US-003 |
 | Validar o limitar lo que se escribe en el cliente | La API es la única autoridad; dos validaciones se separan con el tiempo | El dueño pide aviso mientras escribe | US-003 |
 | Formulario genérico por configuración | Dos formularios con campos distintos; lo común ya son funciones | Un tercero con la misma forma | US-003 |
+| `Scrollable` de `gpui-component`, o una entidad propia para el contenedor | La barra de `gpui-base` alcanza, y el único estado es el `ScrollHandle` | Un segundo contenedor vertical con estado propio | BUG-011 |
 
 ## Cómo se aplica el nivel 1 en este proyecto
 - **Configuración:** solo por variables de entorno, leídas con una función pura de búsqueda (`Config::from_lookup`, `api_url_from`), sin `std::env` dentro de la lógica.

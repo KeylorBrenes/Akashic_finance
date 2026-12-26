@@ -98,6 +98,8 @@ Solo el release en curso es compromiso; los siguientes son una previsión (AES 0
 | CH-022 | Chore | — | Para seguir el diseño aprobado, necesitamos que «Nueva cuenta» y «Nueva entidad» se abran en un diálogo sobre la tabla, con el foco dentro, Escape para cerrar y confirmación antes de descartar (US-003, D-02) | BUG-011 | 3 | P3 | REL-001 | — | Draft |
 | CH-023 | Chore | — | Para que la CI de una tarea vuelva a tardar menos de 5 minutos, necesitamos abaratar los comandos de verificación: tardaron hasta 109 s en US-003, sobre todo `BUG-009.verify` (78 a 98 s, sobre un aviso de 60) | — | 1 | P2 | — | — | Draft |
 | CH-024 | Chore | — | Para programar a la vez tareas de una misma pantalla, necesitamos partir los archivos que casi todas tocan: `cuentas/view.rs` (con sus pruebas) y el `runner.rs` del driver (6 de los últimos 11 PR de tarea cada uno) (T0) | — | 2 | P3 | — | — | Accepted |
+| BUG-012 | Defect | — | En Inicio, a 360 px de ancho, un mensaje largo («No pude conectar con la API en http://localhost:5080») ensancha la tarjeta y el texto se corta por los dos lados; a 600 px se ve bien (EN-001; verificación de BUG-011/TASK-001, F-5) | — | 1 | P3 | REL-001 | Minor | Draft |
+| BUG-013 | Defect | — | Al enfocar un campo de texto, su borde pasa de 1 a 2 px y el campo crece: en un formulario que cabe justo (visto a 360 × 800 en «Nueva cuenta»), aparece una barra de desplazamiento casi completa. El foco no debe cambiar el alto de un campo; `Selector` ya lo compensa (US-002; verificación de BUG-011/TASK-001, F-6) | — | 1 | P3 | REL-001 | Minor | Draft |
 
 ## Epics
 | Épica | Qué hace el usuario |
