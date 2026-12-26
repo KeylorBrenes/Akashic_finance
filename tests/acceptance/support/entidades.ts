@@ -1,5 +1,6 @@
 import { expect, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { consultar } from './api';
 import type { Servicio } from './fixture';
 
 export type Entidad = { id: string; name: string; senders: string[] };
@@ -37,3 +38,6 @@ export async function registrar(
   expect(respuesta.status(), 'alta de ' + name).toBe(201);
   return respuesta.json();
 }
+
+export const entidades = (request: APIRequestContext, servicio: Servicio): Promise<Entidad[]> =>
+  consultar(request, servicio.url + '/api/entities', 200, servicio.token);
