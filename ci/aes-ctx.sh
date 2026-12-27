@@ -175,7 +175,7 @@ if [[ -f "$(dirname "$0")/ecosystems.tsv" ]]; then
   DEPS_RE=$(awk -F'\t' '!/^#/ && $2 == "pkg" { printf "%s%s", (n++ ? "|" : ""), $3 }' "$(dirname "$0")/ecosystems.tsv")
 fi
 deps_changed=false
-if [[ "$EVENT" == pull_request ]] && git diff --name-only "$BASE"...HEAD 2>/dev/null | grep -qE "$DEPS_RE"; then deps_changed=true; fi
+if [[ "$EVENT" == pull_request ]] && git diff --name-only "$BASE"...HEAD 2>/dev/null | grep -E "$DEPS_RE" >/dev/null; then deps_changed=true; fi
 # A push to dev does not block on the audit (2.6.3): a new advisory turned dev red on every merge, for
 # changes that did not touch dependencies (aes-todo CH-009). It blocks the PR that changes dependencies,
 # the release, and main.

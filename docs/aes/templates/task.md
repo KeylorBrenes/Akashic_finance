@@ -7,6 +7,7 @@
 - **Model level:** standard / high — [reason] / [a concrete binding, e.g. `opencode:deepseek/deepseek-flash` or `claude:opus`] (06 §12.1)
 - **Data the role sees:** code only / [real data: which, and whether the provider of the chosen level may receive it] (06 §12)
 - **Depends on:** none / TASK-[NNN] (it needs its code: it starts after its merge) / TASK-[NNN] (contract) (it only needs the note's interface contract: it starts at once) (04 §5)
+- **Proof:** ui / data / speed / same / none [the evidence it must end with, besides its criteria (05 §11): the screens looked at, the stored record read back, the measurement, the unchanged output]
 - **Risk:** Low / Medium / High / Critical
 - **Accumulated FAIL cycles:** 0 / 3 (circuit breaker on reaching 3)
 

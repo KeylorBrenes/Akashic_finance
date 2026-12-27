@@ -33,7 +33,8 @@ run() {  # run <script> <json>
 
 case "$tool" in
   Bash|exec_command|shell|local_shell)
-    cmd=$(jq -r '.tool_input.command // .tool_input.cmd // "" | if type == "array" then join(" ") else . end' <<< "$input")
+    # ["bash", "-lc", "<command>"]: the command, with its own quotes.
+    cmd=$(jq -r '.tool_input.command // .tool_input.cmd // "" | if type != "array" then . elif length == 3 and (.[1] | test("^-l?c$")) then .[2] else join(" ") end' <<< "$input")
     run bash-guard.sh "$(jq -nc --arg r "$role" --arg c "$cwd" --arg x "$cmd" \
       '{agent_type: $r, cwd: $c, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {command: $x}}')"
     ;;

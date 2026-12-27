@@ -86,20 +86,25 @@ printf 'pid=%s branch=%s since=%s\n' "$$" "$branch" "$(date +%s)" > "$lock/owner
 trap 'rm -rf "$lock"' EXIT
 trap 'exit 130' INT TERM
 
-# The ports of this slot: slot 1 keeps the defaults; the others ask the system for free ones, not taken
+# The ports of this slot: slot 1 keeps the defaults; the others look for free ones, not taken
 # by another slot (each slot lists its ports in its folder).
 if [[ "$name" == servers && -n "$default_ports" ]]; then
+  # Below the range the system gives to outgoing connections (32768 on Linux, 49152 on the others): a port asked to it
+  # with 0 is free now and can be somebody's connection when the server starts (EADDRINUSE, 2.26.0).
   free_port() {
-    node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})' 2>/dev/null \
-      || python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()' 2>/dev/null
+    local port; port=$((20000 + (RANDOM * 32768 + RANDOM) % 12000))
+    node -e 'const s=require("net").createServer();s.on("error",()=>process.exit(3));s.listen(+process.argv[1],"127.0.0.1",()=>{console.log(process.argv[1]);s.close()})' "$port" 2>/dev/null \
+      || python3 -c 'import socket,sys;s=socket.socket();s.bind(("127.0.0.1",int(sys.argv[1])));print(sys.argv[1]);s.close()' "$port" 2>/dev/null
   }
   for p in $default_ports; do
     port=$p
     if (( slot > 1 )); then
-      for _ in 1 2 3 4 5; do
-        port=$(free_port); [[ -n "$port" ]] || { echo "AES lock: no free port could be found (node or python3 is needed)." >&2; exit 2; }
-        cat "$dir/$name"*/ports 2>/dev/null | grep -qx "$port" || break
+      for _ in 1 2 3 4 5 6 7 8 9 10; do
+        port=$(free_port) || port=""
+        [[ -n "$port" ]] && ! cat "$dir/$name"*/ports 2>/dev/null | grep -qx "$port" && break
+        port=""
       done
+      [[ -n "$port" ]] || { echo "AES lock: no free port could be found (node or python3 is needed)." >&2; exit 2; }
     fi
     echo "$port" >> "$lock/ports"
     export "AES_PORT_$p=$port"

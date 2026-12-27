@@ -3,6 +3,7 @@
 - **Track:** T1 (short path, 04 §10)
 - **Status:** Draft / Ready / In Progress / In Review / Accepted
 - **Reason:** the stabilization gate is closed (02 §9.2)
+- **New dependencies:** none / [package and what for: approving this file approves them (06 §8)]
 - **Session:** a single orchestrator session for the whole batch, with no new functionality
 
 ## Defects in the batch

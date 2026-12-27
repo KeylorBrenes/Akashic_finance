@@ -58,6 +58,8 @@ def workflow(path, job):
     checks = data['jobs']['checks']
     if checks.get('runs-on') != 'ubuntu-latest':
         raise RuntimeError('Expected the AES ubuntu-latest checks job')
+    for key in ('needs', 'if'):   # the job seen is GitHub's: here nothing has run yet (2.26.0)
+        checks.pop(key, None)
     steps = []
     for step in checks['steps']:
         if ('GH_TOKEN' in step.get('env', {}) or step.get('uses', '').startswith('actions/upload-artifact@')
@@ -283,6 +285,10 @@ def integrate(sandbox, peers, spec):
     job['steps'] = steps
 
 
+CLOSE_CHECKS = {'aes-lessons.mjs': "the item's lessons are complete (docs/records)",
+                'aes-features.mjs': 'the feature cards are true (docs/features)'}
+
+
 def quick(branch, sha, target, parent):
     push = branch in ('dev', 'main') and not target
     target = target or (branch if push else 'dev')
@@ -346,6 +352,24 @@ def quick(branch, sha, target, parent):
                  BASE_REF=base, TASK_SCOPE_FILE=ctx['scopes'])
         elif kind == 'qa' and has('aes-guard.sh'):
             bash('the test helpers, ports and waits', 'aes-guard.sh', '--helpers', BASE_REF=base, GITHUB_ACTIONS='true')
+        elif kind == 'close' and item and shutil.which('node'):
+            for name, what in CLOSE_CHECKS.items():
+                path = '.claude/scripts/' + name
+                if git('ls-tree', origin, '--', path, cwd=sandbox):
+                    (scripts / name).write_text(git('show', origin + ':' + path, cwd=sandbox) + '\n', encoding='utf-8')
+                    check(what, 'node', str(scripts / name), 'check', item, cwd=sandbox)
+        path = '.claude/scripts/aes-learn.mjs'
+        own = [f for f in git('diff', '--name-only', base + '...HEAD', '--', '.claude/skills', cwd=sandbox).splitlines()
+               if not f.startswith('.claude/skills/aes-')]  # an update of AES is not stopped by an old skill of the project
+        if (own and shutil.which('node')
+                and git('ls-tree', origin, '--', path, cwd=sandbox)):
+            (scripts / 'aes-learn.mjs').write_text(git('show', origin + ':' + path, cwd=sandbox) + '\n', encoding='utf-8')
+            check("the project's own skills were tried and are true", 'node', str(scripts / 'aes-learn.mjs'), 'check', cwd=sandbox)
+        path = '.claude/scripts/aes-agree.mjs'
+        if (shutil.which('node') and git('ls-tree', 'HEAD', '--', path, cwd=sandbox)
+                and git('diff', '--name-only', base + '...HEAD', '--', '.claude', 'CLAUDE.md', 'AGENTS.md', 'opencode.json',
+                        'docs/aes', cwd=sandbox)):
+            check('the hooks let through what the instructions ask for', 'node', path, cwd=sandbox)
         checkout, why = stack_checkout(sha)
         if checkout:
             check('stack_quick', 'bash', 'ci/aes-each-commit.sh', '--now', cwd=checkout)
@@ -371,11 +395,9 @@ def stack_checkout(sha):
         if git('status', '--porcelain', '--untracked-files=no', cwd=path):
             why = f'{path} has uncommitted changes'
             continue
-        locks = [name for name in git('ls-files', cwd=path).splitlines()
-                 if name.rsplit('/', 1)[-1] == 'package-lock.json' and not name.startswith(('.claude/', '.opencode/'))]
-        missing = [name for name in locks if not (path / name).parent.joinpath('node_modules').is_dir()]
+        missing = missing_packages(path)
         if missing:
-            why = f'{path} has no node_modules for {missing[0]}'
+            why = f'{path} has no node_modules for {missing}'
             continue
         return path, ''
     return None, why
@@ -527,11 +549,64 @@ def ended(number, _):
     sys.exit(128 + number)
 
 
+COMMIT_MARK = '# AES: each commit of a task'
+
+
+def commit_hook(hook, quiet=False):
+    """Every commit of a task reaches dev, so each passes the quick checks. The contract asked for it before each commit
+    and nothing required it: 4 of 6 commits of a branch did not (Akashic_salud EN-005). A project's own pre-commit stays."""
+    body = f"""#!/bin/sh
+{COMMIT_MARK} passes the stack's quick checks
+exec python3 "$(git rev-parse --show-toplevel)/.claude/scripts/aes-preflight.py" --commit
+"""
+    if hook.is_symlink() or (hook.exists() and COMMIT_MARK not in hook.read_text()):
+        if not quiet:
+            print('The project has its own pre-commit hook: it stays. Add to it: '
+                  'python3 .claude/scripts/aes-preflight.py --commit')
+        return
+    if not hook.exists() or hook.read_text() != body:
+        with hook.open('w', newline='\n') as stream:
+            stream.write(body)
+        hook.chmod(0o755)
+
+
+def missing_packages(path):
+    """A lock file whose packages are not installed in this checkout: the stack's checks cannot run in it."""
+    for name in git('ls-files', cwd=path).splitlines():
+        if (name.rsplit('/', 1)[-1] == 'package-lock.json' and not name.startswith(('.claude/', '.opencode/'))
+                and not (Path(path) / name).parent.joinpath('node_modules').is_dir()):
+            return name
+    return None
+
+
+def before_commit():
+    """The pre-commit of a task's or a T0's branch. It looks at the working tree: a file that is committed only in part is
+    seen whole, and `ci/aes-each-commit.sh` before the report checks each commit as it is."""
+    branch = subprocess.run(['git', 'symbolic-ref', '-q', '--short', 'HEAD'], text=True, capture_output=True).stdout.strip()
+    if not branch.startswith(('task/', 'chore/')) or not Path('ci/aes-each-commit.sh').exists():
+        return 0
+    if Path(git('rev-parse', '--git-path', 'MERGE_HEAD')).exists():
+        return 0  # a merge brings what others committed
+    code = [n for n in git('diff', '--cached', '--name-only').splitlines()
+            if not re.match(r'(docs|specs|ci|tests/acceptance|\.[a-z]+)/|.*\.md$|opencode\.json$', n)]
+    if not code:
+        return 0
+    missing = missing_packages('.')
+    if missing:
+        print(f'AES: this checkout has no packages for {missing}, so CI makes the quick checks of this commit.')
+        return 0
+    result = subprocess.run(['bash', 'ci/aes-each-commit.sh', '--now'], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if result.returncode:
+        print(result.stdout)
+    return result.returncode
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--install', action='store_true')
     parser.add_argument('--check-hook', action='store_true')
     parser.add_argument('--hook', metavar='REMOTE')
+    parser.add_argument('--commit', action='store_true', help='what the pre-commit hook runs')
     parser.add_argument('--target', choices=['dev', 'main'])
     parser.add_argument('--plan', action='store_true')
     parser.add_argument('--mode', action='store_true', help='print the mode in force: quick or full')
@@ -543,6 +618,8 @@ def main():
     if args.mode:
         print(mode())
         return
+    if args.commit:
+        sys.exit(before_commit())
     if args.install or args.check_hook:
         hook = Path(git('rev-parse', '--path-format=absolute', '--git-path', 'hooks/pre-push'))
         if subprocess.run(['git', 'config', '--get', 'core.hooksPath'], stdout=subprocess.DEVNULL).returncode == 0:
@@ -558,11 +635,13 @@ exec python3 "$(git rev-parse --show-toplevel)/.claude/scripts/aes-preflight.py"
                 raise RuntimeError('Legacy remote OCR job detected. Reconcile aes.yml with the current seed.')
             if not os.access(hook, os.X_OK):
                 raise RuntimeError('Missing AES pre-push hook. Run aes-machine.sh setup.')
+            commit_hook(hook.with_name('pre-commit'), quiet=True)  # a clone from before 2.26.0
             return
         hook.parent.mkdir(parents=True, exist_ok=True)
         with hook.open('w', newline='\n') as stream:
             stream.write(body)
         hook.chmod(0o755)
+        commit_hook(hook.with_name('pre-commit'))
         # Git opens SSH before pre-push starts. Preserve custom transports.
         if (not os.getenv('GIT_SSH') and not os.getenv('GIT_SSH_COMMAND')
                 and subprocess.run(['git', 'config', '--get', 'core.sshCommand'],

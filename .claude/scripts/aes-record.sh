@@ -8,9 +8,8 @@
 #
 # Usage (the human's, from the main checkout on dev; no agent and no model tokens):
 #   bash .claude/scripts/aes-record.sh            the mode, the closes since the last failure, and a suggestion
-#   bash .claude/scripts/aes-record.sh lean|full  changes it in one go: a T0 chore (04 §10) with no backlog row
-#        (the backlog is the project's), the agents' app opens the PR, YOUR gh approves it, auto-merge merges it when CI is green, and
-#        this checkout pulls dev. If CI fails or 20 minutes pass, it stops and says where.
+#   bash .claude/scripts/aes-record.sh lean|full  changes it in one go (aes-setting.sh): a PR that the agents' app opens
+#        and YOUR gh approves; it merges when CI is green, and this checkout pulls dev.
 #
 # The suggestion: lean after AES_RECORD_LEAN_AFTER (10) closes in a row with no new failure in
 # docs/records/ (or the old docs/agent-failure-log.md); full again when 2 of the last 5 closes added failures. It only suggests.
@@ -20,7 +19,6 @@ cd "$root" || exit 2
 env_file=.claude/aes.env
 envv() { sed -nE "s/^$1=\"?([^\"]*)\"?.*/\1/p" "$env_file" 2>/dev/null | tail -n1; }
 mode=$(envv AES_RECORD); mode=${mode:-full}
-lang=$(envv AES_LANG); lang=${lang:-en}
 after=$(envv AES_RECORD_LEAN_AFTER); after=${after:-10}
 base=origin/dev
 
@@ -30,7 +28,7 @@ git fetch -q origin 2>/dev/null || true
 closes() {
   git log "$base" --first-parent --merges --format='%H %s' 2>/dev/null | grep -E 'from [^ ]+/spec/[A-Z]+-[0-9]+-close' \
   | while read -r h _; do
-      if git diff "$h^1" "$h" -- docs/agent-failure-log.md docs/records/ 2>/dev/null | grep -qE '^\+#+ *FL-[0-9A-Z]'; then echo fail; else echo clean; fi
+      if git diff "$h^1" "$h" -- docs/agent-failure-log.md docs/records/ 2>/dev/null | grep -E '^\+#+ *FL-[0-9A-Z]' >/dev/null; then echo fail; else echo clean; fi
     done
 }
 
@@ -53,41 +51,8 @@ status() {
 }
 
 set_mode() {
-  local to=$1 branch wt pr url state i rc
-  [[ "$to" == "$mode" ]] && { echo "AES_RECORD is already $to."; return 0; }
-  if ! { command -v gh >/dev/null && gh auth status >/dev/null 2>&1; }; then echo "✗ Your gh is not signed in (gh auth login): it approves the PR." >&2; return 1; fi
-  [[ "$(git rev-parse --abbrev-ref HEAD)" == dev ]] || { echo "✗ The main checkout is not on dev." >&2; return 1; }
-  # The branch and a worktree of its own (this checkout is not touched). No backlog row (2.19.2): the backlog is
-  # the project's, and how much AES records is not product work (04 §10).
-  branch="chore/aes-record-$to"; wt="$root/.aes/worktrees/${branch//\//-}"
-  git worktree add -q -b "$branch" "$wt" "$base" || return 1
-  trap 'git worktree remove --force "$wt" 2>/dev/null; true' RETURN
-  if grep -qE '^#?[[:space:]]*AES_RECORD=' "$wt/$env_file"; then sed -i -E "s/^#?[[:space:]]*AES_RECORD=.*/AES_RECORD=\"$to\"/" "$wt/$env_file"
-  else printf '\n# How much the cycle records about itself (2.9.0): full or lean (bash .claude/scripts/aes-record.sh).\nAES_RECORD="%s"\n' "$to" >> "$wt/$env_file"; fi
-  git -C "$wt" add "$env_file"
-  git -C "$wt" commit -q -m "chore: AES_RECORD=$to" || return 1
-  git -C "$wt" push -q -u origin "$branch" || { echo "✗ git push failed." >&2; return 1; }
-  # The agents' app opens it, so your approval counts (nobody approves their own PR); without the app, yours.
-  local body="T0 (AES 04 §10): \`AES_RECORD=$to\`, from \`aes-record.sh\`. CI is the check and the approval is the acceptance."
-  [[ $lang == es ]] && body="T0 (AES 04 §10): \`AES_RECORD=$to\`, desde \`aes-record.sh\`. La CI es la verificación y la aprobación es la aceptación."
-  url=$(bash .claude/scripts/agent-gh.sh pr create --base dev --head "$branch" --title "chore: AES_RECORD=$to" --body "$body" 2>/dev/null) \
-    || url=$(gh pr create --base dev --head "$branch" --title "chore: AES_RECORD=$to" --body "$body") || return 1
-  pr=${url##*/}; echo "✓ $url"
-  gh pr review "$pr" --approve >/dev/null 2>&1 && echo "✓ approved with your gh" \
-    || echo "⚠ Your gh could not approve it (is it your own PR?): approve or merge it on GitHub; this keeps waiting."
-  gh pr merge "$pr" --auto --merge >/dev/null 2>&1 || true   # aes-flow.yml does it too; a merge queue takes it
-  for (( i = 0; i < 120; i++ )); do
-    state=$(gh pr view "$pr" --json state,mergeable --jq '.state' 2>/dev/null)
-    [[ $state == MERGED ]] && break
-    [[ $state == CLOSED ]] && { echo "✗ The PR was closed without merging." >&2; return 1; }
-    bash .claude/scripts/aes-ci.sh "$pr" --once >/dev/null 2>&1; rc=$?
-    (( rc == 1 )) && { echo "✗ CI is red on $url: look at it there." >&2; return 1; }
-    (( i % 6 == 0 )) && echo "  … waiting for CI and the merge ($((i / 3)) min)"
-    sleep 10
-  done
-  [[ $state == MERGED ]] || { echo "✗ Not merged after 20 minutes: $url" >&2; return 1; }
-  git pull -q --ff-only origin dev && echo "✓ merged; dev pulled: AES_RECORD=$to"
-  git branch -q -D "$branch" 2>/dev/null || true
+  [[ "$1" == "$mode" ]] && { echo "AES_RECORD is already $1."; return 0; }
+  bash .claude/scripts/aes-setting.sh AES_RECORD "$1" aes-record.sh "How much the cycle records about itself (2.9.0): full or lean (bash .claude/scripts/aes-record.sh)."
 }
 
 case "${1:-}" in

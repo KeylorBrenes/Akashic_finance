@@ -81,10 +81,34 @@ aes_in_scope() {
   return 1
 }
 
-# aes_block <reason> [<allowed way>] [<refused part>]: refuses the call. Every refusal ends with what to do next, so
+# aes_count_block <rule>: notes that a rule refused something (2.26.0), so a refusal repeated item after item is seen
+# (09 §2; Akashic_finance: the same cd refused in seven items, and no record of it). Only the time, the rule and the role: never the command. The
+# item comes from the branch, else from the session's reservation; otherwise it is left without an item. It never fails.
+aes_count_block() {
+  [[ -z "${AES_AGREE:-}" ]] || return 0   # aes-agree.mjs asks, nobody was refused
+  [[ "$1" != nobody-approves ]] || return 0   # expected without a person, and corrected on the spot: not a lesson
+  local cwd main item branch sid lock found=()
+  cwd=$(aes_get '.cwd' 2>/dev/null); [[ -d "$cwd" ]] || cwd=$PWD
+  main=$(git -C "$cwd" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 0
+  main=${main%/.git}; [[ -d "$main" ]] || return 0
+  branch=$(git -C "$cwd" rev-parse --abbrev-ref HEAD 2>/dev/null)
+  if [[ "$branch" =~ ^(qa|spec|chore|task)/([A-Z]{2,4}-[0-9]+) ]]; then item=${BASH_REMATCH[2]}
+  else
+    sid=$(aes_get '.session_id' 2>/dev/null); sid=${sid:-${AES_SESSION_ID:-}}
+    for lock in "$main"/.aes/locks/item-*/owner; do
+      [[ -n "$sid" && -f "$lock" ]] && grep -qF "session=$sid" "$lock" && { lock=${lock%/owner}; found+=("${lock##*/item-}"); }
+    done
+    (( ${#found[@]} == 1 )) && item=${found[0]}
+  fi
+  mkdir -p "$main/.aes${item:+/items/$item}" || return 0
+  printf '%s\t%s\t%s\n' "$(date '+%Y-%m-%d %H:%M')" "$1" "${AES_ROLE:-orchestrator}" >> "$main/.aes${item:+/items/$item}/blocks.tsv"
+} 2>/dev/null
+
+# aes_block -r <rule> <reason> [<allowed way>] [<refused part>]: refuses the call. The rule is a fixed short name. Every refusal ends with what to do next, so
 # a role can tell a command to correct from an action nobody gave it (Akashic_finance US-003: five BLOCKED reports
 # came from refusals that said neither which part was refused nor what was allowed; 06 §6.1).
 aes_block() {
+  if [[ "$1" == -r ]]; then aes_count_block "$2" || true; shift 2; fi
   {
     printf 'AES [%s]: %s\n' "${AES_ROLE:-orchestrator}" "$1"
     [[ -z "${3:-}" ]] || printf '  Refused part: %s\n' "$(cut -c1-300 <<< "$3")"

@@ -32,6 +32,10 @@ fi
 timeout_s="${AES_VERIFY_TIMEOUT:-300}"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 fail=0
+# The same output here and in CI (Akashic_salud FL-EN-005-1: a check that read cargo's output passed on the machine and
+# failed in CI, whose CARGO_TERM_COLOR=always put colour codes in the text it looked for).
+unset FORCE_COLOR CLICOLOR_FORCE
+export NO_COLOR=1 CARGO_TERM_COLOR=never
 
 for path in "$@"; do
   copy="$tmp/$(tr '/' '_' <<< "$path")"

@@ -23,8 +23,9 @@
 # Exit: 0 the role finished and passed the gate · 3 gate red or BLOCKED · 4 Claude failed (not signed in, limit,
 #       network) · 6 servers on AES_PORTS · 2 wrong usage.
 #
-# Options in .claude/aes.env: AES_CLAUDE_PERMISSION_MODE (acceptEdits: edits and the commands the hooks let
-# through; the hooks are the guard, as for a subagent), AES_CLAUDE_TIMEOUT (3600 s), AES_CLAUDE_MAX_TURNS.
+# Options in .claude/aes.env: AES_CLAUDE_PERMISSION_MODE (acceptEdits: edits; bash-guard.sh itself approves
+# the commands of the kind the contracts ask for, .claude/hooks/headless.py; the rest is refused, because nobody is there
+# to approve it), AES_HEADLESS_ALLOW (more programs to approve in this project; permissions.allow of its settings.json counts too), AES_CLAUDE_TIMEOUT (3600 s), AES_CLAUDE_MAX_TURNS.
 set -uo pipefail
 
 root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
@@ -34,7 +35,7 @@ overrides=$(env | grep -E '^(AES_BIND_|AES_CLAUDE_)[A-Z_]*=' || true)
 [[ -f .claude/aes.env ]] && source .claude/aes.env
 while IFS= read -r kv; do [[ -n "$kv" ]] && export "${kv?}"; done <<< "$overrides"
 die() { echo "aes-claude: $*" >&2; exit 2; }
-needed=(--print --agent --model --effort --output-format --permission-mode --resume)
+needed=(--print --agent --model --effort --output-format --permission-mode --resume --allowedTools)
 
 check() {
   command -v claude >/dev/null || { echo "aes-claude: claude is missing from the PATH (https://code.claude.com)." >&2; return 4; }
@@ -68,7 +69,7 @@ while (( $# )); do
 done
 extra="$*"
 if [[ -z "$model" && -z "$effort" ]]; then
-  b=$(bash .claude/scripts/aes-bind.sh "$role" "$branch")
+  b=$(bash .claude/scripts/aes-bind.sh "$role" "$branch") || exit 2
   [[ "$b" =~ ^claude(:[^@]+)?(@[a-z]+)?$ ]] || die "the binding of '$role' for $branch is '${b:-empty}', not Claude (claude[:<model>][@<effort>])."
   model=${BASH_REMATCH[1]#:}; effort=${BASH_REMATCH[2]#@}
 fi
@@ -108,10 +109,14 @@ stamp=$(date -u +%Y%m%dT%H%M%SZ)
 runs="$root/.aes/runs/${branch//\//-}"; mkdir -p "$runs"
 out1="$runs/$stamp.claude.json"; out2="$runs/$stamp.claude.retry.json"; gatelog="$runs/$stamp.gate.log"
 
-prompt="You are the AES $role role (your contract is your agent definition). Project language: ${AES_LANG:-en} (write everything in it). Item: $task. You are already in your own checkout of the branch $branch: do not switch branches, push or open PRs (the orchestrator does that). Read the files in specs/$item/ the contract indicates. AES's hooks check every command and edit: run one simple command per call. A refusal of a hook that says \"Do this instead\" is a correction: do that and go on. Only if it gives no allowed way, report BLOCKED with the refusal as it was printed. End with your final report in the contract's format, starting with the proposed status."
+prompt="You are the AES $role role (your contract is your agent definition). Project language: ${AES_LANG:-en} (write everything in it). Item: $task. You are already in your own checkout of the branch $branch: do not switch branches, push or open PRs (the orchestrator does that). Read the files in specs/$item/ the contract indicates. AES's hooks check every command and edit. Nobody is here to approve a command, so inline scripts (python3 -c, node -e), downloads, containers and paths outside the repository and the temporary folder are refused: change files with your edit tool, read with grep, jq or sed, and use the project's scripts. A refusal of a hook that says \"Do this instead\" is a correction: do that and go on. Only if it gives no allowed way, report BLOCKED with the refusal as it was printed. End with your final report in the contract's format, starting with the proposed status."
 [[ -n "$extra" ]] && prompt+=$'\n\nOrchestrator instructions:\n'"$extra"
 
-args=(-p --agent "$role" --output-format json --permission-mode "${AES_CLAUDE_PERMISSION_MODE:-acceptEdits}")
+# The files that its tools open, as headless.py says for commands: the temporary folder (the screenshots it must look at,
+# its report) and the skills and libraries in the home. A list of tools takes what follows it, so a flag goes after.
+openable="Read(~/.claude/skills/**),Read(~/.agents/skills/**),Read(~/.cargo/registry/**)"
+for d in /tmp /var/tmp /private/tmp "${TMPDIR:-/tmp}"; do d=${d%/}; [[ $d != /?* || $openable == *"(/$d/**)"* ]] || openable+=",Read(/$d/**),Edit(/$d/**)"; done
+args=(-p --allowedTools "$openable" --agent "$role" --output-format json --permission-mode "${AES_CLAUDE_PERMISSION_MODE:-acceptEdits}")
 [[ -n "$model" ]] && args+=(--model "$model")
 [[ -n "$effort" ]] && args+=(--effort "$effort")
 [[ -n "${AES_CLAUDE_MAX_TURNS:-}" ]] && args+=(--max-turns "$AES_CLAUDE_MAX_TURNS")
@@ -119,7 +124,7 @@ args=(-p --agent "$role" --output-format json --permission-mode "${AES_CLAUDE_PE
 claude_run() {  # claude_run <output file> <claude args…>; a watchdog cuts it at AES_CLAUDE_TIMEOUT
   local out=$1; shift
   ( unset AES_APP_ID AES_APP_INSTALLATION_ID AES_APP_PRIVATE_KEY GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN
-    export AES_ROLE="$role"; cd "$wt" && exec claude "$@" ) > "$out" 2>> "$runs/$stamp.err" &
+    export AES_ROLE="$role" AES_HEADLESS=1; cd "$wt" && exec claude "$@" ) > "$out" 2>> "$runs/$stamp.err" &
   local pid=$! t=0 limit=${AES_CLAUDE_TIMEOUT:-3600}
   while kill -0 "$pid" 2>/dev/null; do
     sleep 2; t=$((t + 2))
@@ -165,7 +170,7 @@ if ! gate "$gatelog"; then
   msg="The AES end-of-role check failed:
 $(cat "$gatelog")
 Fix it without touching protected tests or leaving the surface and give your final report again, or end with BLOCKED and the cause."
-  claude_run "$out2" -p --resume "$session" --output-format json --permission-mode "${AES_CLAUDE_PERMISSION_MODE:-acceptEdits}" "$msg" || true
+  claude_run "$out2" -p --allowedTools "$openable" --resume "$session" --output-format json --permission-mode "${AES_CLAUDE_PERMISSION_MODE:-acceptEdits}" "$msg" || true
   files+=("$out2"); r=$(field "$out2" .result); [[ -n "$r" ]] && last=$r
   gate "$gatelog.2" || { status=gate-failed; gatelog="$gatelog.2"; }
 fi

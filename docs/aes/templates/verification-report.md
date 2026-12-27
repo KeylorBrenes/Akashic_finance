@@ -52,6 +52,15 @@
 ## Agentic manual test
 [How the servers were started (with the tool that stops them at the end), which flows were exercised, **with data different from the tests'**, screenshots and verbatim output. Without a manual test, when the track requires one, the result is BLOCKED.]
 
+## Proof by kind of change (05 §11)
+[One row per kind the task declares or its diff gives away. One that does not apply: `not applicable: <why>`.]
+
+| Kind | What was checked | Evidence |
+|---|---|---|
+| ui | [screens and states looked at] | [screenshots] |
+| data | [the action, and the record read back] | [its values; rows changed: before → after] |
+| speed / same | [the command measured or compared] | [the line of `aes-measure.py`] |
+
 ## Findings
 Each claim was checked at its source (00 §7): versioned content with `git show`/`git cat-file`, behaviour in the code or by running it.
 
@@ -72,7 +81,10 @@ Each claim was checked at its source (00 §7): versioned content with `git show`
 ## Environment at the end
 [No verifier servers or processes left listening (06 §10).]
 
-## Risks and aspects not verified
+## Not checked
+[What was left out and why, or "nothing".]
+
+## Risks
 
 ## Conclusion
 [Justify PASS/FAIL/BLOCKED. PASS only if every mandatory criterion has enough re-run evidence. For holdout failures, the message to the programmer includes only the criterion ID and the observed behaviour.]

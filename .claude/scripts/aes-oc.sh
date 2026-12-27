@@ -111,7 +111,7 @@ done
 extra="$*"
 if [[ -z "$model" ]]; then
   # Effective binding for this branch: the task's model level (aes-bind.sh) or the role's.
-  b=$(bash .claude/scripts/aes-bind.sh "$role" "$branch")
+  b=$(bash .claude/scripts/aes-bind.sh "$role" "$branch") || exit 2
   [[ "$b" == opencode:* ]] || die "the binding of '$role' for $branch is '${b:-empty}', not OpenCode: delegate to the Claude Code subagent${b#claude:} (aes-cycle, \"Delegating\")."
   model=${b#opencode:}
 fi

@@ -8,6 +8,7 @@
 - **Found in:** [verification of TASK-xxx, manual test, demo, CI on `main`, real use]
 - **Stabilization batch:** ST-[NNN] (if applicable)
 - **Is it in `main`?:** yes (released) / no (only in `dev`)
+- **New dependencies:** none / [package and what for: approving this file approves them (06 §8)]
 - **Route:** `dev` (ships with the next release) / hotfix from `main` (07 §9) — if it is in `main`, the human owner decides and it is recorded under "Decisions"
 
 ## Observed behaviour

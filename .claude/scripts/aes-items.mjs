@@ -21,7 +21,7 @@
 //        Exit 1 if there is an overlap (aes-todo #105: US-006 and US-008 both changed one test helper).
 // Exit: 0, or 1 if claim fails or overlap finds one.
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { effectiveStatus } from './aes-backlog.mjs';
 
@@ -62,6 +62,14 @@ const takenBy = (id) => {
 };
 
 const [cmd, arg] = process.argv.slice(2);
+// A new item has its number (allocate) before its row, which reaches dev with the contract (2.26.0): until then it
+// could not be reserved, and another session's `overlap` did not see it.
+const allocated = join(root, '.aes', 'allocated');
+for (const id of existsSync(allocated) ? readdirSync(allocated) : []) {
+  if (byId.has(id) || !(id === arg || takenBy(id))) continue;
+  const item = { id, req: [], status: 'Draft', priority: '', release: '', title: '(new, its row is not in dev yet)' };
+  items.push(item); byId.set(id, item);
+}
 // Allocations are permanent in this clone. A crash may leave a gap, never a duplicate.
 if (cmd === 'allocate') {
   if (!/^[A-Z]{2,4}$/.test(arg ?? '')) throw Error('Usage: aes-items.mjs allocate <US|BUG|CH|…>');

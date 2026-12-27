@@ -3,7 +3,11 @@
 #
 # Usage:
 #   bash .claude/scripts/aes-note.sh finding "<phase / role>" "<finding>" "<type>" "<impact on AES>"
-#   bash .claude/scripts/aes-note.sh failure "<agent / model>" "<symptom>" "<detected by>" "<[layer] proposed control>"   (all four)
+#   bash .claude/scripts/aes-note.sh failure [--pattern <name> | --new-pattern <name>] [--cause "<text>"] \
+#        "<agent / model>" "<symptom>" "<detected by>" "<[layer] proposed control>"   (all four)
+#        The pattern (2.26.0) is the short name failures with the same cause share, in any item: that is how the second
+#        one is noticed. Without it, the note shows the recorded failures it reads like. The cause and the pattern can
+#        wait until the close, which asks for them (aes-lessons.mjs check).
 #        The control starts with its layer (2.6, 00 §7): [lint] [type] [arch] [script] [test] [hook] — deterministic —
 #        or [prose: <why it cannot be deterministic>]. A correction becomes code before it becomes a rule.
 #        A control whose fix lives in AES itself (its scripts, hooks, workflows, contracts, skills or standard:
@@ -12,6 +16,10 @@
 #   bash .claude/scripts/aes-note.sh stats       how many controls of docs/agent-failure-log.md are deterministic
 #   bash .claude/scripts/aes-note.sh proposals   the [aes] controls of every record and retrospective: what to take
 #                                                to AES (its repository), not to this project's backlog
+#   bash .claude/scripts/aes-note.sh control <FL-ID> applied|verified|rejected|approved|pattern "<where, or why>" ["<proof>"]
+#        (2.26.0) what happened later to an earlier failure's control. It goes to the record of the item you are on,
+#        never to the old one. applied: a commit, file, PR or item, and how the check failed on the original mistake.
+#        verified: the later item where it did not happen again. pattern: names an older failure's pattern.
 #   bash .claude/scripts/aes-note.sh decision "<item ID>" "<question>" "<decision>" "<impact>"
 #   bash .claude/scripts/aes-note.sh consolidate <ID>  (at close, on the close branch: writes the item's
 #        record, docs/records/<ID>.md: its findings and its failures, as FL-<ID>-N entries; the metrics row
@@ -24,7 +32,7 @@
 # Each item has its own notes, in .aes/items/<ID>/ (2.6.5): several orchestrators can work at once, and
 # consolidating one item no longer takes the other's rows. The item comes from AES_ITEM, else the branch
 # (qa/<ID>, task/<ID>/…, spec/<ID>-…, chore/<ID>-…), else an ID in the first field ("US-004 TASK-002 /
-# programmer"), else the only item reserved with aes-items.mjs. Without any, the note goes to .aes/ with a
+# programmer"), else the only item reserved with aes-items.mjs (or the only one this session reserved). Without any, the note goes to .aes/ with a
 # warning, and the first item to close takes it.
 #
 # Finding types: Confirmation · Friction · Agent failure · Control gap · Design · Cost · Improvement (in either
@@ -49,6 +57,11 @@ item_of() {  # item_of <first field>: the item this note belongs to, or nothing
   if [[ "${1:-}" =~ (^|[^A-Za-z0-9])($id_re)([^0-9]|$) ]]; then printf '%s' "${BASH_REMATCH[2]}"; return; fi
   local locks=("$base_dir"/locks/item-*)
   if [[ ${#locks[@]} -eq 1 && -d "${locks[0]}" ]]; then printf '%s' "${locks[0]##*/item-}"; return; fi
+  # Several in progress: the one this session reserved, when it is only one (2.26.0).
+  [[ -n "${AES_SESSION_ID:-}" ]] || return 0
+  local mine=() l
+  for l in "${locks[@]}"; do if grep -qF "session=$AES_SESSION_ID" "$l/owner" 2>/dev/null; then mine+=("${l##*/item-}"); fi; done
+  if [[ ${#mine[@]} -eq 1 ]]; then printf '%s' "${mine[0]}"; fi
 }
 dir_for() {  # dir_for <item or nothing>
   if [[ -n "$1" ]]; then mkdir -p "$base_dir/items/$1"; printf '%s' "$base_dir/items/$1"
@@ -74,7 +87,8 @@ lang=${lang:-en}
 header() { # $1 file, $2 English title|columns, $3 Spanish title|columns
   local spec; [[ $lang == es ]] && spec=$3 || spec=$2
   local title=${spec%%|*} cols=${spec#*|}
-  [[ -s "$1" ]] || printf '# %s\n\n| %s |\n|---|---|---|---|---|\n' "$title" "${cols//;/ | }" > "$1"
+  local rule=${cols//[^;]/}   # a separator per column
+  [[ -s "$1" ]] || printf '# %s\n\n| %s |\n|---%s|\n' "$title" "${cols//;/ | }" "${rule//;/|---}" > "$1"
 }
 row() { printf '| %s | %s | %s | %s | %s |\n' "$now" "$(esc "$1")" "$(esc "$2")" "$(esc "$3")" "$(esc "${4:-—}")" >> "$file"; }
 
@@ -116,17 +130,54 @@ case "$kind" in
                    "Hallazgos pendientes de consolidar|Fecha y hora;Fase / rol;Hallazgo;Tipo;Impacto en AES"
     row "$1" "$2" "$(ftype "$3")" "${4:-—}" ;;
   failure)
+    pattern=""; new_pattern=""; cause="—"
+    while [[ "${1:-}" == --* ]]; do
+      case "$1" in
+        --pattern) pattern=${2:?--pattern <name>} ;;
+        --new-pattern) new_pattern=${2:?--new-pattern <name>} ;;
+        --cause) cause=${2:?--cause <text>} ;;
+        *) echo "aes-note: unknown option $1" >&2; exit 1 ;;
+      esac
+      shift 2
+    done
+    lessons() { command -v node >/dev/null && [[ -f "$root/.claude/scripts/aes-lessons.mjs" ]] && node "$root/.claude/scripts/aes-lessons.mjs" "$@"; }
+    if [[ -n "$new_pattern" && ! "$new_pattern" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+      echo "aes-note: a pattern's name is lower case words joined with \"-\" (interface-budget-short)." >&2; exit 1
+    fi
+    if [[ -n "$pattern" ]] && ! lessons known "$pattern" >/dev/null; then
+      echo "aes-note: nobody has used the pattern \"$pattern\". The known ones:" >&2; lessons patterns >&2 || true
+      echo "If it really is a new cause: --new-pattern $pattern" >&2; exit 1
+    fi
+    if [[ -n "$new_pattern" ]] && lessons known "$new_pattern" >/dev/null; then
+      echo "aes-note: \"$new_pattern\" is already a pattern: it happened again. Use --pattern $new_pattern." >&2; exit 1
+    fi
     dir=$(dir_for "$(item_of "${1:-}")"); file="$dir/failures-pending.md"
     # The four fields, always (2.3): with three, the control ended up under "Detected by" (aes-todo FL-008…FL-020).
     (( $# == 4 )) || { echo "Usage: aes-note.sh failure <agent/model> <symptom> <detected by> <proposed control>  (four fields; \"—\" if there is no control yet)" >&2; exit 1; }
-    header "$file" "Agent failures pending consolidation|Date and time;Agent / model;Symptom;Detected by;Proposed control" \
-                   "Fallos de agentes pendientes de consolidar|Fecha y hora;Agente / modelo;Síntoma;Detectado por;Control propuesto"
+    header "$file" "Agent failures pending consolidation|Date and time;Agent / model;Symptom;Detected by;Proposed control;Probable cause;Pattern" \
+                   "Fallos de agentes pendientes de consolidar|Fecha y hora;Agente / modelo;Síntoma;Detectado por;Control propuesto;Causa probable;Patrón"
     layer_re='^(\[aes\] ?)?\[(lint|type|arch|script|test|hook|prose: [^]]{8,})\]'
     if [[ "$4" != "—" && ! "$4" =~ $layer_re ]]; then
       echo "aes-note: the control starts with its layer: [lint] [type] [arch] [script] [test] [hook], or [prose: <why it cannot be deterministic>] (AES 00 §7), preceded by [aes] if the fix lives in AES itself. Prefer the deterministic ones: prose is copied and forgotten, a check is not." >&2
       exit 1
     fi
-    row "$@" ;;
+    if [[ -n "$pattern" ]]; then
+      echo "It happened before:"; lessons known "$pattern" || true
+      [[ "$4" =~ \[(lint|type|arch|script|test|hook)\] ]] || echo "Text did not stop it. The close asks for a check (09 §2: lint, script, hook or test), or for the human to accept the text."
+    else
+      like=$(lessons similar "$2 ${cause/#—/}" || true)
+      [[ -z "$like" ]] || printf 'It reads like these. The same cause? Then it is the same pattern (an older one gets its name with: aes-note.sh control <FL-ID> pattern <name>):\n%s\n' "$like"
+    fi
+    printf '| %s | %s | %s | %s | %s | %s | %s |\n' "$now" "$(esc "$1")" "$(esc "$2")" "$(esc "$3")" "$(esc "$4")" "$(esc "$cause")" "${pattern:-${new_pattern:-—}}" >> "$file" ;;
+  control)
+    (( $# == 3 || $# == 4 )) || { echo "Usage: aes-note.sh control <FL-ID> applied|verified|rejected|approved|pattern \"<where, or why>\" [\"<proof>\"]" >&2; exit 1; }
+    item=$(item_of "")
+    [[ -n "$item" ]] || { echo "aes-note: which item applied or checked it? Pass AES_ITEM=<ID>." >&2; exit 1; }
+    node "$root/.claude/scripts/aes-lessons.mjs" event "$@" --item "$item" || exit 1
+    dir=$(dir_for "$item"); file="$dir/controls-pending.md"
+    header "$file" "Controls followed up, pending consolidation|Date and time;Failure;Event;Evidence" \
+                   "Seguimiento de controles, pendiente de consolidar|Fecha y hora;Fallo;Suceso;Evidencia"
+    printf '| %s | %s | %s | %s |\n' "$now" "$1" "$2" "$(esc "$3${4:+ — $4}")" >> "$file" ;;
   stats)
     # The failure log before 2.10.0 and the items' records since.
     logs=(); [[ -f "$root/docs/agent-failure-log.md" ]] && logs+=("$root/docs/agent-failure-log.md")
@@ -178,7 +229,8 @@ case "$kind" in
     # Notes written before 2.6.5, or without an item, are in .aes/ itself: the first close takes them.
     legacy=$base_dir; [[ -n "${AES_NOTES_DIR:-}" ]] && legacy=""
     # …but only if no other item is in progress: they may be its notes (2.11.0).
-    others=$(find "$base_dir/locks" -maxdepth 1 -name 'item-*' ! -name "item-$id" 2>/dev/null | sed 's#.*/item-##' | paste -sd' ')
+    # (Without a locks folder find fails, and the script ended here without a word, 2.26.0.)
+    others=$( { find "$base_dir/locks" -maxdepth 1 -name 'item-*' ! -name "item-$id" 2>/dev/null || true; } | sed 's#.*/item-##' | paste -sd' ')
     if [[ -n "$others" && -n "$legacy" ]]; then
       for f in "$legacy"/{findings,failures,decisions}-pending.md; do
         [[ -f "$f" ]] && echo "aes-note: $(basename "$f") in .aes/ has notes without an item, and $others is in progress too: left there for whoever they belong to." >&2
@@ -201,6 +253,23 @@ case "$kind" in
         else printf '# %s — record\n\nWhat this item taught about the harness (AES 09). One file per item: two closes at once never touch each other.\n' "$id" > "$rec"; fi
       fi
     }
+    # What the hooks refused in this item (aes_block, lib.sh): the rule, the role and how many times, never the command.
+    if [[ -s "$src/blocks.tsv" ]]; then
+      record
+      if [[ $lang == es ]]; then printf '\n## Bloqueos de los hooks\n\n| Regla | Rol | Veces |\n|---|---|---|\n' >> "$rec"
+      else printf '\n## Control blocks\n\n| Rule | Role | Times |\n|---|---|---|\n' >> "$rec"; fi
+      awk -F'\t' '{ n[$2 " | " $3]++ } END { for (k in n) printf "| %s | %d |\n", k, n[k] }' "$src/blocks.tsv" | LC_ALL=C sort >> "$rec"
+      echo "Control blocks: $(grep -c . "$src/blocks.tsv") → docs/records/$id.md"
+      mv "$src/blocks.tsv" "$src/blocks.done.tsv"   # a second consolidate does not count them twice; aes-metrics.mjs reads both
+    fi
+    c_rows=$(rows "$src/controls-pending.md")
+    if [[ -n "$c_rows" ]]; then
+      record
+      if [[ $lang == es ]]; then printf '\n## Seguimiento de controles\n\n| Fecha y hora | Fallo | Suceso | Evidencia |\n|---|---|---|---|\n' >> "$rec"
+      else printf '\n## Controls followed up\n\n| Date and time | Failure | Event | Evidence |\n|---|---|---|---|\n' >> "$rec"; fi
+      printf '%s\n' "$c_rows" >> "$rec"
+      echo "Controls followed up: $(grep -c . <<< "$c_rows") → docs/records/$id.md"
+    fi
     f_rows=$(rows "$src/findings-pending.md")
     if [[ -n "$f_rows" ]]; then
       record
@@ -216,21 +285,27 @@ case "$kind" in
       # Numbered within the item (FL-<ID>-N): a global number would make two closes at once both take FL-024.
       n=$( { grep -oE "^## FL-$id-[0-9]+" "$rec" || true; } | grep -oE '[0-9]+$' | sort -n | tail -n1 || true); n=$((10#${n:-0}))
       while IFS= read -r r; do
-        IFS='|' read -r _ when agent symptom detected control _ <<< "$r"
+        # A "|" the agent wrote is "\|" in the row: it is not a column (2.26.0). Rows from before have no cause or pattern.
+        IFS='|' read -r _ when agent symptom detected control cause pattern _ <<< "${r//\\|/$'\001'}"
+        agent=${agent//$'\001'/|}; symptom=${symptom//$'\001'/|}; detected=${detected//$'\001'/|}; control=${control//$'\001'/|}; cause=${cause//$'\001'/|}
         n=$((n + 1)); trim() { sed -E 's/^ +| +$//g' <<< "$1"; }; when=$(trim "$when")
         if [[ $lang == es ]]; then
-          printf '\n## FL-%s-%d — %s\n- **Agente / harness / modelo:** %s\n- **Tarea / historia:** %s\n- **Síntoma:** %s\n- **Detectado por:** %s\n- **Causa probable:** —\n- **Control propuesto:** %s\n- **Aprobado por / fecha:** —\n- **Verificado en:** —\n' \
-            "$id" "$n" "$(trim "${when%% *}")" "$(trim "$agent")" "$id" "$(trim "$symptom")" "$(trim "$detected")" "$(trim "$control")" >> "$rec"
+          printf '\n## FL-%s-%d — %s\n- **Agente / harness / modelo:** %s\n- **Tarea / historia:** %s\n- **Síntoma:** %s\n- **Detectado por:** %s\n- **Causa probable:** %s\n- **Patrón:** %s\n- **Control propuesto:** %s\n- **Aprobado por / fecha:** —\n' \
+            "$id" "$n" "$(trim "${when%% *}")" "$(trim "$agent")" "$id" "$(trim "$symptom")" "$(trim "$detected")" "$(trim "${cause:-—}")" "$(trim "${pattern:-—}")" "$(trim "$control")" >> "$rec"
         else
-          printf '\n## FL-%s-%d — %s\n- **Agent / harness / model:** %s\n- **Task / story:** %s\n- **Symptom:** %s\n- **Detected by:** %s\n- **Probable cause:** —\n- **Proposed control:** %s\n- **Approved by / date:** —\n- **Verified in:** —\n' \
-            "$id" "$n" "$(trim "${when%% *}")" "$(trim "$agent")" "$id" "$(trim "$symptom")" "$(trim "$detected")" "$(trim "$control")" >> "$rec"
+          printf '\n## FL-%s-%d — %s\n- **Agent / harness / model:** %s\n- **Task / story:** %s\n- **Symptom:** %s\n- **Detected by:** %s\n- **Probable cause:** %s\n- **Pattern:** %s\n- **Proposed control:** %s\n- **Approved by / date:** —\n' \
+            "$id" "$n" "$(trim "${when%% *}")" "$(trim "$agent")" "$id" "$(trim "$symptom")" "$(trim "$detected")" "$(trim "${cause:-—}")" "$(trim "${pattern:-—}")" "$(trim "$control")" >> "$rec"
         fi
       done <<< "$x_rows"
       echo "Failures: $(grep -c . <<< "$x_rows") entries → docs/records/$id.md (FL-$id-1…$n)"
     fi
     [[ -s "$src/decisions-pending.md" ]] && echo "Decisions pending in ${src#"$main"/}/decisions-pending.md: the orchestrator writes them as D-NN in the item."
     [[ -n "$legacy" && -s "$legacy/decisions-pending.md" ]] && echo "Decisions without an item in .aes/decisions-pending.md: check whether they are this item's."
-    [[ -z "$f_rows$x_rows" ]] && echo "Nothing to consolidate."
+    [[ -z "$f_rows$x_rows$c_rows" ]] && echo "Nothing to consolidate."
+    # What the close still has to complete in the record (the pre-push and CI ask the same).
+    if [[ -n "$x_rows" && -f "$root/.claude/scripts/aes-lessons.mjs" ]] && command -v node >/dev/null; then
+      node "$root/.claude/scripts/aes-lessons.mjs" check "$id" || true
+    fi
     exit 0 ;;
   clear)
     # Run by the human (or the orchestrator) after the close PR is merged: the notes are already
@@ -242,6 +317,6 @@ case "$kind" in
     fi
     exit 0 ;;
   *)
-    echo "Usage: aes-note.sh start|finding|failure|decision|consolidate|stats|proposals|clear ..." >&2; exit 1 ;;
+    echo "Usage: aes-note.sh start|finding|failure|control|decision|consolidate|stats|proposals|clear ..." >&2; exit 1 ;;
 esac
 echo "Noted in ${file#"$main"/} ($now)"

@@ -38,7 +38,8 @@ It runs in CI right after the setup, and in `aes-doctor.sh`. Libraries and frame
    - **`stack_task`** (2.25.0, **required**: `stack-check.sh` fails without it): the tests a task's change can break, for the end of the programmer's work. It receives the base ref (`origin/dev`, or the task it is stacked on) and runs the lint and the tests of what `git diff --name-only --no-renames "$1"...HEAD` touches **and of what depends on it**: a change in a shared contract tests both sides. When it cannot tell (a root manifest, a lockfile, a migration, a file of no known part), it runs `stack_validate`; with only documents, nothing. Any command that fails in it fails the gate, and it has 13 minutes (`AES_GATE_SECONDS`). `stack_task() { stack_validate; }` is honest only in a product with a single part. Recipes: `references/ecosystems.md`.
    - **A rule about the code is a lint rule** (2.8.0): `stack_validate` runs every convention a program can check, the width of comments included (`bash ci/aes-comment-width.sh <max> <paths>`, AES's), so `validate.sh` catches it on the role's machine (the `aes-harness` checklist, item 7).
 4. EN-001's design note includes the adapter. Its CI proves it end to end on day one: `stack-check.sh --tools` green, `validate`, `audit`, and the walking skeleton's acceptance.
-5. Write the recipes you used in the profile ("Stack adapter"), with any `ci/stack.exempt` entry and its reason.
+5. List in `ci/aes-images.txt` the container images CI uses, one per line, by the name the project uses (2.26.0): `bash ci/aes-images.sh missing` says which. CI then pulls its own copies, and not from a public registry that limits it. Whoever adds an image later adds its line in the same PR.
+6. Write the recipes you used in the profile ("Stack adapter"), with any `ci/stack.exempt` entry and its reason.
 
 ## Mid-project: a new ecosystem or language
 
