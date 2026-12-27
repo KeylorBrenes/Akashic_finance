@@ -7,6 +7,7 @@
 //   waits for #N      its "Depends on" PRs are not merged yet (it merges after them by itself)
 //   your approval     green (or running) and not approved yet: what only you can do
 //   CI red            the check failed: its orchestrator looks at it
+//   the flow          a PR the flow approves by itself (AES_APPROVALS="ends", 2.26.0): nothing for you to do
 //   verifier          a task without the verifier's PASS yet (aes/verifier): it merges after it
 //   merging           approved, automatic merge on: GitHub merges it when green and up to date
 // The orchestrator runs it at the start of each session (aes-cycle 0.3) and tells you; aes-queue.yml posts
@@ -42,7 +43,7 @@ try {
   prs = api(`repos/${slug}/pulls?state=open&per_page=100`).map((p) => {
     const one = api(`repos/${slug}/pulls/${p.number}`);
     const reviews = api(`repos/${slug}/pulls/${p.number}/reviews?per_page=100`);
-    const last = {}; for (const r of reviews) if (r.state !== 'COMMENTED') last[r.user.login] = r.state;
+    const last = {}; for (const r of reviews) if (r.state !== 'COMMENTED' && (r.user.login === 'github-actions[bot]' || ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(r.author_association))) last[r.user.login] = r.state;
     const runs = api(`repos/${slug}/commits/${p.head.sha}/check-runs?check_name=aes&per_page=5`).check_runs || [];
     const verifier = ((api(`repos/${slug}/commits/${p.head.sha}/status`).statuses || []).find((x) => x.context === 'aes/verifier') || {}).state || '';
     return {
@@ -60,8 +61,8 @@ try {
 }
 const open = new Set(prs.map((p) => p.number));
 const T = es
-  ? { conflict: 'Choca con su rama destino', deps: 'espera a', depsTitle: 'Esperan otro PR', approve: 'Espera tu aprobación', red: 'CI en rojo', verifier: 'Espera el PASS del verificador', merging: 'Aprobado, se combina solo', draft: 'Borrador', none: 'No hay PR abiertos.', h: 'h' }
-  : { conflict: 'Conflicts with its target', deps: 'waits for', depsTitle: 'Waiting for another PR', approve: 'Waits for your approval', red: 'CI red', verifier: "Waits for the verifier's PASS", merging: 'Approved, merging by itself', draft: 'Draft', none: 'No open PRs.', h: 'h' };
+  ? { conflict: 'Choca con su rama destino', deps: 'espera a', depsTitle: 'Esperan otro PR', approve: 'Espera tu aprobación', flow: 'Lo aprueba el flujo', red: 'CI en rojo', verifier: 'Espera el PASS del verificador', merging: 'Aprobado, se combina solo', draft: 'Borrador', none: 'No hay PR abiertos.', h: 'h' }
+  : { conflict: 'Conflicts with its target', deps: 'waits for', depsTitle: 'Waiting for another PR', approve: 'Waits for your approval', flow: 'The flow approves it', red: 'CI red', verifier: "Waits for the verifier's PASS", merging: 'Approved, merging by itself', draft: 'Draft', none: 'No open PRs.', h: 'h' };
 
 const ci = (p) => {
   const runs = (p.statusCheckRollup || []).filter((c) => (c.name || c.context) === 'aes');
@@ -77,20 +78,33 @@ const deps = (p) => [...new Set((p.body || '').split('\n')
   .flatMap((l) => [...l.matchAll(/#(\d+)/g)].map((m) => Number(m[1]))))];
 const hours = (p) => Math.round((Date.now() - Date.parse(p.updatedAt)) / 36e5);
 
+// Who approves it, asked to the flow itself (ci/aes-flow.sh who): the same rules, not a copy of them.
+const ends = /^AES_APPROVALS="?ends/m.test(git('show', 'origin/dev:.claude/aes.env') || env);
+const flowSays = (n) => {
+  if (!ends) return '';
+  try {
+    const token = process.env.GH_TOKEN || execFileSync('gh', ['auth', 'token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return execFileSync('bash', ['ci/aes-flow.sh', 'who', String(n)], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GITHUB_REPOSITORY: slug, GH_TOKEN: token } }).trim();
+  } catch { return ''; }
+};
+
 const rows = prs.map((p) => {
   const waiting = deps(p).filter((n) => open.has(n));
   const labels = p.labels.map((l) => l.name);
-  let s;
+  let s, why = '';
   if (p.isDraft) s = 'draft';
   else if (labels.includes('aes:conflict') || p.mergeStateStatus === 'DIRTY') s = 'conflict';
   else if (waiting.length) s = 'deps';
   else if (ci(p) === 'red') s = 'red';
   else if (/^task\//.test(p.headRefName) && p.verifier !== 'success') s = p.reviewDecision === 'APPROVED' ? 'verifier' : (p.verifier === 'failure' ? 'red' : 'verifier');
   else if (p.reviewDecision === 'APPROVED' || p.autoMergeRequest) s = 'merging';
-  else s = 'approve';
-  return { ...p, s, waiting };
+  else {
+    const who = flowSays(p.number);
+    if (who.startsWith('flow')) s = 'flow'; else { s = 'approve'; why = who.replace(/^human: /, ''); }
+  }
+  return { ...p, s, waiting, why };
 });
-const order = ['conflict', 'approve', 'red', 'verifier', 'deps', 'merging', 'draft'];
+const order = ['conflict', 'approve', 'red', 'verifier', 'deps', 'flow', 'merging', 'draft'];
 // Among those waiting for you: the ones others depend on first, then the oldest.
 const needed = new Set(rows.flatMap((r) => r.waiting));
 rows.sort((a, b) => order.indexOf(a.s) - order.indexOf(b.s) || needed.has(b.number) - needed.has(a.number) || Date.parse(a.createdAt) - Date.parse(b.createdAt));
@@ -103,7 +117,7 @@ for (const s of order) {
   const head = s === 'deps' ? T.depsTitle : T[s];
   console.log(md ? `\n### ${head} (${g.length})` : `${head} (${g.length}):`);
   for (const r of g) {
-    const extra = s === 'deps' ? ` — ${T.deps} ${r.waiting.map((n) => `#${n}`).join(', ')}` : '';
+    const extra = s === 'deps' ? ` — ${T.deps} ${r.waiting.map((n) => `#${n}`).join(', ')}` : (r.why ? ` — ${r.why}` : '');
     const age = `${hours(r)} ${T.h}`;
     if (s === 'approve' && hours(r) >= staleHours) stale++;
     console.log(md ? `- #${r.number} ${r.title}${extra} · ${age}` : `  #${String(r.number).padEnd(4)} ${r.headRefName.padEnd(28)} ${age.padStart(6)}  ${r.title.slice(0, 70)}${extra}`);

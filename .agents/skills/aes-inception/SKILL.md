@@ -17,6 +17,7 @@ The interview and every document you produce are in the project's language (`AES
 2. Is there code? If the repository already has an application, inspect it first (structure, stack, what it does) and start the interview with what the code does not say (AES 01 §2.5).
 3. Branch: `spec/inception` from `dev` (mini-inception: `spec/inception-<n>`). Everything you produce goes on that branch and in **a single PR**.
 4. Ask the human for the idea in their own words, if they have not given it already. Do not interrupt it with questions until you have it complete.
+5. **Say it back before the first block** (2.26.0, AES 03 §1.1), in four short lines and your own words: the goal, the problem behind it, the limits and the smallest product that would already be useful, naming what could be left out. Wait for the correction: every block builds on this.
 
 ## 1. The interview
 

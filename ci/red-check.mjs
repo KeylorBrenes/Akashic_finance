@@ -4,7 +4,9 @@
 // code and requires that:
 //   1. tests RAN (a build or configuration error is not RED);
 //   2. none passes (a test that passes against the base does not test the new functionality);
-//   3. none is skipped (skip/fixme).
+//   3. none is skipped (skip/fixme);
+//   4. they do not all fail because something is not built, installed or running (2.26.0): with the binaries missing,
+//      the nine tests of a defect failed and it was taken for its RED (Akashic_finance BUG-011).
 // Exception: "bootstrap RED". If the base has no application code yet (initial
 // enabler), it is accepted that no test runs because the servers do not start.
 //
@@ -38,7 +40,8 @@ const walk = (suite, parents = []) => {
       const message = (last?.error?.message ?? last?.errors?.[0]?.message ?? '')
         .replace(/\u001b\[[0-9;]*m/g, '').split('\n').find((l) => l.trim()) ?? '';
       const tags = [...(spec.tags ?? []), ...(t.tags ?? [])].map((x) => (x.startsWith('@') ? x : `@${x}`));
-      tests.push({ title: spec.title, tags, status: last?.status ?? 'notRun', outcome: t.status, message: message.trim(), duration: last?.duration ?? 0 });
+      const whole = [last?.error, ...(last?.errors ?? [])].map((e) => e?.message ?? '').join('\n').replace(/\u001b\[[0-9;]*m/g, '');
+      tests.push({ whole, title: spec.title, tags, status: last?.status ?? 'notRun', outcome: t.status, message: message.trim(), duration: last?.duration ?? 0 });
     }
   }
   for (const child of suite.suites ?? []) walk(child, path);
@@ -102,6 +105,31 @@ if (skipped.length) {
 const notRun = tests.filter((t) => t.status === 'notRun');
 if (notRun.length) {
   fail(`Some tests did not get to run: ${notRun.map((t) => `"${t.title}"`).join(', ')}`);
+}
+
+// The environment, not the feature. The signs are of a tool or a process that is missing, never of what a page or a
+// response says: an assertion ("expect(…)") that quotes one of them is a real failure.
+const ENVIRONMENT = [
+  [/\bspawn(Sync)? \S+ (ENOENT|EACCES)\b/, 'a program that does not exist'],
+  [/Executable doesn't exist at|playwright install/, "Playwright's browser is not installed"],
+  [/Cannot find (module|package) /, 'a dependency that is not installed'],
+  [/\b(command not found|is not recognized as an internal or external command)\b/, 'a command that does not exist'],
+  [/Cannot connect to the Docker daemon|docker: not found/, 'Docker is not running'],
+  [/^(?:Error: )?(?:Compil[aá] primero|Build (?:it )?first|Falta compilar|Not built)\b/im, 'the program is not built'],
+];
+// The project's own sign, in .claude/aes.env (what its test support says when something is not ready).
+const own = process.env.AES_RED_ENVIRONMENT ?? (existsSync('.claude/aes.env') ? readFileSync('.claude/aes.env', 'utf8').match(/^AES_RED_ENVIRONMENT=(["']?)(.*?)\1\s*$/m)?.[2] : '');
+if (own) try { ENVIRONMENT.push([new RegExp(own, 'im'), 'AES_RED_ENVIRONMENT']); } catch { console.log('::warning::AES_RED_ENVIRONMENT is not a valid expression.'); }
+const environment = (t) => (/\bexpect(\.\w+)*\(/.test(t.whole.split('\n').find((l) => l.trim()) ?? '') ? null : ENVIRONMENT.find(([re]) => re.test(t.whole))?.[1] ?? null);
+const missing = executed.map((t) => ({ t, why: environment(t) })).filter((x) => x.why);
+if (missing.length && missing.length === executed.length) {
+  // The first enabler: there is nothing to build yet, so a program that is missing is the expected reason.
+  if (bootstrap) ok(`Bootstrap RED accepted: the base has no application code yet, and the ${executed.length} tests fail for that (${[...new Set(missing.map((x) => x.why))].join('; ')}).`);
+  fail(`This is not RED: all ${executed.length} tests fail because of the environment (${[...new Set(missing.map((x) => x.why))].join('; ')}), before reaching what they check. Do this instead: build or install it and run them again. If what is missing is what this item creates, assert that it exists (expect), so that the test says so.`);
+}
+for (const { t, why } of missing) console.log(`::warning::"${t.title}" fails because of the environment (${why}): it does not show RED.`);
+if (!missing.length && executed.length >= 3 && new Set(executed.map((t) => t.message)).size === 1) {
+  console.log(`::warning::The ${executed.length} tests fail with the same line ("${executed[0].message.slice(0, 120)}"). Different criteria rarely do: check that it is not one common cause, such as the preparation of the test.`);
 }
 
 // A slow RED (2.6.2): each test waited for an element that does not exist yet. The workflow gives a short

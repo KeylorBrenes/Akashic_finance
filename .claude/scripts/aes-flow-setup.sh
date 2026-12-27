@@ -27,6 +27,7 @@
 #   8. with --t0 (2.20.0): a T0 with no behaviour merges by itself. A chore/ PR into dev with no code line, no
 #      manifest, no protected path and no migration (docs, a lockfile within its ranges) is approved by
 #      aes-flow.yml. It sets AES_AUTOMERGE_T0=1 and lets GitHub Actions approve PRs. --no-t0 turns it off.
+#      (AES_APPROVALS="ends", 2.26.0, turns 6 and 8 on without the variables, and the tasks too: aes-approvals.sh.)
 #      aes-trust.mjs says when the track record supports it; a revert or an escaped defect is the cue to turn it off.
 #
 # Usage: bash .claude/scripts/aes-flow-setup.sh [--repo owner/name] [--yes] [--no-queue] [--plan|--no-plan] [--train|--no-train] [--t0|--no-t0] [--dry-run]
@@ -133,6 +134,11 @@ key=$(aes_app_key "$key" || echo "${key/#\~/$HOME}")
 if [[ -n "$app_id" ]]; then
   # What the flow needs from the app (2.7.2): contents and pull requests to merge and update, commit
   # statuses so the orchestrator can record the verifier's PASS (aes-verified.sh, aes-todo #74: 403).
+  why=$(cd "$root" && bash .claude/scripts/gh-app-token.sh --reaches "$repo" 2>&1 >/dev/null); case $? in
+    0) ok "the app is installed on $repo" ;;
+    4) bad "$why" ;;
+    *) warn "could not check that the app is installed on $repo: $why" ;;
+  esac
   perms=$(cd "$root" && bash .claude/scripts/gh-app-token.sh --permissions 2>/dev/null || echo '{}')
   for p in contents pull_requests statuses; do
     v=$(jq -r --arg p "$p" '.[$p] // "none"' <<< "$perms")

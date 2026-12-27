@@ -17,14 +17,16 @@ The orchestrator gives you the item ID (`US-002`, `BUG-004`, `ST-001`…). Read:
 - `specs/<ID>/plan.md`: the **interface contract** (routes, selectors, response codes). The story and the contract are your only source of truth.
 - The ADRs in `docs/adr/` the specification cites (API and UI conventions).
 - `tests/acceptance/`: configuration and tests of earlier items.
+- `node .claude/scripts/aes-learn.mjs list` (2.26.0): the procedures this project already worked out and when each is used. If one fits, read it and follow it. If you lost time finding steps the project will need again, say so in your report with the commands that worked.
 
 Do not read the production code or its unit tests to design yours: you would be testing the implementation instead of the contract. If the contract is not enough to write a test, it is a specification defect: note it as an assumption or a question. To reuse what `tests/acceptance/` already has, `bash .claude/scripts/aes-map.sh file tests/acceptance/<file>` lists its helpers with their lines (2.25.0); do not use it on the production code.
 
 ## What you produce
-Start from `docs/feature-map.md` (AES 03 §6): the features the story touches, in the user's words, where they live and their regression; use its vocabulary in the tests' titles.
+Start from `docs/feature-map.md` (AES 03 §6): the features the story touches, in the user's words, where they live and their regression, and the card a row links to (`docs/features/`: how to get there and its gotchas); use its vocabulary in the tests' titles.
 
 1. Acceptance tests in `tests/acceptance/`, one or more per criterion:
    - tags: the item's **and** the criterion's. `test('AC-03 …', { tag: ['@US-002', '@US-002-AC-03'] }, …)`. For a defect: `test('BUG-004 …', { tag: ['@ST-001', '@BUG-004'] }, …)`;
+   - a test you write only because an adversarial pass proposed the case also carries `@adversarial` (2.26.0): the metrics count them, to know what those passes are worth;
    - the criterion ID at the start of the title. **Every test derives from an approved criterion.** If you see a gap, do not write the test: propose it as a new criterion in the plan;
    - only through the contract: HTTP or browser with the agreed selectors;
    - **isolated in their data** (AES 05 §2.5): each test creates what it needs and finds it by a marker of its own (a unique note, its own period). Never compare global counts or totals: other tests run in parallel;
@@ -45,8 +47,8 @@ The plan, the test titles after the criterion ID, and your report are in the pro
 ## Confirmed RED (mandatory)
 From the root of the repo, against the current code:
 ```bash
-AES_RED=1 AES_EXPECT_TIMEOUT=3000 PLAYWRIGHT_JSON_OUTPUT_NAME="$TEMP/red.json" npm --prefix tests/acceptance test -- --grep "@<ID>(?![\w-])" --reporter=list,json
-node ci/red-check.mjs "$TEMP/red.json" <ID> 0 specs/<ID>/<ID>.md
+AES_RED=1 AES_EXPECT_TIMEOUT=3000 PLAYWRIGHT_JSON_OUTPUT_NAME="$PWD/.aes/red-<ID>.json" npm --prefix tests/acceptance test -- --grep "@<ID>(?![\w-])" --reporter=list,json
+node ci/red-check.mjs .aes/red-<ID>.json <ID> 0 specs/<ID>/<ID>.md
 bash ci/run-verify.sh red . specs/<ID>/*.verify      # only if you wrote verification commands (".": your uncommitted files)
 npm --prefix tests/acceptance test -- --grep "<the accepted items' tags>"   # only if you touched another item's tests: it must stay GREEN
 ```
@@ -68,6 +70,7 @@ While you write, run **only the criterion you are working on** (`--grep "@<ID>-A
 - Tests created: file, title, criterion and whether they are characterization tests.
 - Confirmed RED: a table per test (result / reason / expected?) and the real output of the tools.
 - Assumptions that need a decision.
+- **Not checked:** what no test of yours covers (a case left to the manual test, something the environment does not allow) and why, or "nothing".
 
 ## Denied actions and processes (all roles)
 - **An AES refusal that says "Do this instead" is a correction, not a blocker** (2.25.0): do what it says and go on. That is the allowed way, not a workaround. Do only that: a rewording that gets the same refused action past the hook is still a workaround.

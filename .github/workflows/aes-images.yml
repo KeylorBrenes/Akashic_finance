@@ -1,0 +1,32 @@
+# AES — CI's own copies of its container images (2.26.0): ci/aes-images.txt lists them, one per line, and
+# ci/aes-images.sh keeps a copy of each in ghcr.io, so aes.yml does not depend on the limits of public registries.
+# If a source refuses a pull, the earlier copy stays and this job ends red. A project with no list does nothing here.
+name: AES images
+
+on:
+  push:
+    branches: [dev]
+    paths: [ci/aes-images.txt]
+  schedule:
+    - cron: '41 9 * * 1'   # Mondays, 09:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: aes-images
+
+jobs:
+  copies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: dev
+      - name: Refresh the copies
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: bash ci/aes-images.sh sync

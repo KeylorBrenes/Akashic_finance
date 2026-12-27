@@ -11,6 +11,7 @@ Every review in the cycle looks at one task's diff. The audit looks at the produ
 2. **The auditor**, with **A1**, in the background. Resolve its binding with `bash .claude/scripts/aes-bind.sh auditor dev`. **Recommended, not required:** a family other than the programmer's, since it audits that family's code. It is read-only, like the verifier. For Claude, `aes-wt.sh delegate` on a branch `audit/<name>` from `origin/dev`, then the subagent.
 3. **You classify** each finding (02 §9.3), and check the Critical and Major ones against the code yourself. A finding without evidence is discarded, with the reason.
 4. **One PR `spec/audit-<name>`:**
+   - first, the feature map (03 §6), with no model: `p=$(aes-wt.sh open spec/audit-<name>)`, `aes-servers.sh start --web`, `node .claude/scripts/aes-features.mjs drive --stale --mark --cards "$p"`, `aes-servers.sh stop`. It tries again each feature whose code changed since it was last tried. `changed`: correct the card here, or it is a `BUG-NNN`;
    - `docs/audits/<name>.md`: the numbers against the previous audit, the findings, what was checked and found fine, and what was not checked;
    - each kept finding as a backlog row:
      - `BUG-NNN` with Severity, for behaviour (a security hole, a broken rule);

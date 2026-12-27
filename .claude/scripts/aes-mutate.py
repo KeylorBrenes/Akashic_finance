@@ -24,7 +24,8 @@ Put every mutation in ONE call: they share the copy and its build.
   timeout    seconds for one run (default 900).
   touch      tracked files (text: separated by spaces) to touch before each run: the .rs that embeds a mutated .sql, for example.
   env        variables for the test (text: KEY=value, one per line). A Rust build goes to its own directory unless CARGO_TARGET_DIR is here.
-  failed_re, ran_re   what a failed test and a finished suite print, when the tool is not a known one.
+  failed_re, ran_re   what a failed test and a finished suite print, when the tool is not a known one. A command that
+             runs a specs/<ID>/*.verify needs neither: its exit code decides.
 
 The same command must pass on the unchanged copy before and after (the control). Prints one line per mutation:
   CAUGHT        a test failed: the rule is covered
@@ -76,7 +77,7 @@ def read_text(text):
                 raise Problem(f'line {number}: "| " continues an "old:" or a "new:"')
             last[0][last[1]] += '\n' + line[2:]
             continue
-        found = re.fullmatch(r'(test|mutation|file|old|new|runs|timeout|touch|env):(?: (.*))?', line)
+        found = re.fullmatch(r'(test|mutation|file|old|new|runs|timeout|touch|env|failed_re|ran_re):(?: (.*))?', line)
         if not found:
             raise Problem(f'line {number} is not "key: value" (test, mutation, file, old, new, runs, timeout, touch, env): {line}')
         key, value, last = found[1], found[2] or '', None
@@ -97,7 +98,7 @@ def read_text(text):
         elif key in spec:
             raise Problem(f'line {number}: "{key}:" twice')
         else:
-            spec[key] = shlex.split(value) if key in ('test', 'touch') else int(value)
+            spec[key] = shlex.split(value) if key in ('test', 'touch') else value if key.endswith('_re') else int(value)
     return spec
 
 
@@ -195,11 +196,37 @@ class Copy:
         tail = '\n'.join(output.strip().splitlines()[-15:])
         if code is None:
             return 'unknown', f'no result after {limit} s\n{tail}'
+        if any(re.search(r'(^|/)specs/\S+\.verify$', word) for word in self.spec['test']):  # its exit code is its result
+            if code not in (0, 1):
+                return 'unknown', f'exit {code}\n{tail}'
+            lines = output.strip().splitlines() or ['exit 1']   # run-verify.sh runs several: the last one may be the one that passed
+            why = next((line for line in lines if line.startswith('FAIL [verify]')), lines[-1])
+            return ('passed', '') if code == 0 else ('failed', why.strip())
         if code == 0:
             ran = re.search(self.spec.get('ran_re', RAN), output, re.M)
             return ('passed', '') if ran else ('unknown', f'exit 0, but no test seems to have run\n{tail}')
         failed = re.search(rf'^.*?(?:{self.spec.get("failed_re", FAILED)}).*$', output, re.M)
         return ('failed', failed[0].strip()) if failed else ('unknown', f'exit {code} with no failed test\n{tail}')
+
+
+def scratch_folder(prefix):
+    """A folder of its own for the copies, on a disk. /tmp is often memory (tmpfs): several roles' copies and builds
+    filled it, and everything that wrote there failed (Akashic_salud EN-001, FL-CH-022-2)."""
+    chosen, memory = Path(tempfile.gettempdir()).resolve(), False
+    try:
+        mounts = [line.split()[1:3] for line in Path('/proc/mounts').read_text().splitlines()]
+        kind = max(((len(where), kind) for where, kind in mounts if chosen.is_relative_to(where)), default=(0, ''))[1]
+        memory = kind in ('tmpfs', 'ramfs')
+    except OSError:
+        pass  # no /proc (macOS, Windows): their temporary folder is on the disk
+    if memory:
+        try:
+            disk = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'aes' / 'tmp'
+            disk.mkdir(parents=True, exist_ok=True)
+            return Path(tempfile.mkdtemp(prefix=prefix, dir=disk))
+        except (OSError, RuntimeError):
+            pass  # a sandbox that does not write there
+    return Path(tempfile.mkdtemp(prefix=prefix, dir=chosen))
 
 
 def indent(text):
@@ -267,7 +294,7 @@ def main():
     print(f'commit {sha[:12]} · test: {" ".join(spec["test"])}', flush=True)
     if args.ref == 'HEAD' and git(repo, 'status', '--porcelain', '--untracked-files=no'):
         print('note: uncommitted changes are not in the copy')
-    scratch, build = Path(tempfile.mkdtemp(prefix='aes-mutate-')), None
+    scratch, build = scratch_folder('aes-mutate-'), None
     try:
         copy = Copy(repo, sha, spec, scratch)
         if any(name.rsplit('/', 1)[-1] == 'Cargo.toml' for name in copy.tracked):

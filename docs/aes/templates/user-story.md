@@ -10,7 +10,17 @@ For enablers, the title is "EN-[NNN] — For [goal], we need [technical capabili
 - **Priority:** P0 / P1 / P2 / P3
 - **Story points:** 1 / 2 / 3 / 5 [8 or more: split before refining, 02 §3.1]
 - **Risk:** Low / Medium / High / Critical
+- **New dependencies:** none / [each package the plan needs, separated by commas, with what for in brackets: rpassword 7 (hidden password), keyring 3 (keychain). With a version, another one is not covered. Approving this file approves them: the tasks need no label for these, and one that is not here stops for you, or is looked up by the flow if you keep only the two ends (06 §8)]
 - **Product approver:**
+
+## What was understood
+[Before the tests: the orchestrator says it back in its own words, in the customer's language, and waits. A wrong assumption costs one message here and hours later on (03 §1.1).]
+
+- **Goal:** [what the person wants to have at the end, not the steps]
+- **Problem:** [why they ask for it: what happens today]
+- **Limits:** [what must not be touched or decided without asking]
+- **Smallest change that meets it:** [and what was asked for that could be left out, with the reason]
+- **Confirmed by:** [who, yyyy-mm-dd, and what they corrected]
 
 ## Context and rules
 [In business terms: why it matters and which rules apply.]

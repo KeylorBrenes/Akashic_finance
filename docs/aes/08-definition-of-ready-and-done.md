@@ -8,6 +8,7 @@ A story can become `Ready` when:
 
 - [ ] **the stabilization gate is open**: there are no open defects of Critical, High or Medium severity, and the Minor ones do not exceed the profile's limit (02 §9);
 - [ ] the title has the format of its type ("As a… I want… so that…" for stories; "For…, we need…" for enablers) and declares `Depends on:` (02 §3);
+- [ ] the human confirmed **what was understood**: goal, problem, limits and the smallest change that meets it (03 §1.1);
 - [ ] the story is **atomic** (one capability that can be demonstrated on its own) and a **vertical slice** (02 §3.1–3.2), with fewer than 8 points;
 - [ ] the story is written in customer language; the technical detail is in the technical plan (03 §1);
 - [ ] scope and relevant exclusions are defined;

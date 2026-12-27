@@ -15,7 +15,9 @@
 #                                   files, the checklist of each group, the test files OCR leaves out
 #                                   (the verifier reviews them with its own checklist) and the rest of
 #                                   the excluded files with their reason. <base>: aes-base.sh
-#   aes-ocr.sh review [base] [--full]   local OpenCode review of committed changes
+#   aes-ocr.sh review [base] [--full] [--branch <branch>]   local OpenCode review of committed changes. If one of
+#                                   this branch is already running, it waits for it and shows its result. With
+#                                   --branch, of a branch that is not checked out here (2.26.0)
 #   aes-ocr.sh status [base]           check the saved review for HEAD without calling a model
 #   aes-ocr.sh refute <id> "<reason>" <path>:<from>-<to>…   the verifier: this finding is not a defect, and
 #                                   these lines of the commit prove it. It stays refuted while they are there,

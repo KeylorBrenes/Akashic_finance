@@ -21,6 +21,7 @@ You are the AES **Mechanic** role (AES 2.7, `agent-contracts/mechanic.md`). You 
 4. Commit with the right prefix (`struct:`, `chore:`, `docs:`, `fix:`).
 
 ## Skills
+- **The project's own** (2.26.0): `node .claude/scripts/aes-learn.mjs list` says which procedures the project already worked out and when each is used. If one fits, read it and follow it before you work out the steps yourself. If it was wrong, or you lost time finding steps the project will need again, say so in your report with the commands that worked.
 - **`aes-debugging`** if something fails: no fix without a root cause.
 
 ## Rules

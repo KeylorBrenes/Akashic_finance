@@ -19,7 +19,8 @@ def git(*args):
 def check(branch, item, tasks):
     base = subprocess.check_output(['bash', '.claude/scripts/aes-base.sh', branch], text=True).strip()
     if subprocess.call(['git', 'diff', '--quiet', branch, base, '--', 'specs/' + item]):
-        raise ValueError(f'Synchronize specs/{item} with {base} before delegation')
+        raise ValueError(f'{branch} does not have the specs/{item} of {base}. Bring it in first: '
+                         f'bash .claude/scripts/aes-sync.sh {branch}')
     names = set(git('ls-tree', '-r', '--name-only', base, '--', 'specs/' + item).splitlines())
     for task in tasks.split('+'):
         prefix = f'specs/{item}/{task}'
@@ -36,10 +37,13 @@ def check(branch, item, tasks):
         if item.startswith('SP-') and prefix + '.checks' not in names:
             raise ValueError('Spike requires focused checks in ' + prefix + '.checks')
     if subprocess.call(['git', 'diff', '--quiet', branch + '...' + base, '--', '.github/workflows']):
-        raise ValueError(f'Workflows changed on {base}. Sync before the first push.')
+        raise ValueError(f'.github/workflows changed on {base} after {branch} was created, and the agents\' app may not push that. '
+                         f'Bring it in first: bash .claude/scripts/aes-sync.sh {branch}')
     preview = subprocess.run([sys.executable, str(Path(__file__).with_name('aes-parallel.py')),
                               branch, git('rev-parse', branch), base])
     if preview.returncode == 75:
+        print(f'{branch} waits: it touches what another branch in progress touches (above, which one). Delegate a task '
+              'that does not, or delegate this one when that branch is in.', file=sys.stderr)
         sys.exit(75)
     preview.check_returncode()
     preflight = [sys.executable, '.claude/scripts/aes-preflight.py']

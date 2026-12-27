@@ -15,6 +15,7 @@
 # Usage: aes-bind.sh <role> [<task file> | <branch>]
 #   role: adversarial, qa, programmer, mechanic, verifier or auditor (2.19.0). With a task/<ID>/<TASK> branch, it reads specs/<ID>/<TASK>.md
 #   from the current checkout; with another branch or no task, the role's default binding.
+# QA on a story or an enabler (2.26.0): refused until the story says who confirmed what was understood (03 §1.1).
 # It prints the binding ("claude", "claude:<model>", "opencode:<provider>/<model>" or "codex[:<model>][@<effort>]") and, on stderr,
 # where it came from.
 set -euo pipefail
@@ -25,6 +26,17 @@ overrides=$(env | grep -E '^AES_BIND_[A-Z_]*=' || true)
 # shellcheck source=/dev/null
 [[ -f "$root/.claude/aes.env" ]] && source "$root/.claude/aes.env"
 while IFS= read -r kv; do [[ -n "$kv" ]] && export "${kv?}"; done <<< "$overrides"
+
+# A wrong assumption costs a message here and hours after QA wrote its tests. Not asked again once there are tests.
+if [[ "$role" == qa && "$src" =~ ^qa/((US|EN)-[0-9]+)$ ]]; then
+  id=${BASH_REMATCH[1]}
+  story=$(git -C "$root" show "$src:specs/$id/$id.md" 2>/dev/null || true)
+  if [[ -n "$story" ]] && ! grep -qE '\*\*(Confirmed by|Confirmad[oa] por):?\*\*:?.*[0-9]{4}-[0-9]{2}-[0-9]{2}' <<< "$story" \
+     && [[ -z "$(git -C "$root" diff --name-only "origin/dev...$src" -- tests/acceptance 2>/dev/null)" ]]; then
+    echo "AES: QA does not start on $id yet: its story does not say who confirmed what you understood. Do this instead: tell the human the goal, the problem, the limits and the smallest change that meets it, wait for the answer, and write it in specs/$id/$id.md (\"What was understood\", **Confirmed by:** <who>, <yyyy-mm-dd>; in Spanish, **Confirmado por:**)." >&2
+    exit 2
+  fi
+fi
 
 # Independent review follows the approved QA provider, never the task model.
 if [[ "$role" == adversarial ]]; then

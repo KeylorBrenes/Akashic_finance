@@ -14,6 +14,8 @@
 #                       approved the markers (e.g. a PR label put on by a CODEOWNER)
 #   AES_ALLOW_DEPS      "1" only if dependency changes were approved
 #   AES_ALLOW_BUDGET    "1" only if the human approved going over the task's production budget
+#                       With AES_APPROVALS="ends" in BASE_REF's .claude/aes.env (2.26.0) neither of the two is asked for:
+#                       aes-vet.mjs looks the packages up, and a budget passed needs the programmer's review of it
 #   AES_BUDGET_TOLERANCE  percentage over the budget that still passes (25 by default)
 #   AES_INLINE_TESTS_RE   start of the unit tests that live in the same file as the code (2.3): the
 #                       added lines from that line on count as tests. Rust's #[cfg(test)] by default
@@ -25,6 +27,8 @@
 # Helper modes for the workflow:
 #   aes-guard.sh --deps-changed <from> <to>   dependency files changed between two commits
 #   aes-guard.sh --count <from> <to>          "<production> <tests>" lines added between two commits
+#   aes-guard.sh --budget <ref> <TASK-NNN.md>   its production budget as written in <ref>, or nothing (2.26.0)
+#   aes-guard.sh --review [head]              the task's last Budget-Review: "<before>\t<after>\t<text>" (2.26.0)
 #   aes-guard.sh --helpers                   only the repeated test helpers (qa/ branches)
 #   aes-guard.sh --keep-budget <from> <to>    prints "keep" if the production added between the two
 #                                             commits is within AES_BUDGET_KEEP % of the budget
@@ -46,6 +50,8 @@ INLINE_RE="${AES_INLINE_TESTS_RE:-^[[:space:]]*#\[cfg\(test\)\]}"
 REVIEW_LIMIT="${AES_REVIEW_LIMIT:-800}"
 KEEP="${AES_BUDGET_KEEP:-10}"
 read -r -a SCOPES <<< "$SCOPE_PATH"
+# From the base, never from the branch: who approves what is a protected file the human approved.
+ENDS=0; [[ "$(git show "$BASE:.claude/aes.env" 2>/dev/null | sed -nE 's/^AES_APPROVALS="?([a-z]+)"?.*/\1/p' | tail -n1)" == ends ]] && ENDS=1
 
 # Paths the programmer can never touch. Adjust in the project profile.
 PROTECTED_RE='^(tests/acceptance/|specs/|ci/|\.github/|\.claude/|\.opencode/|\.codex/|\.agents/|\.opencodereview/|docs/ci/|opencode\.json$|AGENTS\.md$|CLAUDE\.md$)'
@@ -311,11 +317,33 @@ PROD_SHORT='Production|Producci(o|ó)n'
 TEST_FIELD='Test budget|Presupuesto de pruebas'
 TEST_SHORT='Tests|Pruebas'
 
+# The last review of the budget in this branch (2.26.0): a commit whose message has "Budget-Review: TASK-NNN: <text>". The
+# lines before and after are counted here, never read from the message. The task's name matters: a branch on top of
+# another one carries its commits. Prints "<before>\t<after>\t<text>".
+ids_here=$(for sc in "${SCOPES[@]}"; do basename "${sc%.scope}"; done | paste -sd' ')
+own_count() { count_lines "$(git merge-base "$BASE" "$1")" "$1" | cut -d' ' -f1; }   # its own production at one commit
+budget_review() {  # budget_review [head]
+  local c text id
+  while read -r c; do
+    text=$(git show -s --format=%B "$c" | awk '/^Budget-Review:/ { on = 1 } on && /^[[:space:]]*$/ { exit } on { printf "%s ", $0 }' | tr '\t' ' ')
+    text=${text#Budget-Review:}
+    for id in $ids_here; do
+      if [[ "$text" =~ (^|[^A-Za-z0-9-])$id([^0-9-]|$) ]] && (( ${#text} - ${#id} >= 25 )); then
+        printf '%s\t%s\t%s\n' "$(own_count "$c^")" "$(own_count "$c")" "$(sed 's/^ *//; s/ *$//' <<< "$text")"; return
+      fi
+    done
+  done < <(git log --format=%H --grep='^Budget-Review:' "$BASE..${1:-HEAD}")
+}
+
+if [[ "${1:-}" == --review ]]; then budget_review "${2:-HEAD}"; exit 0; fi   # the same, for the verifier's report and the demo
 if [[ "${1:-}" == --count ]]; then   # --count <from> <to>: "<production> <tests>" lines added
   count_lines "${2:?--count <from> <to>}" "${3:?--count <from> <to>}"
   exit 0
 fi
 
+if [[ "${1:-}" == --budget ]]; then   # one reader for the guard, the flow and the demo
+  BASE=${2:?--budget <ref> <TASK-NNN.md>}; SCOPES=("${3%.md}.scope"); budget_sum "$PROD_FIELD" "$PROD_SHORT"; exit 0
+fi
 if [[ "${1:-}" == --keep-budget ]]; then
   from=${2:?--keep-budget <from> <to>}; to=${3:?--keep-budget <from> <to>}
   budget=$(budget_sum "$PROD_FIELD" "$PROD_SHORT")
@@ -403,14 +431,43 @@ fi
 
 # 3. Dependencies
 deps_hits=$(grep -E "$DEPS_RE" <<< "$changed" || true)
-if [[ -n "$deps_hits" && "$ALLOW_DEPS" != "1" ]]; then
-  if (( pending )); then
+# The ones the human approved with the item need no label (2.26.0): dev's copy of the reader, dev's item file. With "ends"
+# none does: aes-vet.mjs looks up what comes in, declared or not, and what it refuses the programmer solves.
+covered=""; why=""; vet=""
+if [[ -n "$deps_hits" && "$ALLOW_DEPS" != "1" && -n "$SCOPE_PATH" ]] && command -v node >/dev/null; then
+  items=(); for sc in "${SCOPES[@]}"; do d=${sc%/*}; items+=("$d/${d##*/}.md"); done
+  reader=$(mktemp -d)
+  for f in aes-deps.mjs aes-vet.mjs; do git show "$BASE:ci/$f" > "$reader/$f" 2>/dev/null || rm -f "$reader/$f"; done
+  # The project's first update to 2.26.0: the base does not have the reader yet.
+  [[ -f "$reader/aes-deps.mjs" ]] || cp "$(dirname "$0")/aes-deps.mjs" "$reader/" 2>/dev/null || true
+  # From the merge base: what the base got meanwhile is not this task's.
+  mb=$(git merge-base "$BASE" HEAD)
+  if (( ENDS )) && [[ -f "$reader/aes-vet.mjs" && -f "$reader/aes-deps.mjs" ]]; then
+    vet=0; why=$(node "$reader/aes-vet.mjs" "$mb" HEAD "${items[@]}" <<< "$deps_hits" 2>&1) || vet=$?
+    (( vet == 0 )) && { covered=1; report "INFO [dependencies] $(head -n1 <<< "$why")."; sed -n '2,$s/^/WARN [dependencies] /p' <<< "$why"; }
+  elif [[ -f "$reader/aes-deps.mjs" ]]; then
+    if why=$(node "$reader/aes-deps.mjs" "$mb" HEAD "${items[@]}" <<< "$deps_hits" 2>&1); then covered=1; report "INFO [dependencies] $why."; fi
+  fi
+  rm -rf "$reader"
+fi
+if [[ -n "$deps_hits" && "$ALLOW_DEPS" != "1" && -z "$covered" ]]; then
+  if [[ "$vet" == 1 ]]; then
+    # Not a decision for anybody: another version or another package. The role solves it before it ends.
+    report "FAIL [dependencies] What comes in is not safe to use. Take the version it names, another package, or the project's own code; no label is needed. Only if none of the three is possible, say it in the report and the human decides:"
+    fail=1
+  elif [[ "$vet" == 3 ]] && (( pending )); then
+    report "PENDING [dependencies] The new packages could not be looked up from here (no network?). It stops nobody here; CI looks them up. Copy this line into the report."
+  elif [[ "$vet" == 3 ]]; then
+    report "FAIL [dependencies] The new packages could not be looked up. Run this job again; without an answer, the human decides (aes:deps-approved)."
+    fail=1
+  elif (( pending )); then
     report "PENDING [aes:deps-approved] $LATER"
   else
     report "FAIL [dependencies] Changes in manifests/lockfiles without approval:"
     fail=1
   fi
   report "$deps_hits"
+  [[ -z "$why" ]] || while IFS= read -r l; do report "  why: $l"; done <<< "$why"
   # What each manifest changes, line by line (2.19.2, Akashic_finance US-001: a new direct dependency already
   # in Cargo.lock as a transitive one left the lockfile as it was, and the approval did not see it).
   while IFS= read -r mf; do
@@ -470,11 +527,25 @@ if [[ -n "$SCOPE_PATH" ]]; then
   tbudget=$(budget_sum "$TEST_FIELD" "$TEST_SHORT")
   if [[ -n "$budget" ]]; then
     limit=$(( budget + budget * TOLERANCE / 100 ))
-    if (( prod > limit )); then
+    if (( prod > limit )) && [[ "$ALLOW_BUDGET" == "1" ]]; then
+      report "WARN [budget] $prod production lines, over the budget of $budget (+$TOLERANCE %), approved by the human."
+    elif (( prod > limit && ENDS )); then
+      # Nobody is asked (00 §8, 2.26.0): the programmer looks for what can go, once, and says what stays and why.
+      IFS=$'\t' read -r was after reviewed < <(budget_review) || true
+      if [[ -z "${reviewed:-}" ]]; then
+        report "FAIL [budget] $prod production lines, over the budget of $budget (+$TOLERANCE % = $limit). No label and no person: review your own diff once and take out what can go (what the task does not ask for, repetition, an option or a layer nobody uses, what the project or a package it has already does). Do NOT take out validation, authorization, error handling or tests, and do not join lines to count fewer. Run the tests again. Then commit, with this line in the message (if nothing can go, git commit --allow-empty):"
+        report "  Budget-Review: ${ids_here%% *}: <what you took out, and why the rest is needed>"
+        fail=1
+      elif (( (prod - after) * 100 > budget * KEEP )); then
+        report "FAIL [budget] $prod production lines, over the budget of $budget: $((prod - after)) more than in the last Budget-Review ($after). Review what came in since, and commit another."
+        fail=1
+      else
+        report "WARN [budget] $prod production lines, over the budget of $budget (+$TOLERANCE % = $limit), reviewed by the programmer ($was before, $after after): $reviewed"
+        (( prod > 2 * budget )) && report "WARN [budget] More than double: the orchestrator says in the PR why it is not split."
+      fi
+    elif (( prod > limit )); then
       if (( pending )); then
         report "PENDING [aes:budget-approved] $prod production lines, over the budget of $budget (+$TOLERANCE % = $limit). $LATER"
-            elif [[ "$ALLOW_BUDGET" == "1" ]]; then
-        report "WARN [budget] $prod production lines, over the budget of $budget (+$TOLERANCE %), approved by the human."
       else
         report "FAIL [budget] $prod production lines, over the budget of $budget (+$TOLERANCE % = $limit). Split the task, or the human approves it (aes:budget-approved)."
         fail=1

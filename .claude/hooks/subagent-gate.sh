@@ -66,7 +66,7 @@ check() {  # check <name> <failure message> <command…>: runs it with its own l
   local own="$log.$name"
   if "$@" >"$own" 2>&1; then { echo "=== $name: OK"; cat "$own"; } >>"$log"; rm -f "$own"; return 0; fi
   { echo "=== $name: FAIL"; cat "$own"; } >>"$log"
-  failures+=("$msg"); failed_logs+=("$name|$own"); return 1
+  failures+=("$msg"); failed_logs+=("$name|$own"); aes_count_block "gate-$name"; return 1
 }
 
 # The tests, with a limit below this hook's own (900 s in settings.json): a hook that runs out of time does not

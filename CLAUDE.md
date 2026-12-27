@@ -1,6 +1,6 @@
 # Akashic Finanzas — project instructions
 
-Project managed with **AES 2.25.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
+Project managed with **AES 2.26.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
 
 ## At the start of each session
 - **If `docs/backlog.md` does not exist, the project has no planning yet:** before anything else, use the `aes-inception` skill and ask the human for the idea (in blocks of concrete questions). Do not write code or create stories without it.
@@ -15,7 +15,7 @@ Project managed with **AES 2.25.0** (https://github.com/KeylorBrenes/AES---Agent
 - The **main session** is the AES orchestrator, on the most capable model available (it is the senior designer): to advance a backlog item, use the `aes-cycle` skill. One item per session.
 - The `qa`, `programmer`, `mechanic`, `verifier` and `auditor` roles follow their own contract in `.claude/agents/`. They run as Claude Code subagents, in OpenCode or in Codex CLI, according to `AES_BIND_*` in `.claude/aes.env` (the OpenCode ones are delegated with `.claude/scripts/aes-oc.sh`, the Codex ones with `.claude/scripts/aes-codex.sh`).
 - **Codex can be the orchestrator too** (2.21.0): it reads `AGENTS.md`, which sends it here, and the skills in `.agents/skills/` (the same as `.claude/skills/`); the same hooks guard it, and it delegates the roles bound to Claude with `.claude/scripts/aes-claude.sh`.
-- AES core skills in `.claude/skills/`: `aes-inception` (orchestrator, when starting the project or on an idea that does not fit in the backlog), `aes-cycle` (orchestrator), `aes-design-note`, `aes-stack` and `aes-harness` (orchestrator), `aes-debugging` and `aes-security-review` (programmer). Third-party ones are installed at user level (`~/.claude/skills`, and `~/.agents/skills` for Codex), not in the repository, and `docs/aes/skills.lock` pins their version (`bash .claude/scripts/aes-skills.sh check`); if impeccable is there, the interface follows `DESIGN.md`, and changing the visual direction is the human's decision. No third-party workflow skill (plans, execution, closing branches) is installed alongside them.
+- AES core skills in `.claude/skills/`: `aes-inception` (orchestrator, when starting the project or on an idea that does not fit in the backlog), `aes-cycle` (orchestrator), `aes-design-note`, `aes-stack` and `aes-harness` (orchestrator), `aes-dependencies` (orchestrator and programmer), `aes-debugging` and `aes-security-review` (programmer). Third-party ones are installed at user level (`~/.claude/skills`, and `~/.agents/skills` for Codex), not in the repository, and `docs/aes/skills.lock` pins their version (`bash .claude/scripts/aes-skills.sh check`); if impeccable is there, the interface follows `DESIGN.md`, and changing the visual direction is the human's decision. No third-party workflow skill (plans, execution, closing branches) is installed alongside them.
 - Hooks in `.claude/hooks/` restrict what each role writes. If one blocks you, do not get around it or ask another agent: report BLOCKED for the human.
 
 ## Structure
@@ -35,7 +35,7 @@ Project managed with **AES 2.25.0** (https://github.com/KeylorBrenes/AES---Agent
 ## Delegating to the roles in Codex (EN-001)
 Every P1 to a Codex role says, besides the template: the guard's `FAIL [dependencies]` for dependencies the task authorizes is expected (check the rest with `AES_ALLOW_DEPS=1`); reading the user-level impeccable skill (`~/.agents/skills/impeccable`) is allowed; the visual check with computer use is the verifier's; a note never sends a role to a script its hook forbids (`aes-probe.sh`, `aes-servers.sh`).
 
-## Risk-based tests (AES 2.25.0)
+## Risk-based tests (AES 2.26.0)
 Besides the acceptance and technical tests, an item that changes code gets the checks its risk asks for. The details are in the `aes-cycle` skill; tell the owner which ones ran and which do not apply, and why.
 - **Risk:** `python3 .claude/scripts/aes-risk.py <base> "<approved behaviour>"` at design and again on the final diff. It says which of the ones below are needed.
 - **Adversarial, before RED:** three independent sessions without tools (design, review, challenge) propose cases, `aes-cases.py --cycle` merges them and QA integrates the valid ones. The model is `AES_BIND_ADVERSARIAL`'s (`references/adversarial-tester.md`).
@@ -52,12 +52,15 @@ Besides the acceptance and technical tests, an item that changes code gets the c
 - The integration train (`AES_TRAIN=1`: approved PRs that overlap board, and merge into `dev` together with one CI; the flow builds it by itself): `bash .claude/scripts/aes-train.sh status|drop <N>`, and by hand `build|continue|land` (aes-cycle `references/train.md`)
 - An item's tasks together before the last PR: `bash .claude/scripts/aes-integrate.sh <ID>` · each commit builds on its own: `bash ci/aes-each-commit.sh [--now]`
 - **Find code with the map before you open or search files** (2.25.0): `bash .claude/scripts/aes-map.sh find <words>` · `… file <path>…` (what it declares, with its lines: read only those) · `… symbol <name>` (where it is and everything that uses it). For the design note too. `git grep` is for literal text
+- After changing a contract, a skill, a hook or this file: `node .claude/scripts/aes-agree.mjs` (every command they ask for passes the hooks of the role that reads it, 2.26.0; the pre-push runs it too)
 - Task graph: `node .claude/scripts/aes-graph.mjs <ID>` · review checklist: `bash .claude/scripts/aes-ocr.sh rules|plan …`
 - Guard: `BASE_REF=origin/dev TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh --preflight` (a missing human label prints `PENDING` and blocks no role; CI, without `--preflight`, fails until the label is there) (an integration group: several `.scope` separated by spaces)
 - Security scan (the project's fixed Semgrep): `bash .claude/scripts/aes-semgrep.sh scan`
 - Stabilization gate: `BASE=origin/dev bash ci/defect-gate.sh start <ID>`
 - Manual tests and the demo: `bash .claude/scripts/aes-servers.sh start [--web]` · `bash .claude/scripts/aes-probe.sh [--as <user>] <METHOD> <path> [--json …]` · `bash .claude/scripts/aes-probe.sh ui goto … fill … click … expect … shot …` · `bash .claude/scripts/aes-servers.sh stop` (the verifier's and the orchestrator's; one short command per check)
+- Who approves the PRs (`AES_APPROVALS`: all, or ends: the human only an item's contract and its close): `bash .claude/scripts/aes-approvals.sh` (the human changes it with `… ends|all`) · who approves one: `bash ci/aes-flow.sh who <n>` · what happened between the contract and the demo: `node .claude/scripts/aes-demo.mjs <ID>`
 - How much the cycle records (`AES_RECORD`: full or lean): `bash .claude/scripts/aes-record.sh` (the human changes it with `… lean|full`: a T0 in one go, no agent)
+- What the failures teach, and the decision that waits for the human: `node .claude/scripts/aes-lessons.mjs report` · how to try a feature: its card in `docs/features/` (`node .claude/scripts/aes-features.mjs for <branch>|drive <slug>|stale`) · the project's own procedures: `node .claude/scripts/aes-learn.mjs list` · before and after: `python3 .claude/scripts/aes-measure.py --help`
 - Observed failures and their controls: `bash .claude/scripts/aes-note.sh stats` · what to take to AES itself (never to the backlog): `bash .claude/scripts/aes-note.sh proposals` · track record for earned autonomy: `node .claude/scripts/aes-trust.mjs`
 - Update AES: `bash .claude/scripts/aes-update.sh` (`--check` first to see what it would do; it opens a T0 PR, it does not touch this checkout)
 

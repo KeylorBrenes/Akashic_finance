@@ -16,8 +16,19 @@
 # Usage: token=$(bash .claude/scripts/gh-app-token.sh)
 #        bash .claude/scripts/gh-app-token.sh --permissions   the token's permissions (JSON), e.g. to see
 #                                                          whether the app has "workflows": "write"
+#        bash .claude/scripts/gh-app-token.sh --reaches [<owner/repo>]   is this repository (origin by default) one of
+#                                                          those the app is installed on? 0 yes · 4 no, and it says what
+#                                                          to click · 3 could not ask. Reading a public repository
+#                                                          proves nothing: any token can (2.26.0)
 set -euo pipefail
-want_perms=0; [[ "${1:-}" == --permissions ]] && want_perms=1
+want_perms=0; reaches=""
+case "${1:-}" in
+  "") ;;
+  --permissions) want_perms=1 ;;
+  --reaches) reaches=${2:-$(git remote get-url origin 2>/dev/null | sed -nE 's#.*github\.com[:/]([^/]+/[^/]+)$#\1#p' | sed 's/\.git$//')}
+    [[ -n "$reaches" ]] || { echo "origin is not a GitHub repository" >&2; exit 3; } ;;
+  *) sed -n '2,23p' "$0" >&2; exit 2 ;;   # never the token for an option it does not know, --help included (2.26.0)
+esac
 
 if [[ -z "${AES_APP_ID:-}" || -z "${AES_APP_INSTALLATION_ID:-}" || -z "${AES_APP_PRIVATE_KEY:-}" ]]; then
   settings="$(cd "$(dirname "$0")/.." && pwd)/settings.local.json"
@@ -47,6 +58,14 @@ cache_dir="${AES_TOKEN_CACHE_DIR:-$HOME/.aes}"
 cache="$cache_dir/token-${AES_APP_INSTALLATION_ID}.json"
 mkdir -p "$cache_dir"
 chmod 700 "$cache_dir" 2>/dev/null || true
+
+if [[ -n "$reaches" ]]; then
+  tok=$(bash "$0") || exit 3
+  repos=$(GH_TOKEN=$tok gh api --paginate 'installation/repositories?per_page=100' --jq '.repositories[].full_name' 2>/dev/null) || { echo "GitHub did not say which repositories the app is installed on" >&2; exit 3; }
+  grep -qixF -- "$reaches" <<< "$repos" && exit 0
+  echo "the agents' app is not installed on $reaches, so it cannot push, open PRs or merge there. Only the web can add it: https://github.com/settings/installations/$AES_APP_INSTALLATION_ID → Repository access → add ${reaches#*/} → Save" >&2
+  exit 4
+fi
 
 now=$(date +%s)
 

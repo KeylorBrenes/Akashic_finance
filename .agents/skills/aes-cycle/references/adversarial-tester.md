@@ -1,5 +1,8 @@
 # Three independent passes before RED
 
+`bash .claude/scripts/aes-adversarial.sh run <ID> <behaviour.md>` does what this page says, and takes from it the
+instruction of each pass and the output rules. Do not write another runner. What you decide is the file it receives.
+
 Resolve `bash .claude/scripts/aes-bind.sh adversarial` for all three passes.
 Use the approved QA provider unless AES_BIND_ADVERSARIAL explicitly selects
 claude or codex. This is a tool-free review session, separate from the QA writer.

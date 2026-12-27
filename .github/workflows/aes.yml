@@ -22,6 +22,7 @@
 #                     (2.25.0, ci/aes-ctx.sh decides it from the diff); the push to dev runs them
 #   every PR          its "Depends on: #N" PRs merged first; its approvals kept only while its own changes
 #                     are the same (2.7, ci/aes-own-diff.sh)
+#   text or labels    a commit already green keeps its result: nothing runs again (2.26.0, job seen)
 #
 # The ci/ scripts are ALWAYS taken from the target branch (dev or main), never from the PR's branch.
 # The section marked "STACK" is project-specific (.NET + React in the example): replace it.
@@ -41,6 +42,7 @@ permissions:
   contents: read
   pull-requests: write   # remove old approvals after new commits
   issues: write          # read who put on each label and remove it (a PR's labels belong to its issue)
+  actions: read          # this commit's earlier runs (2.26.0)
   packages: read         # CI's own copies of its images (CH-019, ci/ci-images.sh)
 
 concurrency:
@@ -53,7 +55,42 @@ env:
   AES_REQUIRE_VERIFIED: ${{ vars.AES_REQUIRE_VERIFIED || '0' }}   # 2.1: merging is the approval (06 §8)
 
 jobs:
+  # Editing a PR's text or its labels changes no code (2.26.0): the orchestrator corrected the description of a task that
+  # had its PASS, and its merge waited for a CI that had already passed. If the last run of this commit for this PR is
+  # green, its result stands and nothing runs again. Taking off a label that approves something, another base, and a
+  # description with "Depends on: #N" run everything. In doubt (GitHub does not answer, the last run was red or
+  # cancelled) everything runs too.
+  seen:
+    if: ${{ github.event_name == 'pull_request' && contains(fromJSON('["edited", "labeled", "unlabeled"]'), github.event.action) }}
+    runs-on: ubuntu-latest
+    outputs:
+      green: ${{ steps.seen.outputs.green }}
+    steps:
+      - name: Is this commit already green
+        id: seen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          ACTION: ${{ github.event.action }}
+          LABEL: ${{ github.event.label.name }}
+          REBASED: ${{ github.event.changes.base.ref.from }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          again() { echo "Everything runs: $1."; exit 0; }
+          [[ -z "$REBASED" ]] || again "the PR has another base"
+          case "$ACTION:$LABEL" in unlabeled:aes:*-approved|unlabeled:aes:review-dismissed|unlabeled:aes:verified) again "$LABEL was taken off" ;; esac
+          if grep -qiE '^[[:space:]]*[-*]?[[:space:]]*\**(depends on|depende de)\**:.*#[0-9]' <<< "$BODY"; then again "it depends on other PRs"; fi
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/aes.yml/runs?head_sha=$SHA&event=pull_request&per_page=30" \
+            --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID and any(.pull_requests[]; .number == $PR))] | sort_by(.id) | last | \"\(.id) \(.conclusion)\"") \
+            || again "GitHub did not say how the earlier ones ended"
+          [[ "$last" == *" success" ]] || again "the last run of $SHA is not green ($last)"
+          echo "Already green on $SHA (run ${last% *}): its result stands."
+          echo "green=true" >> "$GITHUB_OUTPUT"
+
   checks:
+    needs: [seen]
+    if: ${{ !cancelled() && needs.seen.outputs.green != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout (full history to compare with the base)
@@ -75,7 +112,7 @@ jobs:
           if [[ "$HEAD_BRANCH" == dev && "$TARGET" == main ]]; then SCRIPTS=origin/dev; fi
           echo "AES scripts from $SCRIPTS."
           mkdir -p "$RUNNER_TEMP/aes"
-          for f in aes-ctx.sh aes-own-diff.sh aes-guard.sh aes-bom.sh defect-gate.sh run-verify.sh label-approver.sh red-check.mjs ocr-review.sh ocr-report.mjs stack-check.sh ecosystems.tsv; do
+          for f in aes-ctx.sh aes-images.sh aes-own-diff.sh aes-guard.sh aes-bom.sh defect-gate.sh run-verify.sh label-approver.sh red-check.mjs ocr-review.sh ocr-report.mjs stack-check.sh ecosystems.tsv; do
             if git cat-file -e "$SCRIPTS:ci/$f" 2>/dev/null; then
               git show "$SCRIPTS:ci/$f" > "$RUNNER_TEMP/aes/$f"
             elif [[ -f "ci/$f" ]]; then
@@ -243,6 +280,19 @@ jobs:
           if [[ -f "$AES_CI/aes-bom.sh" ]]; then bash "$AES_CI/aes-bom.sh" "$AES_BASE"
           else echo "ci/aes-bom.sh is in neither branch: skipped."; fi
 
+      # ---------- The close: each failure's cause, pattern and control (09 §3), and the feature cards (03 §6) (2.26.0) ----------
+      - name: Lessons and feature cards (branch spec/<ID>-close)
+        if: ${{ steps.ctx.outputs.kind == 'close' }}
+        env:
+          ITEM: ${{ steps.ctx.outputs.item }}
+        run: |
+          bad=0
+          for f in aes-lessons.mjs aes-features.mjs; do
+            if git show "$AES_BASE:.claude/scripts/$f" > "$AES_CI/$f" 2>/dev/null; then node "$AES_CI/$f" check "$ITEM" || bad=1
+            else echo "$f is not in the target branch yet: skipped."; fi
+          done
+          exit $bad
+
       # ---------- Guard (programmer branches) ----------
       - name: AES guard (copy from the target branch)
         if: ${{ steps.ctx.outputs.kind == 'task' }}
@@ -335,6 +385,13 @@ jobs:
       - name: Only documents, so no build, tests or audit
         if: ${{ steps.ctx.outputs.docs_only == 'true' }}
         run: echo "This PR changes only documents. The build, the tests and the audit run on dev after the merge."
+
+      # From CI's own copies in ghcr.io: the public registries limit GitHub's shared addresses (2.26.0).
+      - name: Container images (ci/aes-images.txt)
+        if: ${{ steps.ctx.outputs.docs_only != 'true' && hashFiles('ci/aes-images.txt') != '' }}
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: if [[ -f "$AES_CI/aes-images.sh" ]]; then bash "$AES_CI/aes-images.sh" pull; fi
 
       - name: Stack setup (.github/actions/aes-stack)
         id: stack
@@ -592,13 +649,15 @@ jobs:
 
   # Preserve the required check name used by the branch rules.
   aes:
-    needs: [checks]
+    needs: [seen, checks]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
       - name: Report checks
         env:
           CHECKS: ${{ needs.checks.result }}
+          SEEN: ${{ needs.seen.outputs.green }}
         run: |
+          if [[ "$SEEN" == true && "$CHECKS" == skipped ]]; then echo "Green: this commit already was (job seen)."; exit 0; fi
           [[ "$CHECKS" == success ]] || { echo "::error::The job checks ended with '$CHECKS': its log says which step."; exit 1; }
           echo "Green."

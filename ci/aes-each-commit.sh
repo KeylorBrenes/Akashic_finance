@@ -31,15 +31,17 @@ fi
 mapfile -t commits < <(git rev-list --reverse --no-merges "$base..HEAD")
 (( ${#commits[@]} > 1 )) || { echo "aes-each-commit: one commit or none: the branch's checks already cover it."; exit 0; }
 back=$(git symbolic-ref -q --short HEAD || git rev-parse HEAD)
-trap 'git checkout -q "$back"' EXIT
+# A log of its own (Akashic_finance FL-CH-018): two roles checking at once wrote in the same file.
+log=$(mktemp)
+trap 'git checkout -q "$back"; rm -f "$log"' EXIT
 rc=0
 for c in "${commits[@]:0:${#commits[@]}-1}"; do   # the tip is what validate.sh and CI check
   git checkout -q --detach "$c" || { rc=2; break; }
-  if ( set +u; source ci/stack.sh functions >/dev/null 2>&1; stack_quick ) > /tmp/aes-each-commit.log 2>&1; then
+  if ( set +u; source ci/stack.sh functions >/dev/null 2>&1; stack_quick ) > "$log" 2>&1; then
     echo "✓ ${c:0:7} $(git log -1 --format=%s "$c")"
   else
     echo "✗ ${c:0:7} $(git log -1 --format=%s "$c") does not pass stack_quick on its own:"
-    tail -n 15 /tmp/aes-each-commit.log | sed 's/^/    /'
+    tail -n 15 "$log" | sed 's/^/    /'
     rc=1
   fi
 done

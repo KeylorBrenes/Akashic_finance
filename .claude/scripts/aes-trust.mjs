@@ -80,5 +80,8 @@ if (args.includes('--json')) {
   console.log(ready
     ? `T0 meets the threshold (${t0.streak} consecutive merges ≥ ${min}): the human MAY turn on automatic merging of T0 (bash .claude/scripts/aes-flow-setup.sh --t0, 00 §8).`
     : `T0 does not meet the threshold yet (${t0.streak} of ${min} consecutive merges without a revert or an escaped defect): T0 stays merged by the human.`);
+  const tk = tracks['tasks (T1–T3)'];
+  if (tk && !/^AES_APPROVALS="?ends/m.test(env)) console.log(`Tasks: ${tk.merges} merged, ${tk.reverts} reverted. The human MAY keep only the contract and the close of each item, and leave the tasks to the verifier and the flow (bash .claude/scripts/aes-approvals.sh ends, 00 §8).`);
+  if (tk && /^AES_APPROVALS="?ends/m.test(env) && tk.reverts) console.log(`Tasks: ${tk.reverts} reverted with AES_APPROVALS="ends". Look at why before the next item (bash .claude/scripts/aes-approvals.sh all goes back).`);
   if (!ready && t0.reverts + t0.escaped > 0) console.log('If automatic merging of T0 is on, turn it off: bash .claude/scripts/aes-flow-setup.sh --no-t0');
 }

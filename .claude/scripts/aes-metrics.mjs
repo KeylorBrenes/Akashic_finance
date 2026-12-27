@@ -190,8 +190,23 @@ for (const event of localEvents('aes-coordination')) {
   }
 }
 if (blocked) measurements.push(`preflight deferred=${blocked} until retry=${Math.round(waitingMs / 1000)}s pending=${waits.size}`);
+// What the adversarial passes proposed (aes-cases.py --item) and the tests that exist because of them (2.26.0).
+try {
+  const { passes, cases } = JSON.parse(read(`.aes/items/${id}/cases.json`));
+  const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
+  const files = git('grep', '-lw', `@${id}`, '--', 'tests/acceptance').split('\n').filter(Boolean);
+  const tests = files.reduce((n, f) => n + (read(f).match(/@adversarial\b/g) ?? []).length, 0) + git('ls-files', `specs/${id}/*.adversarial.verify`).split('\n').filter(Boolean).length;
+  measurements.push(`adversarial proposed=${passes.join('+')} cases=${cases} tests=${tests}`);
+} catch { /* the item had none */ }
 const api = [opt('api'), ...measurements, runs.length && `OpenCode ${min(ocTotal)} (${T.model.toLowerCase()} ${min(ocModel)})`, flag('ci') && `CI ${min(ci.reduce((a, r) => a + r.ms, 0))}`].filter(Boolean).join('; ');
-const cells = [id, start || '—', end, models || '—', opt('fail') || '—', opt('interventions') || '—', opt('blocks') || '—', cost || '—', api || '—', totalMs ? hm(totalMs) : '—'];
+// What the hooks refused, counted by them (aes_block, 2.26.0): the rule and how many times.
+const refused = new Map();
+for (const f of ['blocks.tsv', 'blocks.done.tsv']) for (const l of read(`.aes/items/${id}/${f}`).split('\n')) {
+  const rule = l.split('\t')[1]; if (rule) refused.set(rule, (refused.get(rule) ?? 0) + 1);
+}
+const hooks = refused.size ? `hooks ${[...refused].map(([r, n]) => `${r} ${n}`).join(', ')}` : '';
+const refusals = [opt('blocks'), hooks].filter(Boolean).join('; ');
+const cells = [id, start || '—', end, models || '—', opt('fail') || '—', opt('interventions') || '—', refusals || '—', cost || '—', api || '—', totalMs ? hm(totalMs) : '—'];
 const row = `| ${cells.map((c) => String(c).replace(/\|/g, '\\|')).join(' | ')} |`;
 console.log(`\n| ${T.cols.join(' | ')} |\n${row}`);
 
