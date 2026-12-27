@@ -43,6 +43,12 @@
 #    00 §8). A chore/ PR into dev with no behaviour (no code line, no manifest, no protected path, no migration;
 #    or an AES update) is approved by this workflow and merges when CI is green. Label aes:human keeps one for you.
 #
+# 1e. You approve the two ends of an item, and the flow the rest (2.26.0, off by default: AES_APPROVALS="ends" in dev's
+#    .claude/aes.env, which .claude/scripts/aes-approvals.sh ends sets; 00 §8). Yours: the contract (qa/), the close with
+#    its demo, and what changes the rules (ci/, .github/, .claude/). The flow's: a task with the verifier's PASS on its
+#    commit and the report on its PR, plus 1b and 1c, which "ends" turns on. While dev's CI is red it merges nothing on
+#    top of it. Label aes:human keeps any PR for you; `aes-flow.sh who <N>` says who approves one.
+#
 # 3. The train drives itself (2.20.0). With AES_TRAIN=1 the flow builds the train whenever cars are ready and no
 #    train is open (after a boarding, a car's green CI or PASS, a landing), sets aside a car that conflicts or
 #    changes workflows (with a comment), says on the train's PR when its CI is red, and cleans up after it lands.
@@ -61,7 +67,7 @@ name: AES flow
 
 on:
   pull_request:          # aes/verifier on every PR's head (2.7.2): "not a task", the PASS that holds, or pending
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]   # labels: only aes:human (2.26.0)
   merge_group:           # with a merge queue: the group's commit carries the PASS its PRs already had
   pull_request_review:
     types: [submitted]
@@ -69,7 +75,7 @@ on:
     branches: [dev, main]
   status:          # aes/verifier = success on a task's commit (aes-verified.sh)
   workflow_run:    # a car's CI went green, or the train's went red (2.20.0)
-    workflows: [aes]
+    workflows: [aes]     # and dev's own CI: red, the flow stops approving; green, what waited goes on (2.26.0)
     types: [completed]
   schedule:
     - cron: '41 * * * *'   # the sweep, every hour (2.20.0)
@@ -80,14 +86,16 @@ permissions:
   pull-requests: write
   issues: write
   statuses: write
+  checks: read           # dev's own CI (2.26.0)
 
 concurrency:
-  group: aes-flow-${{ github.event.pull_request.number || github.event.sha || github.ref }}
+  # A label that is not aes:human does nothing here, so it must not take the place of a run that waits (GitHub keeps one).
+  group: aes-flow-${{ ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'aes:human' && github.run_id) || (github.event_name == 'workflow_run' && github.run_id) || github.event.pull_request.number || github.event.sha || github.ref }}
   cancel-in-progress: false
 
 jobs:
   flow:
-    if: ${{ github.event_name != 'workflow_run' && github.event_name != 'schedule' }}
+    if: ${{ github.event_name != 'workflow_run' && github.event_name != 'schedule' && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'aes:human') }}
     runs-on: ubuntu-latest
     steps:
       - name: The agents' app token (if configured)
@@ -148,21 +156,21 @@ jobs:
           if [[ $REF == task/* ]]; then st=pending; d="Waiting for the verifier's PASS (AES 06 §8)"; else st=success; d="Not a task: no verifier (AES 06 §8)"; fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$PR_HEAD" -f state=$st -f context=aes/verifier -f description="$d" --silent
 
-      # ---------- 1c. A T0 (2.20.0, AES_AUTOMERGE_T0=1) ----------
+      # ---------- 1c. A T0 (2.20.0, AES_AUTOMERGE_T0=1 or AES_APPROVALS="ends": the script decides) ----------
       - name: T0 → approved by the flow if it has no behaviour
-        if: ${{ github.event_name == 'pull_request' && steps.script.outputs.from == 'dev' && vars.AES_AUTOMERGE_T0 == '1' && github.event.pull_request.base.ref == 'dev' && startsWith(github.event.pull_request.head.ref, 'chore/') }}
+        if: ${{ github.event_name == 'pull_request' && steps.script.outputs.from == 'dev' && github.event.pull_request.base.ref == 'dev' && startsWith(github.event.pull_request.head.ref, 'chore/') }}
         env:
           GH_TOKEN: ${{ github.token }}
           APP_TOKEN: ${{ steps.app.outputs.token }}
           QUEUE: ${{ steps.mode.outputs.queue }}
           LANG_: ${{ steps.mode.outputs.lang }}
           TRAIN: ${{ vars.AES_TRAIN || '0' }}
-          T0: '1'
+          T0: ${{ vars.AES_AUTOMERGE_T0 || '0' }}
         run: bash "${{ steps.script.outputs.path }}" t0 "${{ github.event.pull_request.number }}"
 
-      # ---------- 1b. A technical amendment (2.11.0, AES_AUTOMERGE_PLAN=1) and 1t. the train's PR (2.18.0) ----------
+      # ---------- 1b. A technical amendment (2.11.0, AES_AUTOMERGE_PLAN=1 or "ends") and 1t. the train's PR (2.18.0) ----------
       - name: Technical amendment or train → approved by the flow when it qualifies
-        if: ${{ github.event_name == 'pull_request' && steps.script.outputs.from == 'dev' && github.event.pull_request.base.ref == 'dev' && ((vars.AES_AUTOMERGE_PLAN == '1' && startsWith(github.event.pull_request.head.ref, 'spec/')) || (vars.AES_TRAIN == '1' && startsWith(github.event.pull_request.head.ref, 'train/'))) }}
+        if: ${{ github.event_name == 'pull_request' && steps.script.outputs.from == 'dev' && github.event.pull_request.base.ref == 'dev' && (startsWith(github.event.pull_request.head.ref, 'spec/') || (vars.AES_TRAIN == '1' && startsWith(github.event.pull_request.head.ref, 'train/'))) }}
         env:
           GH_TOKEN: ${{ github.token }}
           APP_TOKEN: ${{ steps.app.outputs.token }}
@@ -215,7 +223,8 @@ jobs:
   train-and-sweep:
     if: >-
       ${{ (github.event_name == 'schedule' && vars.AES_FLOW_SWEEP != '0') || github.event_name == 'workflow_dispatch'
-          || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request')
+          || (github.event_name == 'workflow_run' && (github.event.workflow_run.event == 'pull_request'
+              || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'dev')))
           || (vars.AES_TRAIN == '1' && (github.event_name == 'status' || (github.event_name == 'push' && github.ref_name == 'dev')
               || (github.event_name == 'pull_request_review' && github.event.review.state == 'approved'))) }}
     runs-on: ubuntu-latest
@@ -248,11 +257,14 @@ jobs:
           [[ -s ci/aes-flow.sh ]] || { echo "::warning::No ci/aes-flow.sh in dev: update AES (aes-update.sh)."; exit 0; }
           lang=$(sed -nE 's/^AES_LANG="?([a-z]+)"?.*/\1/p' .claude/aes.env 2>/dev/null | head -n1); export LANG_=${lang:-en}
           if gh api "repos/$GITHUB_REPOSITORY/rules/branches/dev" --jq '[.[].type] | index("merge_queue") != null' 2>/dev/null | grep -qx true; then export QUEUE=true; else export QUEUE=false; fi
+          bash ci/aes-flow.sh brake   # on every event: the run that told of a red dev may have been replaced by this one
           case $GITHUB_EVENT_NAME in
             schedule|workflow_dispatch) bash ci/aes-flow.sh sweep ;;
             push) bash ci/aes-flow.sh train-cleanup; bash ci/aes-flow.sh train-build ;;
             workflow_run)
-              if [[ $RUN_EVENT == train/* && $RUN_CONCLUSION == failure ]]; then
+              if [[ $RUN_EVENT == dev ]]; then
+                [[ $RUN_CONCLUSION != success ]] || bash ci/aes-flow.sh dev-green
+              elif [[ $RUN_EVENT == train/* && $RUN_CONCLUSION == failure ]]; then
                 t=$(gh pr list --head "$RUN_EVENT" --state open --json number --jq '.[0].number // ""')
                 [[ -n $t ]] && bash ci/aes-flow.sh train-red "$t"
               elif [[ $RUN_CONCLUSION == success && $TRAIN == 1 ]]; then bash ci/aes-flow.sh train-build
