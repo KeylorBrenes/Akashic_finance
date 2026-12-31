@@ -128,22 +128,25 @@ sandbox=${AES_CODEX_SANDBOX:-workspace-write}
 # Codex loads a project's hooks only from a trusted project, and runs them only once trusted. The worktree is
 # a new path each time: --trust marks it trusted, --dangerously-bypass-hook-trust runs AES's hooks (their
 # source is the repository, reviewed like any code). The proof that they ran comes afterwards.
-args=(--json --cd "$wt" --sandbox "$sandbox" --dangerously-bypass-hook-trust --skip-git-repo-check)
+args=(--json --cd "$wt" --dangerously-bypass-hook-trust --skip-git-repo-check)
 [[ "${AES_CODEX_TRUST:-1}" == 1 ]] && args+=(--trust)
 model_args=(); [[ -n "$model" ]] && model_args=(--model "$model")
 args+=("${model_args[@]}")
 # Codex has no dedicated flag for the effort: the config key (also accepted by exec resume).
 effort_args=(); [[ -n "$effort" ]] && effort_args=(-c "model_reasoning_effort=$effort")
 args+=(${effort_args[@]+"${effort_args[@]}"})
+# What the role may do. A session does not remember it: resumed without it, it had no network and nothing it could write,
+# so it reached neither the test database nor Semgrep's rules (Akashic_salud EN-003, 2.26.2). It goes before "resume".
+box=(--sandbox "$sandbox")
 if [[ "$sandbox" == workspace-write ]]; then
-  args+=(--add-dir "$(git rev-parse --path-format=absolute --git-common-dir)")
+  box+=(--add-dir "$(git rev-parse --path-format=absolute --git-common-dir)")
   # Codex keeps the git directory of the checkout it works in read-only, also inside a folder it may write: named, it
   # opens. Without it a role cannot commit, and Semgrep cannot compare with the base (2.26.1, codex-cli 0.180.0).
-  args+=(--add-dir "$(git -C "$wt" rev-parse --absolute-git-dir)")
+  box+=(--add-dir "$(git -C "$wt" rev-parse --absolute-git-dir)")
   # The locks every worktree shares: the ports are the machine's in the sandbox too (2.26.1, aes-lock.sh).
-  mkdir -p "$root/.aes/locks"; args+=(--add-dir "$root/.aes/locks")
-  for d in ${AES_CODEX_ADD_DIRS:-}; do d=${d/#\~/$HOME}; [[ -d "$d" ]] && args+=(--add-dir "$d"); done
-  [[ "${AES_CODEX_NETWORK:-1}" == 1 ]] && args+=(-c 'sandbox_workspace_write.network_access=true')
+  mkdir -p "$root/.aes/locks"; box+=(--add-dir "$root/.aes/locks")
+  for d in ${AES_CODEX_ADD_DIRS:-}; do d=${d/#\~/$HOME}; [[ -d "$d" ]] && box+=(--add-dir "$d"); done
+  [[ "${AES_CODEX_NETWORK:-1}" == 1 ]] && box+=(-c 'sandbox_workspace_write.network_access=true')
 fi
 
 codex_run() {  # codex_run <events file> <codex exec args…>; a watchdog cuts it at AES_CODEX_TIMEOUT
@@ -178,7 +181,7 @@ echo "aes-codex: $role on $branch with codex${model:+ ($model)}${effort:+, effor
 : > "$runs/$stamp.err"; rc=0
 initial=$(git -C "$wt" rev-parse HEAD) || exit 3
 dirty=$(git -C "$wt" status --porcelain -- . ':!.aes') || exit 3
-codex_run "$ev1" "${args[@]}" --output-last-message "$last" "$prompt" || rc=$?
+codex_run "$ev1" "${box[@]}" "${args[@]}" --output-last-message "$last" "$prompt" || rc=$?
 thread=$(ev "$ev1" | jq -rs 'map(select(.type == "thread.started") | .thread_id) | first // ""')
 errors=$(ev "$ev1" | jq -rs 'map(select(.type == "turn.failed" or .type == "error") | (.error.message // .message // "error")) | join("\n")')
 if [[ $rc -ne 0 || -z "$thread" || -n "$errors" ]]; then
@@ -219,7 +222,7 @@ $(cat "$gatelog")
 Fix it without touching protected tests or leaving the surface and give your final report again, or end with BLOCKED and the cause."
   rm -f "$last" "$wt/.aes/codex-hook-seen"
   rc=0
-  codex_run "$ev2" resume "$thread" --json --dangerously-bypass-hook-trust --skip-git-repo-check \
+  codex_run "$ev2" "${box[@]}" resume "$thread" --json --dangerously-bypass-hook-trust --skip-git-repo-check \
      "${model_args[@]}" "${effort_args[@]}" --output-last-message "$last" "$msg" || rc=$?
   files+=("$ev2")
   if (( rc != 0 )) || ! ev "$ev2" | jq -se 'any(.[]; .type=="turn.completed") and all(.[]; .type!="turn.failed" and .type!="error")' >/dev/null; then
