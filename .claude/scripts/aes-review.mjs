@@ -1,7 +1,7 @@
 // Local second review. Only "review" may contact a provider. State stays inside Git's common directory.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,18 +26,24 @@ function timeout() {
 // One review of a branch at a time (2.26.0). The second one waits for the first and finds its result saved: the
 // orchestrator starts it with the PR and the verifier collects it, with no blind sleep. A lock whose process died
 // (a session closed halfway) is taken over: before, it blocked that branch's review until someone deleted it.
+// Where a pid means something (2.26.1): from Codex's sandbox, a review running outside looks dead, and was asked again.
+function place() {
+  try { return readlinkSync('/proc/self/ns/pid') + readFileSync('/proc/1/stat', 'utf8').replace(/.*\) /, '').split(' ')[19]; }
+  catch { return process.env.CODEX_SANDBOX ? 'sandbox ' + process.pid : process.platform; }
+}
 function take(lock) {
   const limit = (timeout() + 2) * 60000;
   const started = Date.now();
   const alive = () => {
     try { // no review lasts this long: after a restart, its pid can be another program's
       if (Date.now() - statSync(lock).mtimeMs > limit) return false;
-      const pid = Number(readFileSync(join(lock, 'pid'), 'utf8'));
-      try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
+      const [pid, where] = readFileSync(join(lock, 'pid'), 'utf8').split('\n');
+      if (where && where !== place()) return true; // only its age tells
+      try { process.kill(Number(pid), 0); return true; } catch (error) { return error.code === 'EPERM'; }
     } catch { return true; } // no pid yet (or a lock from before 2.26.0), or just released
   };
   for (let told = false; ; ) {
-    try { mkdirSync(lock); writeFileSync(join(lock, 'pid'), String(process.pid)); return; }
+    try { mkdirSync(lock); writeFileSync(join(lock, 'pid'), process.pid + '\n' + place()); return; }
     catch (error) { if (error.code !== 'EEXIST') throw error; }
     if (!alive()) { rmSync(lock, { recursive: true, force: true }); continue; }
     check(Date.now() - started < limit, 'Another review of this branch is still running: ' + lock);
