@@ -29,6 +29,18 @@ source "$(dirname "$0")/aes-machine.sh"
 venv="$(aes_tools_dir)/semgrep-$AES_SEMGREP_VERSION"
 export SEMGREP_ENABLE_VERSION_CHECK=0 SEMGREP_SEND_METRICS=off
 
+# Semgrep writes its settings and its log in ~/.semgrep on every run, and stops if it cannot. Codex's sandbox gives the
+# home read-only, and four finished tasks of Akashic_salud ended BLOCKED for it (2.26.1). There, both go to a temporary
+# folder that starts from this user's settings. It is tried by writing: a sandbox can say yes to a mere question.
+writable() { local f; mkdir -p "$1" 2>/dev/null && f=$(mktemp "$1/aes.XXXXXX" 2>/dev/null) && rm -f "$f"; }
+own=${XDG_CONFIG_HOME:-}; [[ -n "$own" && -d "$own" ]] || own=$HOME
+own+=/.semgrep
+if ! writable "$own"; then
+  scratch=$(mktemp -d); trap 'rm -rf "$scratch"' EXIT
+  if [[ -r "$own/settings.yml" ]]; then cp "$own/settings.yml" "$scratch/"; chmod 600 "$scratch/settings.yml"; fi
+  export SEMGREP_SETTINGS_FILE=${SEMGREP_SETTINGS_FILE:-$scratch/settings.yml} SEMGREP_LOG_FILE=${SEMGREP_LOG_FILE:-$scratch/semgrep.log}
+fi
+
 bin() {
   local b
   for b in "$venv/bin/semgrep" "$venv/Scripts/semgrep.exe" "$venv/Scripts/semgrep"; do

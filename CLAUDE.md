@@ -1,6 +1,6 @@
 # Akashic Finanzas — project instructions
 
-Project managed with **AES 2.26.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
+Project managed with **AES 2.26.1** (https://github.com/KeylorBrenes/AES---Agent-Method).
 
 ## At the start of each session
 - **If `docs/backlog.md` does not exist, the project has no planning yet:** before anything else, use the `aes-inception` skill and ask the human for the idea (in blocks of concrete questions). Do not write code or create stories without it.
@@ -35,7 +35,7 @@ Project managed with **AES 2.26.0** (https://github.com/KeylorBrenes/AES---Agent
 ## Delegating to the roles in Codex (EN-001)
 Every P1 to a Codex role says, besides the template: the guard's `FAIL [dependencies]` for dependencies the task authorizes is expected (check the rest with `AES_ALLOW_DEPS=1`); reading the user-level impeccable skill (`~/.agents/skills/impeccable`) is allowed; the visual check with computer use is the verifier's; a note never sends a role to a script its hook forbids (`aes-probe.sh`, `aes-servers.sh`).
 
-## Risk-based tests (AES 2.26.0)
+## Risk-based tests (AES 2.26.1)
 Besides the acceptance and technical tests, an item that changes code gets the checks its risk asks for. The details are in the `aes-cycle` skill; tell the owner which ones ran and which do not apply, and why.
 - **Risk:** `python3 .claude/scripts/aes-risk.py <base> "<approved behaviour>"` at design and again on the final diff. It says which of the ones below are needed.
 - **Adversarial, before RED:** three independent sessions without tools (design, review, challenge) propose cases, `aes-cases.py --cycle` merges them and QA integrates the valid ones. The model is `AES_BIND_ADVERSARIAL`'s (`references/adversarial-tester.md`).

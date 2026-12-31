@@ -137,6 +137,11 @@ effort_args=(); [[ -n "$effort" ]] && effort_args=(-c "model_reasoning_effort=$e
 args+=(${effort_args[@]+"${effort_args[@]}"})
 if [[ "$sandbox" == workspace-write ]]; then
   args+=(--add-dir "$(git rev-parse --path-format=absolute --git-common-dir)")
+  # Codex keeps the git directory of the checkout it works in read-only, also inside a folder it may write: named, it
+  # opens. Without it a role cannot commit, and Semgrep cannot compare with the base (2.26.1, codex-cli 0.180.0).
+  args+=(--add-dir "$(git -C "$wt" rev-parse --absolute-git-dir)")
+  # The locks every worktree shares: the ports are the machine's in the sandbox too (2.26.1, aes-lock.sh).
+  mkdir -p "$root/.aes/locks"; args+=(--add-dir "$root/.aes/locks")
   for d in ${AES_CODEX_ADD_DIRS:-}; do d=${d/#\~/$HOME}; [[ -d "$d" ]] && args+=(--add-dir "$d"); done
   [[ "${AES_CODEX_NETWORK:-1}" == 1 ]] && args+=(-c 'sandbox_workspace_write.network_access=true')
 fi
